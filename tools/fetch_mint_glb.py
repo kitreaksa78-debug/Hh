@@ -18,10 +18,22 @@ OUT = ROOT / "app/src/main/assets/models/mint"
 OUT.mkdir(parents=True, exist_ok=True)
 UA = "Hh-Android-AssetBuilder/1.0 (+GitHub Actions)"
 
-def get(url, timeout=45):
-    req = Request(url, headers={"User-Agent": UA})
-    with urlopen(req, timeout=timeout) as r:
-        return r.read()
+def get(url, timeout=60, attempts=5):
+    last = None
+    for attempt in range(1, attempts + 1):
+        try:
+            req = Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
+            with urlopen(req, timeout=timeout) as r:
+                data = r.read()
+                if not data:
+                    raise RuntimeError("empty HTTP response")
+                return data
+        except Exception as exc:
+            last = exc
+            print(f"Attempt {attempt}/{attempts} failed: {url}: {exc}", file=sys.stderr)
+            if attempt < attempts:
+                time.sleep(min(2 ** attempt, 20))
+    raise RuntimeError(f"Download failed after {attempts} attempts: {url}: {last}")
 
 def walk(obj):
     if isinstance(obj, dict):
@@ -108,13 +120,13 @@ def main():
             "Check Mint catalog schema before building."
         )
 
-    manifest = {"source": "Mint public CC0 catalog", "license": "CC0 1.0 (verify each source record)",
+    manifest = {"source": "Mint public CC0 catalog", "license": "Check each model page/license before redistribution",
                 "people": [], "vehicles": []}
     for group, records in (("people", chosen_people), ("vehicles", chosen_vehicles)):
         for i, (name, url, raw) in enumerate(records, 1):
             filename = f"{group[:-1]}_{i:02d}.glb"
             target = OUT / filename
-            data = get(url)
+            data = get(url, timeout=90, attempts=5)
             if len(data) < 20 or data[:4] != b"glTF":
                 raise SystemExit(f"Invalid GLB response for {name}: {len(data)} bytes, header={data[:4]!r}")
             target.write_bytes(data)
@@ -127,6 +139,13 @@ def main():
             })
             print(f"Downloaded {group}: {name} -> {filename} ({len(data):,} bytes)")
     (OUT / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    for group in ("people", "vehicles"):
+        if not manifest[group]:
+            raise SystemExit(f"ERROR: no {group} GLB models downloaded")
+        for item in manifest[group]:
+            local = ROOT / "app/src/main/assets" / item["file"]
+            if not local.is_file() or local.stat().st_size != item["bytes"]:
+                raise SystemExit(f"ERROR: downloaded asset missing or size mismatch: {local}")
     print(f"SUCCESS: {len(manifest['people'])} people GLBs + {len(manifest['vehicles'])} vehicle GLBs")
     print("NOTE: GLBs are bundled as assets; current custom renderer still needs a GLB importer/converter to display them.")
 
