@@ -42,7 +42,7 @@ class EnvironmentMeshLibrary {
 
     private fun buildTreeLODs(grp: LODGroup) {
         grp.name = "StreetTree3D"
-        grp.lodDistances[0] = 40f; grp.lodDistances[1] = 100f; grp.lodDistances[2] = 220f
+        grp.lodDistances[0] = 45f; grp.lodDistances[1] = 110f; grp.lodDistances[2] = 240f
         for (l in 0 until MeshLODLevel.LOD_COUNT) {
             val mb = MeshBuilder(grp.lods[l])
             val tSeg = when (l) { 0 -> 8; 1 -> 6; else -> 4 }
@@ -50,24 +50,32 @@ class EnvironmentMeshLibrary {
             val cSt = when (l) { 0 -> 7; 1 -> 5; else -> 4 }
 
             mb.setMaterial(Materials.bark())
-            mb.addCylinder(V3(), 0.24f, 0.13f, 2.8f, tSeg)
+            // Flared root buttress + organic tapered trunk
+            if (l == MeshLODLevel.LOD0) {
+                mb.addCylinder(V3(), 0.36f, 0.23f, 0.55f, tSeg)
+            }
+            mb.addCylinder(V3(), 0.24f, 0.12f, 2.95f, tSeg)
             if (l <= MeshLODLevel.LOD1) {
-                for (b in 0 until 4) {
-                    val a = b * 1.5707963f + 0.4f
-                    val bRot = M4.translate(0f, 2.3f, 0f) * (M4.rotY(a) * M4.rotZ(0.62f))
-                    mb.addCylinder(V3(), 0.09f, 0.04f, 1.35f, 5, true, true, bRot)
+                for (b in 0 until 5) {
+                    val a = b * 1.256637f + 0.32f
+                    val tilt = 0.54f + (b % 2) * 0.14f
+                    val bRot = M4.translate(0f, 2.25f + (b % 2) * 0.25f, 0f) * (M4.rotY(a) * M4.rotZ(tilt))
+                    mb.addCylinder(V3(), 0.085f, 0.035f, 1.48f, 5, true, true, bRot)
                 }
             }
-            mb.setMaterial(Materials.foliage(V3(0.16f, 0.42f, 0.14f)))
-            mb.addEllipsoid(V3(0f, 3.9f, 0f), V3(1.65f, 1.25f, 1.65f), cSl, cSt)
+            // Multi-layered asymmetric tropical canopy clusters (deep core + sunlit outer boughs)
+            mb.setMaterial(Materials.foliage(V3(0.14f, 0.36f, 0.12f)))
+            mb.addEllipsoid(V3(0f, 3.85f, 0f), V3(1.55f, 1.18f, 1.55f), cSl, cSt)
             if (l <= MeshLODLevel.LOD2) {
-                mb.setMaterial(Materials.foliage(V3(0.20f, 0.48f, 0.16f)))
-                mb.addEllipsoid(V3(-0.85f, 3.3f, 0.55f), V3(1.05f, 0.85f, 1.05f), cSl, cSt)
-                mb.addEllipsoid(V3(0.85f, 3.4f, -0.50f), V3(1.10f, 0.88f, 1.10f), cSl, cSt)
+                mb.setMaterial(Materials.foliage(V3(0.18f, 0.44f, 0.15f)))
+                mb.addEllipsoid(V3(-0.98f, 3.35f, 0.62f), V3(1.12f, 0.84f, 1.05f), cSl, cSt)
+                mb.addEllipsoid(V3(0.96f, 3.50f, -0.58f), V3(1.15f, 0.88f, 1.08f), cSl, cSt)
+                mb.addEllipsoid(V3(-0.35f, 3.55f, -0.95f), V3(0.98f, 0.78f, 0.96f), cSl, cSt)
             }
             if (l == MeshLODLevel.LOD0) {
                 mb.setMaterial(Materials.foliage(V3(0.24f, 0.52f, 0.18f)))
-                mb.addEllipsoid(V3(0.15f, 4.7f, 0.20f), V3(1f, 0.78f, 1f), cSl, cSt)
+                mb.addEllipsoid(V3(0.22f, 4.78f, 0.25f), V3(1.05f, 0.76f, 0.98f), cSl, cSt)
+                mb.addEllipsoid(V3(0.68f, 4.18f, 0.78f), V3(0.88f, 0.68f, 0.86f), cSl, cSt)
             }
             grp.lods[l].computeBounds()
         }

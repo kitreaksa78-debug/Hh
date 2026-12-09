@@ -31,6 +31,33 @@ def parse_height(val: str):
     return None
 
 
+def classify_kind(tags: dict) -> int:
+    b = str(tags.get("building", "")).lower()
+    am = str(tags.get("amenity", "")).lower()
+    hist = str(tags.get("historic", "")).lower()
+    rel = str(tags.get("religion", "")).lower()
+    tour = str(tags.get("tourism", "")).lower()
+    if rel == "buddhist" or b in ("temple", "pagoda", "shrine", "church", "mosque", "cathedral") or am == "place_of_worship":
+        return 6  # TEMPLE
+    if b in ("government", "civic", "public", "palace") or am in ("townhall", "courthouse", "embassy", "police", "post_office") or hist in ("palace", "monument", "memorial"):
+        return 8  # GOVERNMENT
+    if b in ("school", "university", "college", "kindergarten") or am in ("school", "university", "college", "hospital"):
+        return 5  # SCHOOL
+    if b == "hotel" or tour == "hotel":
+        return 4  # HOTEL
+    if b in ("apartments", "dormitory", "condominium"):
+        return 3  # APARTMENT
+    if am == "marketplace" or b == "market":
+        return 7  # MARKET
+    if b in ("retail", "shop", "commercial", "supermarket", "kiosk") or tags.get("shop"):
+        return 2  # SHOP
+    if b in ("industrial", "warehouse", "factory", "manufacture", "hangar"):
+        return 9  # INDUSTRIAL
+    if b in ("house", "residential", "detached", "semidetached_house", "terrace", "bungalow"):
+        return 1  # RESIDENTIAL
+    return 0
+
+
 def parse_levels(val: str):
     if not val:
         return None
@@ -150,10 +177,11 @@ def enrich_map(ppmap_path: str, local_json: str = ""):
         if best_idx >= 0:
             boff = bldg_table_off + best_idx * 20
             name_off, kind, tile, cur_lv, cur_h, first_pt, pt_count = struct.unpack_from("<IBBHfII", buf, boff)
-            # Keep the taller / more detailed value
+            # Keep the taller / more detailed value and enrich BuildingKind if OTHER
+            new_kind = kind if kind != 0 else classify_kind(tags)
             new_lv = max(cur_lv, lv)
             new_h = max(cur_h, h)
-            struct.pack_into("<Hf", buf, boff + 6, new_lv, new_h)
+            struct.pack_into("<BBHf", buf, boff + 4, new_kind, tile, new_lv, new_h)
             updated += 1
 
     if updated > 0:
