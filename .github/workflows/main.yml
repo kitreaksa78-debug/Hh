@@ -45,38 +45,7 @@ jobs:
             --tex-dir app/src/main/assets/tex || echo "Fallback to built-in procedural PBR meshes"
 
       - name: Build release APK
-        run: |
-          set +e
-          ./gradlew --no-daemon --console=plain assembleRelease > build.log 2>&1
-          code=$?
-          echo "::group::Full Gradle log (click to expand)"
-          cat build.log
-          echo "::endgroup::"
-          if [ $code -ne 0 ]; then
-            CLEAN='s#file:///home/runner/work/[^/]*/[^/]*/##'
-            echo ""
-            echo "################ COMPILE ERRORS (e: lines) ################"
-            grep -E "^e: " build.log | sed "$CLEAN" | head -60
-            echo ""
-            echo "################ WHAT WENT WRONG ################"
-            sed -n '/\* What went wrong:/,/\* Try:/p' build.log | head -60
-            {
-              echo "### Build errors"
-              echo '```'
-              grep -E "^e: " build.log | sed "$CLEAN" | head -60
-              sed -n '/\* What went wrong:/,/\* Try:/p' build.log | head -60
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-            grep -E "^e: " build.log | sed "$CLEAN" | head -10 | while read -r l; do echo "::error::$l"; done
-          fi
-          exit $code
-
-      - name: Upload build log
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-log
-          path: build.log
+        run: ./gradlew --no-daemon --stacktrace assembleRelease
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
