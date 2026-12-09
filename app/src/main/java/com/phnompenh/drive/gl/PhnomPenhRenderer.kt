@@ -365,7 +365,7 @@ class PhnomPenhRenderer(
     private var roadVbo = 0; private var waterVbo = 0; private var groundVbo = 0; private var fullVbo = 0
     private var hudVbo = 0; private var minimapVbo = 0; private var routeVbo = 0
     private var charVbo = 0; private var charIbo = 0
-    private var roadVerts = 0; private var waterVerts = 0; private var groundVerts = 0; private var minimapVerts = 0; private var routeVerts = 0
+    private var roadVerts = 0; private var waterVerts = 0; private var minimapVerts = 0; private var routeVerts = 0
     private var builtRouteRev = -1
     private var lastNavEmitNs = 0L
     @Volatile private var cachedPlaces: List<PlaceEntry>? = null
@@ -773,11 +773,11 @@ class PhnomPenhRenderer(
             for (e in loadModelPack(bytes)) {
                 when (e.name) {
                     "veh_suv" -> vehLib.applyExternalBody(VehicleBodyArch.SUV, e.group, e.hasBakedWheels)
-                    "veh_sedan" -> vehLib.applyExternalBody(VehicleBodyArch.SEDAN, e.group, e.hasBakedWheels)
-                    "veh_sports" -> vehLib.applyExternalBody(VehicleBodyArch.SPORTS_COUPE, e.group, e.hasBakedWheels)
-                    "veh_hatchback" -> vehLib.applyExternalBody(VehicleBodyArch.HATCHBACK, e.group, e.hasBakedWheels)
-                    "veh_taxi" -> vehLib.applyExternalBody(VehicleBodyArch.TAXI, e.group, e.hasBakedWheels)
-                    "veh_police" -> vehLib.applyExternalBody(VehicleBodyArch.POLICE, e.group, e.hasBakedWheels)
+                    "veh_sedan" -> {
+                        vehLib.applyExternalBody(VehicleBodyArch.SEDAN, e.group, e.hasBakedWheels)
+                        vehLib.applyExternalBody(VehicleBodyArch.SPORTS_COUPE, e.group, e.hasBakedWheels)
+                        vehLib.applyExternalBody(VehicleBodyArch.HATCHBACK, e.group, e.hasBakedWheels)
+                    }
                     "veh_pickup" -> vehLib.applyExternalBody(VehicleBodyArch.PICKUP, e.group, e.hasBakedWheels)
                     "veh_bus" -> vehLib.applyExternalBody(VehicleBodyArch.BUS, e.group, e.hasBakedWheels)
                     "veh_truck" -> vehLib.applyExternalBody(VehicleBodyArch.TRUCK, e.group, e.hasBakedWheels)
@@ -788,42 +788,22 @@ class PhnomPenhRenderer(
                         vehLib.applyExternalBody(VehicleBodyArch.TOURING_MOTO, e.group, e.hasBakedWheels)
                     }
                     "prop_tree" -> envLib.applyExternalProp(PropKind.TREE, e.group)
-                    "prop_palm" -> envLib.applyExternalProp(PropKind.PALM_TREE, e.group)
                     "prop_lamp" -> envLib.applyExternalProp(PropKind.STREET_LAMP, e.group)
                     "prop_bench" -> envLib.applyExternalProp(PropKind.BENCH, e.group)
                     "prop_barrier" -> envLib.applyExternalProp(PropKind.BARRIER, e.group)
-                    "char_ped1", "char_ped2" -> charRig.addExternalCharacter(e.group)
                 }
             }
         }
         uploadPbrLibraries()
 
-        val gGrid = 88
-        val gExtent = 4800f
-        val gFloats = FloatArray(gGrid * gGrid * 6 * 3)
-        var gi = 0
-        val tmpMap = MapData()
-        for (gz in 0 until gGrid) {
-            val z0 = -gExtent + (gz.toFloat() / gGrid) * (2f * gExtent)
-            val z1 = -gExtent + ((gz + 1).toFloat() / gGrid) * (2f * gExtent)
-            for (gx in 0 until gGrid) {
-                val x0 = -gExtent + (gx.toFloat() / gGrid) * (2f * gExtent)
-                val x1 = -gExtent + ((gx + 1).toFloat() / gGrid) * (2f * gExtent)
-                val y00 = tmpMap.terrainHeight(x0, z0)
-                val y10 = tmpMap.terrainHeight(x1, z0)
-                val y11 = tmpMap.terrainHeight(x1, z1)
-                val y01 = tmpMap.terrainHeight(x0, z1)
-                gFloats[gi++] = x0; gFloats[gi++] = y00; gFloats[gi++] = z0
-                gFloats[gi++] = x1; gFloats[gi++] = y10; gFloats[gi++] = z0
-                gFloats[gi++] = x1; gFloats[gi++] = y11; gFloats[gi++] = z1
-                gFloats[gi++] = x0; gFloats[gi++] = y00; gFloats[gi++] = z0
-                gFloats[gi++] = x1; gFloats[gi++] = y11; gFloats[gi++] = z1
-                gFloats[gi++] = x0; gFloats[gi++] = y01; gFloats[gi++] = z1
-            }
-        }
-        groundVerts = gGrid * gGrid * 6
+        val groundQuad = floatArrayOf(
+            -4500f, 0f, -4500f,
+            4500f, 0f, -4500f,
+            4500f, 0f, 4500f,
+            -4500f, 0f, 4500f
+        )
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, groundVbo)
-        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, gFloats.size * 4, upload.asFloatBuffer(gFloats, gFloats.size), GLES30.GL_STATIC_DRAW)
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, groundQuad.size * 4, upload.asFloatBuffer(groundQuad, groundQuad.size), GLES30.GL_STATIC_DRAW)
 
         val fullQuad = floatArrayOf(-1f, -1f, 1f, -1f, 1f, 1f, -1f, 1f)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, fullVbo)
@@ -1077,7 +1057,7 @@ class PhnomPenhRenderer(
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, fullVbo)
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 0, 0)
-        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, groundVerts)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_FAN, 0, 4)
         GLES30.glDisableVertexAttribArray(0)
         GLES30.glDepthMask(true)
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
@@ -1842,7 +1822,7 @@ class PhnomPenhRenderer(
         }
 
         if (!charBatch.empty()) {
-            val hTex = if (charRig.hasRealPack()) humanPackTex else if (charRig.hasRealMesh() && humanTex != 0) humanTex else 0
+            val hTex = if (charRig.hasRealPack() && humanPackTex != 0) humanPackTex else if (charRig.hasRealMesh() && humanTex != 0) humanTex else 0
             if (hTex != 0) {
                 GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, hTex)

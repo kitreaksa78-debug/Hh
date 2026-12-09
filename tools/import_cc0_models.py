@@ -40,22 +40,15 @@ USER_AGENT = "PhnomPenhDrive-Builder/1.0 (+https://github.com/kitreaksa78-debug/
 # Forward axis is +Z, Up is +Y, bottom sits at Y = 0.
 TARGET_SLOTS = {
     "veh_suv":     {"size": (1.96, 1.72, 4.45), "keywords": ["suv", "jeep", "4x4", "offroad", "rover", "crossover"], "rotate_y": math.pi, "is_vehicle": True},
-    "veh_sedan":   {"size": (1.84, 1.44, 4.35), "keywords": ["sedan", "saloon", "luxury car", "car"], "rotate_y": math.pi, "is_vehicle": True},
-    "veh_sports":  {"size": (1.92, 1.28, 4.42), "keywords": ["sports car", "supercar", "coupe", "race car", "lamborghini", "ferrari", "porsche"], "rotate_y": math.pi, "is_vehicle": True},
-    "veh_hatchback":{"size": (1.76, 1.46, 3.92), "keywords": ["hatchback", "compact car", "city car", "mini"], "rotate_y": math.pi, "is_vehicle": True},
-    "veh_taxi":    {"size": (1.84, 1.48, 4.35), "keywords": ["taxi", "cab"], "rotate_y": math.pi, "is_vehicle": True},
-    "veh_police":  {"size": (1.86, 1.52, 4.48), "keywords": ["police", "patrol", "cop"], "rotate_y": math.pi, "is_vehicle": True},
+    "veh_sedan":   {"size": (1.84, 1.44, 4.35), "keywords": ["sedan", "sports car", "coupe", "taxi", "hatchback", "car"], "rotate_y": math.pi, "is_vehicle": True},
     "veh_pickup":  {"size": (1.96, 1.76, 4.85), "keywords": ["pickup", "truck_pickup", "ute"], "rotate_y": math.pi, "is_vehicle": True},
     "veh_bus":     {"size": (2.48, 3.05, 9.20), "keywords": ["bus", "coach", "transit"], "rotate_y": math.pi, "is_vehicle": True},
     "veh_truck":   {"size": (2.45, 3.15, 7.60), "keywords": ["truck", "lorry", "semi", "cargo", "delivery", "van"], "rotate_y": math.pi, "is_vehicle": True},
     "veh_moto":    {"size": (0.76, 1.12, 2.05), "keywords": ["motorcycle", "motorbike", "scooter", "vespa", "moped"], "rotate_y": math.pi, "is_vehicle": True},
-    "prop_tree":   {"size": (3.60, 5.80, 3.60), "keywords": ["tree", "oak", "pine", "maple", "banyan"], "rotate_y": 0.0, "is_vehicle": False},
-    "prop_palm":   {"size": (3.40, 6.40, 3.40), "keywords": ["palm", "coconut"], "rotate_y": 0.0, "is_vehicle": False},
+    "prop_tree":   {"size": (3.40, 5.40, 3.40), "keywords": ["palm", "tree", "oak", "pine"], "rotate_y": 0.0, "is_vehicle": False},
     "prop_lamp":   {"size": (1.60, 6.40, 0.50), "keywords": ["street lamp", "streetlamp", "lamp post", "lamppost"], "rotate_y": 0.0, "is_vehicle": False},
     "prop_bench":  {"size": (1.80, 0.90, 0.70), "keywords": ["bench", "park bench"], "rotate_y": 0.0, "is_vehicle": False},
     "prop_barrier":{"size": (1.60, 0.95, 0.60), "keywords": ["barrier", "barricade", "roadblock"], "rotate_y": 0.0, "is_vehicle": False},
-    "char_ped1":   {"size": (0.70, 1.74, 0.45), "keywords": ["realistic young asian woman", "walking pedestrian", "realistic woman", "realistic female"], "rotate_y": math.pi, "is_vehicle": False},
-    "char_ped2":   {"size": (0.72, 1.76, 0.45), "keywords": ["realistic man", "businesswoman", "male character", "human figure"], "rotate_y": math.pi, "is_vehicle": False},
 }
 
 # Verified fallback direct CC0 / open GLB URLs if catalog matching misses a slot.
@@ -79,7 +72,6 @@ AMBIENTCG_PACKS = {
     "road": ("https://ambientcg.com/get?file=Asphalt006_1K-JPG.zip", "asphalt_albedo.png", "asphalt_normal.png", "pbr_surface.png"),
     "car": ("https://ambientcg.com/get?file=Metal032_1K-JPG.zip", None, "car_normal.png", "car_roughness.png"),
     "human": ("https://ambientcg.com/get?file=Fabric030_1K-JPG.zip", None, "human_normal.png", "human_roughness.png"),
-    "grass": ("https://ambientcg.com/get?file=Grass001_1K-JPG.zip", "grass_albedo.png", None, None),
 }
 
 
@@ -598,14 +590,6 @@ def pick_urls_from_mintdotgg() -> Dict[str, List[str]]:
         if repo_glbs:
             print(f"[cc0] Discovered {len(repo_glbs)} GLB files in {repo}")
             records.extend(repo_glbs)
-
-    def _score_record(rec):
-        lbl = rec[0]
-        sc = 0
-        if "realistic" in lbl: sc -= 10
-        if "cartoon" in lbl or "toy" in lbl or "low poly" in lbl or "low-poly" in lbl: sc += 10
-        return sc
-    records.sort(key=_score_record)
 
     for label, glb_url in records:
         for slot, cfg in TARGET_SLOTS.items():

@@ -500,19 +500,6 @@ class EnvironmentMeshLibrary {
             }
         }
 
-        // Mountain forest ring on climbable GTA-style hills around Phnom Penh
-        for (mi in 0 until 320) {
-            val ang = mi * 0.01963495f + rnd() * 0.04f
-            val rad = 2580f + rnd() * 1400f
-            val tx = kotlin.math.cos(ang) * rad
-            val tz = kotlin.math.sin(ang) * rad
-            val ty = map.terrainHeight(tx, tz)
-            if (ty > 3f && !map.inWater(tx, tz)) {
-                val pKind = if (mi % 4 == 0) PropKind.PALM_TREE else PropKind.TREE
-                outProps.add(PropInstance(pKind, V3(tx, ty, tz), rnd() * 6.28f, 1.15f + rnd() * 0.55f))
-            }
-        }
-
         // Concrete riverbank seawalls & shoreline coping along water edges
         for (w in map.waters) {
             if (w.ptCount < 3) continue
