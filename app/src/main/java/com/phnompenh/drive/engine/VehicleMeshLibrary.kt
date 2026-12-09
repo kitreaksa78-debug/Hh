@@ -85,16 +85,6 @@ class VehicleMeshLibrary {
 
     fun count(): Int = assets.size
 
-    fun applyExternalBody(arch: Int, ext: LODGroup, bakedWheels: Boolean) {
-        if (arch !in assets.indices) return
-        val a = assets[arch]
-        for (l in 0 until MeshLODLevel.LOD_COUNT) {
-            a.body.lods[l] = ext.lods[l]
-        }
-        a.body.name = ext.name
-        if (bakedWheels) a.wheels = emptyList()
-    }
-
     fun getByArch(arch: Int): VehicleAsset =
         if (arch in assets.indices) assets[arch] else assets[0]
 

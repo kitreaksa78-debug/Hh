@@ -36,14 +36,6 @@ jobs:
             -dname "CN=Android Debug,O=Android,C=US" \
             -keyalg RSA -keysize 2048 -validity 10000
 
-      - name: Fetch CC0 high-detail 3D models & PBR textures
-        run: |
-          python3 -m pip install --quiet pillow || true
-          python3 tools/enrich_phnompenh_city.py --map app/src/main/assets/map.ppmap || true
-          python3 tools/import_cc0_models.py \
-            --out app/src/main/assets/models.ppmodels \
-            --tex-dir app/src/main/assets/tex || echo "Fallback to built-in procedural PBR meshes"
-
       - name: Build release APK
         run: ./gradlew --no-daemon --stacktrace assembleRelease
 

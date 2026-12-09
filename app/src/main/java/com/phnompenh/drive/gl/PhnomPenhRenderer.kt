@@ -17,7 +17,6 @@ import com.phnompenh.drive.engine.M4
 import com.phnompenh.drive.engine.MapData
 import com.phnompenh.drive.engine.MeshData
 import com.phnompenh.drive.engine.MeshLODLevel
-import com.phnompenh.drive.engine.loadModelPack
 import com.phnompenh.drive.engine.PlaceCatalog
 import com.phnompenh.drive.engine.PlaceEntry
 import com.phnompenh.drive.engine.PropInstance
@@ -357,9 +356,6 @@ class PhnomPenhRenderer(
     private var foliageTex = 0; private var monumentTex = 0; private var glassFacadeTex = 0
     private var humanTex = 0; private var humanPackTex = 0; private var vehPackTex = 0
     private var pbrNormTex = 0; private var pbrSurfTex = 0
-    private var carNormTex = 0; private var carRoughTex = 0
-    private var humanNormTex = 0; private var humanRoughTex = 0
-    private var foliageNormTex = 0
 
     // Buffers
     private var roadVbo = 0; private var waterVbo = 0; private var groundVbo = 0; private var fullVbo = 0
@@ -756,11 +752,6 @@ class PhnomPenhRenderer(
         val pbrMaps = generateProceduralPbrMaps(256)
         pbrNormTex = TextureLoader.uploadRgbaBytes(pbrMaps.normalRGBA, pbrMaps.size, pbrMaps.size, true)
         pbrSurfTex = TextureLoader.uploadRgbaBytes(pbrMaps.surfaceRGBA, pbrMaps.size, pbrMaps.size, true)
-        carNormTex = loadTextureAsset("tex/car_normal.png", true)
-        carRoughTex = loadTextureAsset("tex/car_roughness.png", true)
-        humanNormTex = loadTextureAsset("tex/human_normal.png", true)
-        humanRoughTex = loadTextureAsset("tex/human_roughness.png", true)
-        foliageNormTex = loadTextureAsset("tex/foliage_normal.png", true)
         val pbrSurfOverride = loadTextureAsset("tex/pbr_surface.png", true)
         if (pbrSurfOverride != 0) pbrSurfTex = pbrSurfOverride
 
@@ -769,31 +760,6 @@ class PhnomPenhRenderer(
         vehLib.buildAll()
         charRig.build()
         envLib.buildAll()
-        readAssetOrNull("models.ppmodels")?.let { bytes ->
-            for (e in loadModelPack(bytes)) {
-                when (e.name) {
-                    "veh_suv" -> vehLib.applyExternalBody(VehicleBodyArch.SUV, e.group, e.hasBakedWheels)
-                    "veh_sedan" -> {
-                        vehLib.applyExternalBody(VehicleBodyArch.SEDAN, e.group, e.hasBakedWheels)
-                        vehLib.applyExternalBody(VehicleBodyArch.SPORTS_COUPE, e.group, e.hasBakedWheels)
-                        vehLib.applyExternalBody(VehicleBodyArch.HATCHBACK, e.group, e.hasBakedWheels)
-                    }
-                    "veh_pickup" -> vehLib.applyExternalBody(VehicleBodyArch.PICKUP, e.group, e.hasBakedWheels)
-                    "veh_bus" -> vehLib.applyExternalBody(VehicleBodyArch.BUS, e.group, e.hasBakedWheels)
-                    "veh_truck" -> vehLib.applyExternalBody(VehicleBodyArch.TRUCK, e.group, e.hasBakedWheels)
-                    "veh_moto" -> {
-                        vehLib.applyExternalBody(VehicleBodyArch.SCOOTER, e.group, e.hasBakedWheels)
-                        vehLib.applyExternalBody(VehicleBodyArch.UNDERBONE, e.group, e.hasBakedWheels)
-                        vehLib.applyExternalBody(VehicleBodyArch.SPORTBIKE, e.group, e.hasBakedWheels)
-                        vehLib.applyExternalBody(VehicleBodyArch.TOURING_MOTO, e.group, e.hasBakedWheels)
-                    }
-                    "prop_tree" -> envLib.applyExternalProp(PropKind.TREE, e.group)
-                    "prop_lamp" -> envLib.applyExternalProp(PropKind.STREET_LAMP, e.group)
-                    "prop_bench" -> envLib.applyExternalProp(PropKind.BENCH, e.group)
-                    "prop_barrier" -> envLib.applyExternalProp(PropKind.BARRIER, e.group)
-                }
-            }
-        }
         uploadPbrLibraries()
 
         val groundQuad = floatArrayOf(
@@ -1555,14 +1521,6 @@ class PhnomPenhRenderer(
         }
 
         if (!charBatch.empty()) {
-            if (humanNormTex != 0) {
-                GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, humanNormTex)
-            }
-            if (humanRoughTex != 0) {
-                GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
-                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, humanRoughTex)
-            }
             val vFloatCount = charBatch.vertCount * 15
             upload.uploadExistingVbo(charVbo, charBatch.verts, vFloatCount, GLES30.GL_DYNAMIC_DRAW)
             upload.uploadExistingIbo(charIbo, charBatch.indices, charBatch.idxCount, GLES30.GL_DYNAMIC_DRAW)
@@ -1728,19 +1686,11 @@ class PhnomPenhRenderer(
             val lod = envLib.getProp(p.kind).selectLOD(dist)
             val model = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
             if (p.kind == PropKind.TREE && foliageTex != 0) {
-                if (foliageNormTex != 0) {
-                    GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-                    GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, foliageNormTex)
-                }
                 GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, foliageTex)
                 GLES30.glUniform1i(uPbrAlbedoTex, 3)
                 GLES30.glUniform1f(uPbrAlbedoMode, 2f)
             } else {
-                if (foliageNormTex != 0) {
-                    GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-                    GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (asphaltNormTex != 0) asphaltNormTex else pbrNormTex)
-                }
                 GLES30.glUniform1f(uPbrAlbedoMode, 0f)
             }
             drawGpuMesh(propGpu[p.kind][lod], model, vp)
@@ -1783,14 +1733,6 @@ class PhnomPenhRenderer(
             }
         }
 
-        if (carNormTex != 0) {
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, carNormTex)
-        }
-        if (carRoughTex != 0) {
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, carRoughTex)
-        }
         val playerSpin = game.distanceDriven / 0.39f
         val pArch = vehLib.archForModel(game.model)
         val pUsePaint = if (vehPackGpu.isEmpty() && pArch <= VehicleBodyArch.PICKUP) 1f else 0f
@@ -1822,10 +1764,9 @@ class PhnomPenhRenderer(
         }
 
         if (!charBatch.empty()) {
-            val hTex = if (charRig.hasRealPack() && humanPackTex != 0) humanPackTex else if (charRig.hasRealMesh() && humanTex != 0) humanTex else 0
-            if (hTex != 0) {
+            if (charRig.hasRealPack() && humanPackTex != 0) {
                 GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
-                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, hTex)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, humanPackTex)
                 GLES30.glUniform1i(uPbrAlbedoTex, 3)
                 GLES30.glUniform1f(uPbrAlbedoMode, 3f)
             } else {

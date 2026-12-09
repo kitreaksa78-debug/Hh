@@ -1,7 +1,5 @@
 package com.phnompenh.drive.engine
 
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
@@ -682,78 +680,4 @@ fun generateProceduralPbrMaps(size: Int = 256): PbrTextureMaps {
         }
     }
     return PbrTextureMaps(size, normalRGBA, surfaceRGBA)
-}
-
-data class ModelPackEntry(
-    val name: String,
-    val hasBakedWheels: Boolean,
-    val group: LODGroup
-)
-
-fun loadModelPack(bytes: ByteArray): List<ModelPackEntry> {
-    if (bytes.size < 12) return emptyList()
-    if (bytes[0] != 'P'.code.toByte() || bytes[1] != 'P'.code.toByte() ||
-        bytes[2] != 'M'.code.toByte() || bytes[3] != 'D'.code.toByte()) {
-        return emptyList()
-    }
-    val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-    var off = 4
-    val version = bb.getInt(off); off += 4
-    val entryCount = bb.getInt(off); off += 4
-    if (version != 1 || entryCount <= 0 || entryCount > 256) return emptyList()
-
-    val out = ArrayList<ModelPackEntry>(entryCount)
-    for (e in 0 until entryCount) {
-        if (off + 32 + 4 + 24 > bytes.size) return emptyList()
-        var nameLen = 0
-        while (nameLen < 32 && bytes[off + nameLen] != 0.toByte()) nameLen++
-        val name = String(bytes, off, nameLen, Charsets.UTF_8)
-        off += 32
-
-        val flags = bytes[off].toInt() and 0xFF
-        val lodCount = bytes[off + 1].toInt() and 0xFF
-        off += 4
-        val hasBakedWheels = (flags and 1) != 0
-
-        val minX = bb.getFloat(off); val minY = bb.getFloat(off + 4); val minZ = bb.getFloat(off + 8)
-        val maxX = bb.getFloat(off + 12); val maxY = bb.getFloat(off + 16); val maxZ = bb.getFloat(off + 20)
-        off += 24
-
-        if (lodCount > MeshLODLevel.LOD_COUNT) return emptyList()
-        val group = LODGroup(name)
-        group.collision = CollisionBox(
-            V3(0.5f * (minX + maxX), 0.5f * (minY + maxY), 0.5f * (minZ + maxZ)),
-            V3(0.5f * (maxX - minX), 0.5f * (maxY - minY), 0.5f * (maxZ - minZ))
-        )
-
-        for (l in 0 until lodCount) {
-            if (off + 8 > bytes.size) return emptyList()
-            val vCount = bb.getInt(off)
-            val iCount = bb.getInt(off + 4)
-            off += 8
-            if (vCount < 0 || iCount < 0) return emptyList()
-            val vBytes = vCount.toLong() * VERTEX_PBR_BYTES
-            val iBytes = iCount.toLong() * 4L
-            if (off.toLong() + vBytes + iBytes > bytes.size.toLong()) return emptyList()
-
-            val md = group.lods[l]
-            md.ensureVertCapacity(vCount)
-            md.vertCount = vCount
-            val totalFloats = vCount * VERTEX_PBR_FLOATS
-            for (fi in 0 until totalFloats) {
-                md.verts[fi] = bb.getFloat(off + fi * 4)
-            }
-            off += vBytes.toInt()
-
-            md.ensureIndexCapacity(iCount)
-            md.idxCount = iCount
-            for (ii in 0 until iCount) {
-                md.indices[ii] = bb.getInt(off + ii * 4)
-            }
-            off += iBytes.toInt()
-            md.computeBounds()
-        }
-        out.add(ModelPackEntry(name, hasBakedWheels, group))
-    }
-    return out
 }

@@ -32,14 +32,6 @@ class EnvironmentMeshLibrary {
 
     fun getProp(kind: Int): LODGroup = props[kind]
 
-    fun applyExternalProp(kind: Int, ext: LODGroup) {
-        if (kind !in props.indices) return
-        for (l in 0 until MeshLODLevel.LOD_COUNT) {
-            props[kind].lods[l] = ext.lods[l]
-        }
-        props[kind].name = ext.name
-    }
-
     private fun buildTreeLODs(grp: LODGroup) {
         grp.name = "StreetTree3D"
         grp.lodDistances[0] = 40f; grp.lodDistances[1] = 100f; grp.lodDistances[2] = 220f
@@ -401,10 +393,10 @@ class EnvironmentMeshLibrary {
                             }
                         }
 
-                        if ((r.flags and 1) == 0 && r.cls >= RoadClass.SECONDARY && r.cls <= RoadClass.RESIDENTIAL && (k % 2 == 0)) {
+                        if (r.cls >= RoadClass.SECONDARY && r.cls <= RoadClass.RESIDENTIAL && (k % 2 == 0)) {
                             val poleX = px + nx * (roadHalfW + 1.2f)
                             val poleZ = pz + nz * (roadHalfW + 1.2f)
-                            if (!map.inWater(poleX, poleZ) && !insideAnyBuilding(map, poleX, poleZ, 1.5f, tmp) && !map.isOnRoad(poleX, poleZ, 0.70f)) {
+                            if (!insideAnyBuilding(map, poleX, poleZ, 1.5f, tmp) && !map.isOnRoad(poleX, poleZ, 0.70f)) {
                                 val polePos = V3(poleX, 0f, poleZ)
                                 outProps.add(PropInstance(PropKind.UTILITY_POLE, polePos, yaw, 1f))
                                 val poleTop = V3(poleX, 7.6f, poleZ)
@@ -412,20 +404,15 @@ class EnvironmentMeshLibrary {
                                 if (prev != null) {
                                     val d = poleTop - prev
                                     val dist = sqrt(dot(d, d))
-                                    val mid = (prev + poleTop) * 0.5f - V3(0f, 0.45f, 0f)
-                                    val roadDirX = dx / segLen
-                                    val roadDirZ = dz / segLen
-                                    val wireAlign = if (dist > 0.1f) abs((d.x * roadDirX + d.z * roadDirZ) / dist) else 0f
-                                    if (dist > 4f && dist < 40f && wireAlign > 0.85f && !map.isOnRoad(mid.x, mid.z, 0.35f)) {
+                                    if (dist > 4f && dist < 65f) {
                                         plBuilder.setMaterial(Materials.darkTrim())
+                                        val mid = (prev + poleTop) * 0.5f - V3(0f, 0.45f, 0f)
                                         val cableYaw = atan2(d.x, d.z)
                                         val cRot = M4.translate(mid) * M4.rotY(cableYaw)
-                                        plBuilder.addBox(V3(), V3(0.03f, 0.03f, dist), cRot)
+                                        plBuilder.addBox(V3(), V3(0.035f, 0.035f, dist), cRot)
                                     }
                                 }
                                 prevPoleTop = poleTop
-                            } else {
-                                prevPoleTop = null
                             }
                         }
                     }
@@ -500,26 +487,6 @@ class EnvironmentMeshLibrary {
             }
         }
 
-        // Concrete riverbank seawalls & shoreline coping along water edges
-        for (w in map.waters) {
-            if (w.ptCount < 3) continue
-            for (k in 0 until w.ptCount) {
-                val i0 = w.firstPt + k
-                val i1 = w.firstPt + ((k + 1) % w.ptCount)
-                val ax = map.waterPtsX[i0]; val az = map.waterPtsZ[i0]
-                val bx = map.waterPtsX[i1]; val bz = map.waterPtsZ[i1]
-                val sdx = bx - ax; val sdz = bz - az
-                val slen = hypot(sdx, sdz)
-                if (slen < 1.5f || slen > 450f) continue
-                val syaw = atan2(sdx, sdz)
-                val mid = V3((ax + bx) * 0.5f, 0.05f, (az + bz) * 0.5f)
-                val rot = M4.translate(mid) * M4.rotY(syaw)
-                brBuilder.setMaterial(Materials.concrete(V3(0.48f, 0.46f, 0.43f)))
-                brBuilder.addBox(V3(0f, 0f, 0f), V3(1.6f, 0.65f, slen + 0.4f), rot)
-                brBuilder.setMaterial(Materials.stone(V3(0.60f, 0.58f, 0.54f)))
-                brBuilder.addBox(V3(0f, 0.36f, 0f), V3(1.9f, 0.14f, slen + 0.4f), rot)
-            }
-        }
         outPowerLines.computeBounds()
         outBridges.computeBounds()
     }

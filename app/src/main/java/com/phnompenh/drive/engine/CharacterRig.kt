@@ -639,7 +639,7 @@ class CharacterRig {
         preferArticulated: Boolean = true
     ) {
         val hv = getHumanVariant(variantId)
-        val useExternalPack = realPack.isNotEmpty() || realLods.isNotEmpty()
+        val useExternalPack = realPack.isNotEmpty() || (!preferArticulated && realLods.isNotEmpty())
         if (useExternalPack) {
             val packLods = if (realPack.isNotEmpty()) {
                 val n = realPack.size
