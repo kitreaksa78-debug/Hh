@@ -40,15 +40,22 @@ USER_AGENT = "PhnomPenhDrive-Builder/1.0 (+https://github.com/kitreaksa78-debug/
 # Forward axis is +Z, Up is +Y, bottom sits at Y = 0.
 TARGET_SLOTS = {
     "veh_suv":     {"size": (1.96, 1.72, 4.45), "keywords": ["suv", "jeep", "4x4", "offroad", "rover", "crossover"], "rotate_y": math.pi, "is_vehicle": True},
-    "veh_sedan":   {"size": (1.84, 1.44, 4.35), "keywords": ["sedan", "sports car", "coupe", "taxi", "hatchback", "car"], "rotate_y": math.pi, "is_vehicle": True},
+    "veh_sedan":   {"size": (1.84, 1.44, 4.35), "keywords": ["sedan", "saloon", "luxury car", "car"], "rotate_y": math.pi, "is_vehicle": True},
+    "veh_sports":  {"size": (1.92, 1.28, 4.42), "keywords": ["sports car", "supercar", "coupe", "race car", "lamborghini", "ferrari", "porsche"], "rotate_y": math.pi, "is_vehicle": True},
+    "veh_hatchback":{"size": (1.76, 1.46, 3.92), "keywords": ["hatchback", "compact car", "city car", "mini"], "rotate_y": math.pi, "is_vehicle": True},
+    "veh_taxi":    {"size": (1.84, 1.48, 4.35), "keywords": ["taxi", "cab"], "rotate_y": math.pi, "is_vehicle": True},
+    "veh_police":  {"size": (1.86, 1.52, 4.48), "keywords": ["police", "patrol", "cop"], "rotate_y": math.pi, "is_vehicle": True},
     "veh_pickup":  {"size": (1.96, 1.76, 4.85), "keywords": ["pickup", "truck_pickup", "ute"], "rotate_y": math.pi, "is_vehicle": True},
     "veh_bus":     {"size": (2.48, 3.05, 9.20), "keywords": ["bus", "coach", "transit"], "rotate_y": math.pi, "is_vehicle": True},
     "veh_truck":   {"size": (2.45, 3.15, 7.60), "keywords": ["truck", "lorry", "semi", "cargo", "delivery", "van"], "rotate_y": math.pi, "is_vehicle": True},
     "veh_moto":    {"size": (0.76, 1.12, 2.05), "keywords": ["motorcycle", "motorbike", "scooter", "vespa", "moped"], "rotate_y": math.pi, "is_vehicle": True},
-    "prop_tree":   {"size": (3.40, 5.40, 3.40), "keywords": ["palm", "tree", "oak", "pine"], "rotate_y": 0.0, "is_vehicle": False},
+    "prop_tree":   {"size": (3.60, 5.80, 3.60), "keywords": ["tree", "oak", "pine", "maple", "banyan"], "rotate_y": 0.0, "is_vehicle": False},
+    "prop_palm":   {"size": (3.40, 6.40, 3.40), "keywords": ["palm", "coconut"], "rotate_y": 0.0, "is_vehicle": False},
     "prop_lamp":   {"size": (1.60, 6.40, 0.50), "keywords": ["street lamp", "streetlamp", "lamp post", "lamppost"], "rotate_y": 0.0, "is_vehicle": False},
     "prop_bench":  {"size": (1.80, 0.90, 0.70), "keywords": ["bench", "park bench"], "rotate_y": 0.0, "is_vehicle": False},
     "prop_barrier":{"size": (1.60, 0.95, 0.60), "keywords": ["barrier", "barricade", "roadblock"], "rotate_y": 0.0, "is_vehicle": False},
+    "char_ped1":   {"size": (0.70, 1.74, 0.45), "keywords": ["realistic young asian woman", "walking pedestrian", "realistic woman", "realistic female"], "rotate_y": math.pi, "is_vehicle": False},
+    "char_ped2":   {"size": (0.72, 1.76, 0.45), "keywords": ["realistic man", "businesswoman", "male character", "human figure"], "rotate_y": math.pi, "is_vehicle": False},
 }
 
 # Verified fallback direct CC0 / open GLB URLs if catalog matching misses a slot.
@@ -72,6 +79,7 @@ AMBIENTCG_PACKS = {
     "road": ("https://ambientcg.com/get?file=Asphalt006_1K-JPG.zip", "asphalt_albedo.png", "asphalt_normal.png", "pbr_surface.png"),
     "car": ("https://ambientcg.com/get?file=Metal032_1K-JPG.zip", None, "car_normal.png", "car_roughness.png"),
     "human": ("https://ambientcg.com/get?file=Fabric030_1K-JPG.zip", None, "human_normal.png", "human_roughness.png"),
+    "grass": ("https://ambientcg.com/get?file=Grass001_1K-JPG.zip", "grass_albedo.png", None, None),
 }
 
 
@@ -194,7 +202,7 @@ def sample_embedded_texture_avg(gltf: dict, bin_blob: bytes, tex_idx: int) -> Op
         off = bv.get("byteOffset", 0)
         ln = bv["byteLength"]
         im = Image.open(io.BytesIO(bin_blob[off:off + ln])).convert("RGB").resize((8, 8))
-        px = list(im.getdata())
+        px = list(im.convert('RGB').resize((8, 8)).getdata()) if False else list(zip(*[iter(im.tobytes())]*3))
         r = sum(p[0] for p in px) / (len(px) * 255.0)
         g = sum(p[1] for p in px) / (len(px) * 255.0)
         b = sum(p[2] for p in px) / (len(px) * 255.0)
@@ -525,28 +533,87 @@ def fetch_ambientcg_pbr(tex_dir: str):
             print(f"  [warn] AmbientCG {pack_name} parse failed: {exc}", file=sys.stderr)
 
 
+def _collect_glb_records(obj, out_list):
+    if isinstance(obj, dict):
+        glb_val = None
+        for k in ("glbUrl", "glb_url", "glb", "downloadUrl", "url", "file", "path"):
+            v = obj.get(k)
+            if isinstance(v, str) and ".glb" in v.lower():
+                glb_val = v.strip()
+                break
+        if glb_val:
+            if glb_val.startswith("/"):
+                glb_val = "https://mint.gg" + glb_val
+            elif not glb_val.startswith("http"):
+                glb_val = "https://raw.githubusercontent.com/mintdotgg/free-3d-models/main/" + glb_val.lstrip("./")
+            label = " ".join(str(obj.get(k, "")) for k in ("name", "title", "slug", "category", "id"))
+            tags = obj.get("tags", [])
+            if isinstance(tags, list):
+                label += " " + " ".join(str(t) for t in tags)
+            label += " " + os.path.basename(glb_val)
+            out_list.append((label.lower(), glb_val))
+        for v in obj.values():
+            _collect_glb_records(v, out_list)
+    elif isinstance(obj, list):
+        for item in obj:
+            _collect_glb_records(item, out_list)
+
+
+def _fetch_github_repo_glbs(owner_repo: str) -> List[Tuple[str, str]]:
+    api_url = f"https://api.github.com/repos/{owner_repo}/git/trees/main?recursive=1"
+    raw = fetch_bytes(api_url, timeout=20)
+    if not raw:
+        return []
+    try:
+        tree = json.loads(raw.decode("utf-8")).get("tree", [])
+        out = []
+        for node in tree:
+            p = node.get("path", "")
+            if p.lower().endswith(".glb"):
+                raw_url = f"https://raw.githubusercontent.com/{owner_repo}/main/{urllib.parse.quote(p)}"
+                out.append((p.lower().replace("/", " ").replace("_", " ").replace("-", " "), raw_url))
+        return out
+    except Exception:
+        return []
+
+
 def pick_urls_from_mintdotgg() -> Dict[str, List[str]]:
+    import urllib.parse
+    picked: Dict[str, List[str]] = {k: [] for k in TARGET_SLOTS}
+    records: List[Tuple[str, str]] = []
+
     url = "https://raw.githubusercontent.com/mintdotgg/free-3d-models/main/catalog.json"
     print(f"[cc0] Fetching model catalog from {url} ...")
     raw = fetch_bytes(url, timeout=20)
-    picked: Dict[str, List[str]] = {k: [] for k in TARGET_SLOTS}
-    if not raw:
-        return picked
-    try:
-        catalog = json.loads(raw.decode("utf-8"))
-        items = catalog if isinstance(catalog, list) else catalog.get("models", catalog.get("items", []))
-        for item in items:
-            title = (item.get("name", "") + " " + item.get("category", "") + " " + " ".join(item.get("tags", []))).lower()
-            glb_url = item.get("glbUrl") or item.get("url") or ""
-            if not glb_url.endswith(".glb"):
+    if raw:
+        try:
+            catalog = json.loads(raw.decode("utf-8"))
+            _collect_glb_records(catalog, records)
+            print(f"[cc0] Found {len(records)} GLB entries in mint.gg catalog.json")
+        except Exception as exc:
+            print(f"  [warn] catalog.json parse failed: {exc}", file=sys.stderr)
+
+    for repo in ("mintdotgg/free-3d-models", "kayquer/kit-cidade-lowpoly"):
+        repo_glbs = _fetch_github_repo_glbs(repo)
+        if repo_glbs:
+            print(f"[cc0] Discovered {len(repo_glbs)} GLB files in {repo}")
+            records.extend(repo_glbs)
+
+    def _score_record(rec):
+        lbl = rec[0]
+        sc = 0
+        if "realistic" in lbl: sc -= 10
+        if "cartoon" in lbl or "toy" in lbl or "low poly" in lbl or "low-poly" in lbl: sc += 10
+        return sc
+    records.sort(key=_score_record)
+
+    for label, glb_url in records:
+        for slot, cfg in TARGET_SLOTS.items():
+            if len(picked[slot]) >= 3:
                 continue
-            for slot, cfg in TARGET_SLOTS.items():
-                if len(picked[slot]) >= 2:
-                    continue
-                if any(kw in title for kw in cfg["keywords"]):
+            if any(kw in label for kw in cfg["keywords"]):
+                if glb_url not in picked[slot]:
                     picked[slot].append(glb_url)
-    except Exception as exc:
-        print(f"  [warn] catalog.json parse failed: {exc}", file=sys.stderr)
     return picked
 
 

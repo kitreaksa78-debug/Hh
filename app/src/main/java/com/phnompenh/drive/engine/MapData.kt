@@ -739,8 +739,20 @@ class MapData {
         return false
     }
 
+    fun terrainHeight(x: Float, z: Float): Float {
+        val r = sqrt(x * x + z * z)
+        if (r <= 2500f) return 0f
+        val t = clampf((r - 2500f) / 1800f, 0f, 1f)
+        val ramp = t * t * (3f - 2f * t)
+        val ang = kotlin.math.atan2(z, x)
+        val ridge1 = 0.58f + 0.42f * kotlin.math.sin(ang * 5f + 0.7f)
+        val ridge2 = 0.52f + 0.48f * kotlin.math.cos(ang * 11f - 1.3f)
+        val rolling = 0.76f + 0.24f * kotlin.math.sin(x * 0.0028f) * kotlin.math.cos(z * 0.0028f)
+        return ramp * (115f + 175f * ridge1 * ridge2) * rolling
+    }
+
     fun roadSurfaceY(x: Float, z: Float): Float {
-        var bestY = 0.06f
+        var bestY = terrainHeight(x, z) + 0.06f
         var bestD2 = 1e30f
         for (i in bridgeSegs.indices) {
             val seg = bridgeSegs[i]

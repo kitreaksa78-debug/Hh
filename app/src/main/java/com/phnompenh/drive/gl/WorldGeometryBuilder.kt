@@ -319,6 +319,7 @@ internal object WorldGeometryBuilder {
         // First pass: collect road segments and count grid entries
         for (ri in map.roads.indices) {
             val rd = map.roads[ri]
+            if ((rd.flags and 1) != 0) continue
             val half = map.roadWidth(rd.cls) * 0.5f
             for (k in 0 until rd.ptCount - 1) {
                 val i0 = rd.firstPt + k
@@ -326,6 +327,7 @@ internal object WorldGeometryBuilder {
                 val ax = map.roadPtsX[i0]; val az = map.roadPtsZ[i0]
                 val bx = map.roadPtsX[i1]; val bz = map.roadPtsZ[i1]
                 if (hypot(bx - ax, bz - az) < 0.3f) continue
+                if (map.inWater((ax + bx) * 0.5f, (az + bz) * 0.5f)) continue
                 val sIdx = segCount++
                 segAx[sIdx] = ax; segAz[sIdx] = az
                 segBx[sIdx] = bx; segBz[sIdx] = bz
@@ -573,7 +575,7 @@ internal object WorldGeometryBuilder {
             while (t + 2 < tris.size) {
                 for (c in 0 until 3) {
                     val i = tris.data[t + c]
-                    water.push8(px.data[i], 0.10f, pz.data[i], 0f, 0f, 1f, 1f, 1f)
+                    water.push8(px.data[i], -0.14f, pz.data[i], 0f, 0f, 1f, 1f, 1f)
                 }
                 t += 3
             }

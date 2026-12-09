@@ -153,14 +153,23 @@ float noise(vec2 p) {
 }
 void main() {
   vec2 p = vWorld.xz;
-  float n = noise(p * 0.35) * 0.5 + noise(p * 1.7) * 0.3 + noise(p * 9.0) * 0.2;
-  vec3 dirt = vec3(0.20, 0.18, 0.15);
-  vec3 paving = vec3(0.30, 0.29, 0.27);
-  vec3 grass = texture(uGrassTex, p * 0.09).rgb;
-  vec3 col = mix(dirt, mix(paving, grass * 1.15, 0.65), smoothstep(0.28, 0.72, n));
-  vec2 g = abs(fract(p / 3.0) - 0.5);
-  col *= 0.93 + 0.07 * step(0.45, max(g.x, g.y));
-  col *= 0.88 + 0.22 * n;
+  float n = noise(p * 0.18) * 0.5 + noise(p * 0.9) * 0.3 + noise(p * 4.5) * 0.2;
+  vec3 grass = texture(uGrassTex, p * 0.11).rgb * 1.24;
+  vec3 lush = mix(grass * vec3(0.86, 0.96, 0.78), grass, smoothstep(0.25, 0.75, n));
+  vec3 rock = vec3(0.32, 0.29, 0.26) * (0.78 + 0.44 * noise(p * 0.22));
+  vec3 peakRock = vec3(0.48, 0.46, 0.44) * (0.82 + 0.36 * n);
+
+  vec3 N = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+  if (N.y < 0.0) N = -N;
+  float slopeRock = smoothstep(0.92, 0.72, N.y);
+  float elevRock = smoothstep(45.0, 175.0, vWorld.y);
+  vec3 col = mix(lush, rock, clamp(slopeRock * 0.90 + elevRock * 0.45, 0.0, 1.0));
+  col = mix(col, peakRock, smoothstep(185.0, 265.0, vWorld.y) * 0.65);
+
+  vec3 L = normalize(vec3(0.44, 0.62, 0.35));
+  float ndotl = max(dot(N, L), 0.0);
+  col *= (0.44 + 0.86 * ndotl);
+
   float d = length(uCam - vWorld);
   float fog = 1.0 - exp(-pow(d * uFog, 2.0));
   col = mix(col, uFogColor, clamp(fog, 0.0, 1.0));
