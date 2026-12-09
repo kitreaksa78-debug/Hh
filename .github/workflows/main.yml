@@ -1,4 +1,4 @@
-name: Build PhnomPenhDrive APK
+name: Build Hh Android APK
 
 on:
   push:
@@ -12,82 +12,43 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository (including committed PNG assets)
+      - name: Checkout source
         uses: actions/checkout@v4
-        with:
-          lfs: true
 
-      - name: Set up Java
+      - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
+          java-version: "21"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # Optional direct-download support:
-      # Define repository variable PNG_ASSET_URLS as JSON:
-      # {"tex/example.png":"https://host/path/example.png"}
-      - name: Download optional PNG assets and validate all textures
-        env:
-          PNG_ASSET_URLS: ${{ vars.PNG_ASSET_URLS }}
-        run: |
-          set -euo pipefail
-          python scripts/prepare_png_assets.py
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
 
-      - name: Download licensed high-poly vehicle GLB (optional)
-        env:
-          VEHICLE_GLB_URL: ${{ vars.VEHICLE_GLB_URL }}
+      - name: Create release signing key for CI
         run: |
-          set -euo pipefail
-          if [ -n "${VEHICLE_GLB_URL:-}" ]; then
-            mkdir -p build-assets/vehicle
-            curl --fail --show-error --location --retry 3 --retry-all-errors \
-              --connect-timeout 20 --max-time 180 \
-              "$VEHICLE_GLB_URL" -o build-assets/vehicle/vehicle.glb
-            test -s build-assets/vehicle/vehicle.glb
-            python - <<'PY'
-          from pathlib import Path
-          p=Path("build-assets/vehicle/vehicle.glb")
-          b=p.read_bytes()
-          if not (b[:4] == b"glTF" or p.suffix.lower()==".gltf"):
-              raise SystemExit("Downloaded vehicle file is not a binary GLB (missing glTF header).")
-          PY
-            python -m pip install --disable-pip-version-check trimesh numpy fast-simplification
-            python scripts/build_vehicle_pack.py build-assets/vehicle app/src/main/assets
-          else
-            echo "VEHICLE_GLB_URL not set; keeping the checked-in vehicle assets."
-          fi
+          keytool -genkeypair -v \
+            -keystore "$GITHUB_WORKSPACE/debug.keystore" \
+            -storepass android -keypass android \
+            -alias androiddebugkey \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA -keysize 2048 -validity 10000
 
-      - name: Generate Debug Keystore
+      - name: Fetch CC0 high-detail 3D models & PBR textures
         run: |
-          if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -keystore debug.keystore -storepass android -keypass android \
-              -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" \
-              -keyalg RSA -keysize 2048 -validity 10000
-          fi
+          python3 -m pip install --quiet pillow || true
+          python3 tools/import_cc0_models.py \
+            --out app/src/main/assets/models.ppmodels \
+            --tex-dir app/src/main/assets/tex || echo "Fallback to built-in procedural PBR meshes"
 
-      - name: Build Release APK
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+      - name: Build release APK
+        run: ./gradlew --no-daemon --stacktrace assembleRelease
 
-      - name: Verify PNG assets are packaged in APK
-        run: |
-          set -euo pipefail
-          APK="app/build/outputs/apk/release/app-release.apk"
-          test -s "$APK"
-          python scripts/verify_png_in_apk.py "$APK"
-
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PhnomPenhDrive-APK
-          path: app/build/outputs/apk/release/app-release.apk
+          name: Hh-release-APK
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error

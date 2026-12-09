@@ -32,6 +32,14 @@ class EnvironmentMeshLibrary {
 
     fun getProp(kind: Int): LODGroup = props[kind]
 
+    fun applyExternalProp(kind: Int, ext: LODGroup) {
+        if (kind !in props.indices) return
+        for (l in 0 until MeshLODLevel.LOD_COUNT) {
+            props[kind].lods[l] = ext.lods[l]
+        }
+        props[kind].name = ext.name
+    }
+
     private fun buildTreeLODs(grp: LODGroup) {
         grp.name = "StreetTree3D"
         grp.lodDistances[0] = 40f; grp.lodDistances[1] = 100f; grp.lodDistances[2] = 220f
