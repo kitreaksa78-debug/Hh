@@ -125,8 +125,6 @@ private class DriveGLSurfaceView(
 }
 
 @Composable
-
-@Composable
 fun DriveScreen(onRadioChanged: (Boolean) -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("phnompenh_player", Context.MODE_PRIVATE) }
@@ -137,7 +135,14 @@ fun DriveScreen(onRadioChanged: (Boolean) -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(
+                            androidx.compose.ui.graphics.Color(0xFF0B1220),
+                            androidx.compose.ui.graphics.Color(0xFF1B2A41)
+                        )
+                    )
+                )
                 .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -158,7 +163,7 @@ fun DriveScreen(onRadioChanged: (Boolean) -> Unit) {
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "OPEN WORLD • DRIVE • EXPLORE",
+                        text = "OPEN WORLD • DRIVE • EXPLORE\nក្រុងភ្នំពេញ • បើកបរ • ស្វែងរក",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -166,7 +171,7 @@ fun DriveScreen(onRadioChanged: (Boolean) -> Unit) {
                     OutlinedTextField(
                         value = enteredName,
                         onValueChange = { enteredName = it.take(24) },
-                        label = { Text("Player name") },
+                        label = { Text("Player name / ឈ្មោះអ្នកលេង") },
                         singleLine = true
                     )
                     Spacer(modifier = Modifier.height(16.dp))
@@ -196,6 +201,7 @@ fun DriveScreen(onRadioChanged: (Boolean) -> Unit) {
     }
 }
 
+@Composable
 private fun DriveGameContent(
     onRadioChanged: (Boolean) -> Unit
 ) {

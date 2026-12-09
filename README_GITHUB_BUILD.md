@@ -41,3 +41,8 @@ The project currently uses its existing `.ppmesh` character and procedural vehic
 - Android SDK / compile SDK 36
 - `MAPS_API_KEY` is optional for compilation; configure it in repository Settings → Secrets and variables → Actions to enable Google Maps services that require it.
 - The workflow creates a CI-only debug signing keystore. Configure a protected production signing key before publishing a production release.
+
+## Fix log (2026-12-10)
+- DriveScreen.kt: removed duplicated `@Composable` on `DriveScreen` (error "This annotation is not repeatable").
+- DriveScreen.kt: added missing `@Composable` on `DriveGameContent` (fixed ~14 "@Composable invocations" errors).
+- Login screen: gradient background + Khmer labels.
