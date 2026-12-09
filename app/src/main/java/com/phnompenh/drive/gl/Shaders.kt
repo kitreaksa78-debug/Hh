@@ -65,11 +65,10 @@ void main() {
   } else {
     vec4 t = texture(uTex, vUV);
     if (t.a < uAlphaTest) discard;
-    c = t.rgb * vTint;
+    vec3 wallCol = t.rgb * vTint;
+    vec3 glassCol = t.rgb * mix(vec3(1.0), vTint, 0.18);
     winMask = t.a;
-    vec3 surf = texture(uSurfTex, vWorld.xz * 0.22 + vUV * 2.0).rgb;
-    wallRough = mix(0.45, 0.85, surf.r) * (1.0 - winMask * 0.65);
-    c *= mix(0.84, 1.08, surf.g);
+    c = mix(wallCol, glassCol, smoothstep(0.20, 0.72, winMask));
   }
 
   vec3 dpdx = dFdx(vWorld);
@@ -81,6 +80,13 @@ void main() {
   vec3 L = normalize(vec3(0.44, 0.62, 0.35));
   vec3 V = normalize(uCam - vWorld);
 
+  if (!isRoadSurface && vUV.x >= 0.0) {
+    vec2 detailCoord = (abs(N.y) > 0.60) ? vWorld.xz * 0.22 : vec2(vWorld.x + vWorld.z, vWorld.y) * 0.24;
+    vec3 surf = texture(uSurfTex, detailCoord + vUV * 1.5).rgb;
+    wallRough = mix(0.42, 0.86, surf.r) * (1.0 - winMask * 0.70);
+    c *= mix(0.90, 1.06, surf.g);
+  }
+
   if (isRoadSurface) {
     vec4 nm = texture(uAsphaltNorm, vWorld.xz * 0.16);
     vec3 aspN = normalize(vec3((nm.x * 2.0 - 1.0) * 0.38, 1.0, (nm.y * 2.0 - 1.0) * 0.38));
@@ -88,31 +94,34 @@ void main() {
     wallRough = clamp(nm.a, 0.22, 0.92);
   } else if (vUV.x >= 0.0) {
     vec3 wNm = texture(uAsphaltNorm, vec2(vWorld.x + vWorld.z, vWorld.y) * 0.32).xyz * 2.0 - 1.0;
-    N = normalize(N + vec3(wNm.x * 0.14, wNm.y * 0.08, wNm.x * 0.14) * wallRough);
+    N = normalize(N + vec3(wNm.x * 0.12, wNm.y * 0.08, wNm.x * 0.12) * wallRough);
   }
 
   float NdotL = max(dot(N, L), 0.0);
   float sh = mix(1.0, sampleTexShadow(vShadowCoord), 1.0 - uNight * 0.85);
 
-  vec3 skyAmb = mix(vec3(0.28, 0.36, 0.50), vec3(0.06, 0.08, 0.14), uNight);
-  vec3 sunLight = uDayColor * (0.42 + 0.88 * NdotL) * sh;
-  float baseAO = (vUV.x >= 0.0) ? mix(0.76, 1.0, smoothstep(0.0, 2.2, vWorld.y)) : 1.0;
-  c = c * (sunLight + skyAmb * 0.32) * baseAO;
+  vec3 skyAmb = mix(vec3(0.32, 0.40, 0.54), vec3(0.06, 0.08, 0.14), uNight);
+  vec3 sunLight = uDayColor * (0.46 + 0.88 * NdotL) * sh;
+  float baseAO = (vUV.x >= 0.0) ? mix(0.78, 1.0, smoothstep(0.0, 2.0, vWorld.y)) : 1.0;
+  c = c * (sunLight + skyAmb * 0.34) * baseAO;
 
   vec3 H = normalize(V + L);
   if (isRoadSurface) {
     float spec = pow(max(dot(N, H), 0.0), mix(16.0, 48.0, 1.0 - wallRough)) * (1.0 - uNight) * sh;
     c += uDayColor * spec * 0.20;
   } else if (winMask > 0.20) {
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 4.0);
+    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.6);
     float winSpec = pow(max(dot(N, H), 0.0), 64.0) * sh;
-    vec3 skyRefl = mix(vec3(0.55, 0.74, 0.95), vec3(0.10, 0.14, 0.24), uNight);
-    c += (skyRefl * fresnel * 0.42 + uDayColor * winSpec * 0.32) * winMask;
+    vec3 skyRefl = mix(vec3(0.56, 0.76, 0.96), vec3(0.10, 0.14, 0.24), uNight);
+    c += (skyRefl * fresnel * 0.46 + uDayColor * winSpec * 0.36) * winMask;
   }
 
   float lampGrid = smoothstep(0.65, 1.0, sin(vWorld.x * 0.22) * sin(vWorld.z * 0.22));
   c += vec3(0.95, 0.72, 0.36) * lampGrid * uNight * 0.16 * (1.0 - step(2.5, vWorld.y));
-  c += vec3(1.0, 0.76, 0.42) * winMask * uNight * 0.72;
+  float roomSeed = fract(sin(dot(floor(vec2((vWorld.x + vWorld.z) * 0.32, vWorld.y * 0.30)), vec2(12.9898, 78.233))) * 43758.5453);
+  float litWeight = (vWorld.y < 3.6) ? step(0.22, roomSeed) : step(0.44, roomSeed);
+  vec3 roomGlow = mix(vec3(1.0, 0.78, 0.44), vec3(0.82, 0.90, 1.0), step(0.80, roomSeed));
+  c += roomGlow * winMask * litWeight * uNight * 0.82;
   float d = length(uCam - vWorld);
   float fog = 1.0 - exp(-pow(d * uFog, 2.0));
   c = mix(c, uFogColor, clamp(fog, 0.0, 1.0));
@@ -466,6 +475,29 @@ void main() {
     float stLum = dot(st, vec3(0.299, 0.587, 0.114));
     float texWeight = step(0.22, rough) * (1.0 - step(0.60, metal));
     albedo *= mix(1.0, clamp(stLum * 1.40, 0.62, 1.24), 0.52 * texWeight);
+    if (abs(N.y) < 0.55 && vWorld.y > 0.5) {
+      if (rough < 0.20 && metal < 0.70) {
+        // Glass skyscraper curtain-wall mullions + floor-by-floor spandrels & night office glow
+        float fy = fract(vWorld.y / 3.6);
+        float fx = fract((vWorld.x * abs(N.z) + vWorld.z * abs(N.x) + vWorld.x * 0.35 + vWorld.z * 0.35) / 2.2);
+        float spandrel = 1.0 - smoothstep(0.14, 0.18, fy);
+        float mullion = 1.0 - smoothstep(0.08, 0.12, min(fx, 1.0 - fx));
+        float frameMask = max(spandrel, mullion);
+        float cellSeed = fract(sin(dot(floor(vec2((vWorld.x + vWorld.z) / 2.2, vWorld.y / 3.6)), vec2(12.9898, 78.233))) * 43758.5453);
+        vec3 paneCol = mix(albedo * vec3(0.86, 0.96, 1.12), vec3(0.22, 0.42, 0.64), 0.35) * (0.86 + 0.24 * cellSeed);
+        vec3 frameCol = vec3(0.08, 0.10, 0.13);
+        albedo = mix(paneCol, frameCol, frameMask);
+        rough = mix(rough, 0.46, frameMask);
+        metal = mix(metal, 0.62, frameMask);
+        emissive = max(emissive, (1.0 - frameMask) * step(0.45, cellSeed) * uNight * 0.78);
+      } else if (rough > 0.62 && metal < 0.15) {
+        // Architectural stone/concrete facade courses on landmark podiums
+        float fy = fract(vWorld.y / 3.8);
+        float fx = fract((vWorld.x + vWorld.z) / 4.2);
+        float joint = max(1.0 - smoothstep(0.03, 0.06, fy), 1.0 - smoothstep(0.03, 0.06, fx));
+        albedo *= (1.0 - joint * 0.16);
+      }
+    }
   } else if (uAlbedoMode > 2.5) {
     vec3 texCol = texture(uAlbedoTex, vUV).rgb * vColor;
     if (uUsePaint > 1.5) {

@@ -64,15 +64,15 @@ private val kLandmarkSpecs = listOf(
     LandmarkSpec(11.5680, 104.9328, 0.10f, ::buildCambodianFlag, 0f, 0f, false),
 
     // Real Phnom Penh Skyline Towers & Commercial Hubs (Google Maps verified)
-    LandmarkSpec(11.57340, 104.91890, 0.05f, ::buildVattanacCapital, 22f, 19f, false), // Vattanac Capital (187.3m)
-    LandmarkSpec(11.57230, 104.91820, 0.04f, ::buildCanadiaTower, 16f, 16f, false),    // Canadia Tower (118m)
-    LandmarkSpec(11.57380, 104.92083, 0.06f, ::buildModernSkyscraper, 18f, 18f, false),// Exchange Square (~88m)
-    LandmarkSpec(11.57266, 104.90788, -0.05f, ::buildFlatironTower, 18f, 22f, false),  // Flatiron by Meridian (158m)
-    LandmarkSpec(11.55563, 104.93723, 0.08f, ::buildNagaWorld, 34f, 20f, false),       // NagaWorld
-    LandmarkSpec(11.54800, 104.93370, 0.02f, ::buildAeonMall, 35f, 25f, false),        // Aeon Mall 1
-    LandmarkSpec(11.55297, 104.93824, 0.10f, ::buildThePeakTower, 28f, 24f, false),    // The Peak & Shangri-La (220m)
-    LandmarkSpec(11.55307, 104.94024, 0.12f, ::buildMorganTower, 19f, 19f, false),     // Morgan Tower Koh Pich (210m)
-    LandmarkSpec(11.55195, 104.93985, 0.15f, ::buildKohPichTower, 19f, 19f, false)     // Diamond Twin Tower (126m)
+    LandmarkSpec(11.57340, 104.91890, 0.05f, ::buildVattanacCapital, 20f, 17f, false), // Vattanac Capital (187.3m)
+    LandmarkSpec(11.57230, 104.91820, 0.04f, ::buildCanadiaTower, 15f, 15f, false),    // Canadia Tower (118m)
+    LandmarkSpec(11.57380, 104.92083, 0.06f, ::buildModernSkyscraper, 16f, 16f, false),// Exchange Square (~88m)
+    LandmarkSpec(11.57266, 104.90788, -0.05f, ::buildFlatironTower, 16f, 20f, false),  // Flatiron by Meridian (158m)
+    LandmarkSpec(11.55563, 104.93723, 0.08f, ::buildNagaWorld, 30f, 18f, false),       // NagaWorld
+    LandmarkSpec(11.54800, 104.93370, 0.02f, ::buildAeonMall, 31f, 22f, false),        // Aeon Mall 1
+    LandmarkSpec(11.55297, 104.93824, 0.10f, ::buildThePeakTower, 25f, 21f, false),    // The Peak & Shangri-La (220m)
+    LandmarkSpec(11.55307, 104.94024, 0.12f, ::buildMorganTower, 18f, 17f, false),     // Morgan Tower Koh Pich (210m)
+    LandmarkSpec(11.55195, 104.93985, 0.15f, ::buildKohPichTower, 18f, 18f, false)     // Diamond Twin Tower (126m)
 )
 
 private fun buildWatTemple(grp: LODGroup) {
@@ -226,17 +226,34 @@ private fun buildIndependenceMonument(grp: LODGroup) {
 
 private fun buildRoyalPalace(grp: LODGroup) {
     grp.name = "RoyalPalace"
-    grp.lodDistances[0] = 80f; grp.lodDistances[1] = 180f; grp.lodDistances[2] = 350f
+    grp.lodDistances[0] = 85f; grp.lodDistances[1] = 190f; grp.lodDistances[2] = 380f
+    val wallOchre = Materials.concrete(V3(0.95f, 0.87f, 0.56f))
+    val wallWhite = Materials.concrete(V3(0.97f, 0.95f, 0.88f))
     for (l in 0 until MeshLODLevel.LOD_COUNT) {
         val mb = MeshBuilder(grp.lods[l])
-        mb.setMaterial(Materials.concrete(V3(0.92f, 0.86f, 0.66f)))
+        // Royal Palace perimeter wall (cream/ochre) with Khmer sima battlements
+        mb.setMaterial(wallOchre)
         mb.addBox(V3(0f, 1.8f, 26f), V3(46f, 3.6f, 0.8f))
         mb.addBox(V3(0f, 1.8f, -26f), V3(46f, 3.6f, 0.8f))
         mb.addBox(V3(-23f, 1.8f, 0f), V3(0.8f, 3.6f, 52f))
         mb.addBox(V3(23f, 1.8f, 0f), V3(0.8f, 3.6f, 52f))
+        if (l <= MeshLODLevel.LOD1) {
+            mb.setMaterial(wallWhite)
+            for (i in -6..6) {
+                val px = i * 3.5f
+                mb.addCylinder(V3(px, 3.6f, 26f), 0.34f, 0.04f, 0.95f, 4)
+                mb.addCylinder(V3(px, 3.6f, -26f), 0.34f, 0.04f, 0.95f, 4)
+            }
+            for (i in -7..7) {
+                val pz = i * 3.5f
+                mb.addCylinder(V3(-23f, 3.6f, pz), 0.34f, 0.04f, 0.95f, 4)
+                mb.addCylinder(V3(23f, 3.6f, pz), 0.34f, 0.04f, 0.95f, 4)
+            }
+        }
+        // Sandstone terrace & Royal Throne Hall white colonnade walls
         mb.setMaterial(Materials.stone(V3(0.88f, 0.84f, 0.76f)))
         mb.addBeveledBox(V3(0f, 1.2f, 0f), V3(22f, 2.4f, 34f), 0.15f)
-        mb.setMaterial(Materials.concrete(V3(0.95f, 0.92f, 0.82f)))
+        mb.setMaterial(wallWhite)
         mb.addBox(V3(0f, 5.6f, 0f), V3(16f, 6.4f, 28f))
         if (l <= MeshLODLevel.LOD1) {
             mb.setMaterial(Materials.gold())
@@ -248,11 +265,13 @@ private fun buildRoyalPalace(grp: LODGroup) {
         }
         for (t in 0 until 3) {
             val s = 1f - t * 0.22f
+            mb.setMaterial(Materials.terracotta())
+            mb.addBeveledBox(V3(0f, 8.7f + t * 2.4f, 0f), V3(18.7f * s, 0.38f, 30.2f * s), 0.08f)
             mb.setMaterial(Materials.gold())
-            mb.addGableRoof(V3(0f, 8.8f + t * 2.4f, 0f), 18.5f * s, 30f * s, 3f * s, 0.6f)
+            mb.addGableRoof(V3(0f, 8.9f + t * 2.4f, 0f), 18.5f * s, 30f * s, 3f * s, 0.6f)
         }
         mb.setMaterial(Materials.gold())
-        mb.addCylinder(V3(0f, 14.5f, 0f), 2.1f, 0.12f, 11.5f, if (l <= 1) 12 else 6)
+        mb.addCylinder(V3(0f, 14.5f, 0f), 2.1f, 0.12f, 11.8f, if (l <= 1) 12 else 6)
         grp.lods[l].computeBounds()
     }
     grp.collision = CollisionBox(V3(0f, 6f, 0f), V3(23f, 6f, 26f))
@@ -400,21 +419,97 @@ private fun buildTraditionalHouse(grp: LODGroup) {
     grp.collision = CollisionBox(V3(0f, 3.5f, 0f), V3(4.2f, 3.5f, 5.8f))
 }
 
+private fun addArchitecturalPodium(
+    mb: MeshBuilder,
+    lod: Int,
+    w: Float,
+    h: Float,
+    d: Float,
+    stoneCol: V3,
+    accentMat: PbrMat = Materials.steel()
+) {
+    val hw = w * 0.5f
+    val hd = d * 0.5f
+    // Stone podium core + glazed retail storefront band + upper cornice
+    mb.setMaterial(Materials.stone(stoneCol))
+    mb.addBeveledBox(V3(0f, 1.1f, 0f), V3(w + 0.8f, 2.2f, d + 0.8f), 0.15f)
+    mb.setMaterial(Materials.glass())
+    mb.addBeveledBox(V3(0f, h * 0.48f, 0f), V3(w - 0.5f, h * 0.78f, d - 0.5f), 0.18f)
+    mb.setMaterial(Materials.concrete(V3(stoneCol.x * 1.18f, stoneCol.y * 1.18f, stoneCol.z * 1.16f)))
+    mb.addBeveledBox(V3(0f, h - 0.9f, 0f), V3(w + 0.7f, 1.8f, d + 0.7f), 0.15f)
+    if (lod <= MeshLODLevel.LOD2) {
+        mb.setMaterial(accentMat)
+        val floors = max(2, (h / 4.2f).toInt())
+        for (f in 1 until floors) {
+            val fy = f * (h / floors)
+            mb.addBox(V3(0f, fy, 0f), V3(w + 0.35f, 0.48f, d + 0.35f))
+        }
+        if (lod <= MeshLODLevel.LOD1) {
+            // Colonnade pillars along all 4 podium facades + main entrance canopy
+            mb.setMaterial(Materials.stone(V3(0.84f, 0.82f, 0.78f)))
+            val colsX = max(3, (w / 7.5f).toInt())
+            val colsZ = max(3, (d / 7.5f).toInt())
+            for (i in 0..colsX) {
+                val px = -hw + 0.8f + (i.toFloat() / colsX) * (w - 1.6f)
+                mb.addBox(V3(px, h * 0.5f, hd - 0.15f), V3(0.95f, h, 0.95f))
+                mb.addBox(V3(px, h * 0.5f, -hd + 0.15f), V3(0.95f, h, 0.95f))
+            }
+            for (i in 1 until colsZ) {
+                val pz = -hd + 0.8f + (i.toFloat() / colsZ) * (d - 1.6f)
+                mb.addBox(V3(-hw + 0.15f, h * 0.5f, pz), V3(0.95f, h, 0.95f))
+                mb.addBox(V3(hw - 0.15f, h * 0.5f, pz), V3(0.95f, h, 0.95f))
+            }
+            mb.setMaterial(accentMat)
+            mb.addBeveledBox(V3(0f, 4.4f, hd + 1.8f), V3(min(14f, w * 0.45f), 0.45f, 3.4f), 0.08f)
+        }
+    }
+}
+
+private fun addTowerSpandrelRibs(
+    mb: MeshBuilder,
+    lod: Int,
+    cx: Float,
+    cz: Float,
+    yStart: Float,
+    yEnd: Float,
+    w: Float,
+    d: Float,
+    bandStep: Float = 10f
+) {
+    if (lod > MeshLODLevel.LOD2) return
+    mb.setMaterial(Materials.steel())
+    var y = yStart + bandStep
+    while (y < yEnd - 2f) {
+        mb.addBox(V3(cx, y, cz), V3(w + 0.55f, 0.52f, d + 0.55f))
+        y += bandStep
+    }
+    if (lod <= MeshLODLevel.LOD1) {
+        val hw = w * 0.5f + 0.18f
+        val hd = d * 0.5f + 0.18f
+        val h = yEnd - yStart
+        val cy = (yStart + yEnd) * 0.5f
+        for (sx in floatArrayOf(-1f, 1f)) {
+            for (sz in floatArrayOf(-1f, 1f)) {
+                mb.addBox(V3(cx + sx * hw, cy, cz + sz * hd), V3(0.70f, h, 0.70f))
+            }
+        }
+    }
+}
+
 private fun buildModernSkyscraper(grp: LODGroup) {
     grp.name = "PhnomPenhSkyscraper"
-    grp.lodDistances[0] = 90f; grp.lodDistances[1] = 210f; grp.lodDistances[2] = 420f
+    grp.lodDistances[0] = 110f; grp.lodDistances[1] = 240f; grp.lodDistances[2] = 460f
     for (l in 0 until MeshLODLevel.LOD_COUNT) {
         val mb = MeshBuilder(grp.lods[l])
-        mb.setMaterial(Materials.stone(V3(0.32f, 0.34f, 0.38f)))
-        mb.addBeveledBox(V3(0f, 9f, 0f), V3(32f, 18f, 32f), 0.25f)
+        addArchitecturalPodium(mb, l, 32f, 18f, 32f, V3(0.42f, 0.44f, 0.48f))
         mb.setMaterial(Materials.glass())
         mb.addBeveledBox(V3(0f, 58f, 0f), V3(22f, 82f, 22f), 0.35f)
         mb.addBeveledBox(V3(0f, 112f, 2f), V3(15f, 32f, 15f), 0.30f)
-        if (l <= MeshLODLevel.LOD1) {
-            mb.setMaterial(Materials.steel())
-            for (y in 24..96 step 12) mb.addBox(V3(0f, y.toFloat(), 0f), V3(22.6f, 0.45f, 22.6f))
+        addTowerSpandrelRibs(mb, l, 0f, 0f, 18f, 99f, 22f, 22f, 11f)
+        addTowerSpandrelRibs(mb, l, 0f, 2f, 99f, 128f, 15f, 15f, 10f)
+        if (l <= MeshLODLevel.LOD2) {
             mb.setMaterial(Materials.neonSign(V3(0.25f, 0.72f, 1f)))
-            mb.addBox(V3(0f, 128.5f, 2f), V3(15.4f, 0.8f, 15.4f))
+            mb.addBox(V3(0f, 128.5f, 2f), V3(15.4f, 0.9f, 15.4f))
         }
         grp.lods[l].computeBounds()
     }
@@ -423,27 +518,30 @@ private fun buildModernSkyscraper(grp: LODGroup) {
 
 private fun buildVattanacCapital(grp: LODGroup) {
     grp.name = "VattanacCapital"
-    grp.lodDistances[0] = 120f; grp.lodDistances[1] = 280f; grp.lodDistances[2] = 600f
+    grp.lodDistances[0] = 135f; grp.lodDistances[1] = 310f; grp.lodDistances[2] = 640f
+    val dragonGlass = PbrMat(V3(0.46f, 0.68f, 0.86f), 0.08f, 0.38f, 1f, 0f)
     for (l in 0 until MeshLODLevel.LOD_COUNT) {
         val mb = MeshBuilder(grp.lods[l])
-        mb.setMaterial(Materials.stone(V3(0.36f, 0.38f, 0.42f)))
-        mb.addBeveledBox(V3(0f, 9f, 0f), V3(40f, 18f, 34f), 0.30f)
-        mb.setMaterial(Materials.glass())
-        mb.addBeveledBox(V3(0f, 56f, 0f), V3(28f, 78f, 24f), 0.45f)
-        mb.addBeveledBox(V3(2f, 118f, 0f), V3(22f, 52f, 20f), 0.40f)
-        mb.addBeveledBox(V3(5f, 160f, 0f), V3(15f, 36f, 16f), 0.35f)
-        if (l <= MeshLODLevel.LOD1) {
+        addArchitecturalPodium(mb, l, 40f, 18f, 34f, V3(0.68f, 0.70f, 0.74f))
+        // Iconic curved "Dragon Back" tapered 39-story Vattanac Capital silhouette
+        val tierCount = 6
+        var cy = 18f
+        val tierH = 26.5f
+        for (t in 0 until tierCount) {
+            val frac = t.toFloat() / tierCount
+            val w = 28f - frac * 14f
+            val d = 24f - frac * 9f
+            val shiftX = frac * frac * 7.5f
+            mb.setMaterial(dragonGlass)
+            mb.addBeveledBox(V3(shiftX, cy + tierH * 0.5f, 0f), V3(w, tierH + 0.5f, d), 0.40f)
+            addTowerSpandrelRibs(mb, l, shiftX, 0f, cy, cy + tierH, w, d, 13f)
+            cy += tierH
+        }
+        if (l <= MeshLODLevel.LOD2) {
+            mb.setMaterial(Materials.neonSign(V3(0.42f, 0.86f, 1f)))
+            mb.addBox(V3(6.2f, cy + 0.6f, 0f), V3(14.5f, 1.1f, 15.5f))
             mb.setMaterial(Materials.steel())
-            for (y in 26..170 step 14) {
-                mb.addBox(
-                    V3(if (y > 95) 2f else 0f, y.toFloat(), 0f),
-                    V3(if (y > 140) 15.6f else if (y > 95) 22.6f else 28.6f, 0.55f, if (y > 95) 20.6f else 24.6f)
-                )
-            }
-            mb.setMaterial(Materials.neonSign(V3(0.30f, 0.80f, 1f)))
-            mb.addBox(V3(5f, 179f, 0f), V3(15.5f, 1.1f, 16.5f))
-            mb.setMaterial(Materials.gold())
-            mb.addCylinder(V3(6f, 179.5f, 0f), 0.9f, 0.25f, 10f, 8)
+            mb.addCylinder(V3(7.2f, cy + 0.8f, 0f), 0.8f, 0.18f, 12f, 8)
         }
         grp.lods[l].computeBounds()
     }
@@ -470,58 +568,78 @@ private fun buildNationalMuseum(grp: LODGroup) {
 
 private fun buildNagaWorld(grp: LODGroup) {
     grp.name = "NagaWorld"
-    grp.lodDistances[0] = 110f; grp.lodDistances[1] = 240f; grp.lodDistances[2] = 500f
+    grp.lodDistances[0] = 130f; grp.lodDistances[1] = 280f; grp.lodDistances[2] = 560f
+    val champagneGlass = PbrMat(V3(0.76f, 0.66f, 0.44f), 0.10f, 0.35f, 1f, 0f)
     for (l in 0 until MeshLODLevel.LOD_COUNT) {
         val mb = MeshBuilder(grp.lods[l])
-        mb.setMaterial(Materials.concrete(V3(0.94f, 0.88f, 0.74f)))
-        mb.addBeveledBox(V3(0f, 8f, 0f), V3(66f, 16f, 38f), 0.25f)
-        mb.setMaterial(Materials.glass())
-        mb.addBeveledBox(V3(-16f, 34f, 0f), V3(24f, 38f, 22f), 0.25f)
-        mb.addBeveledBox(V3(16f, 38f, 0f), V3(24f, 46f, 22f), 0.25f)
-        if (l <= MeshLODLevel.LOD1) {
+        addArchitecturalPodium(mb, l, 62f, 16f, 36f, V3(0.92f, 0.84f, 0.66f), Materials.gold())
+        mb.setMaterial(champagneGlass)
+        mb.addBeveledBox(V3(-16f, 34f, 0f), V3(23f, 38f, 21f), 0.35f)
+        mb.addBeveledBox(V3(16f, 38f, 0f), V3(23f, 46f, 21f), 0.35f)
+        addTowerSpandrelRibs(mb, l, -16f, 0f, 16f, 53f, 23f, 21f, 8.5f)
+        addTowerSpandrelRibs(mb, l, 16f, 0f, 16f, 61f, 23f, 21f, 8.5f)
+        if (l <= MeshLODLevel.LOD2) {
             mb.setMaterial(Materials.gold())
-            mb.addBox(V3(0f, 16.2f, 19.2f), V3(40f, 1.8f, 0.8f))
-            mb.addBox(V3(-16f, 53.5f, 0f), V3(24.6f, 1.2f, 22.6f))
-            mb.addBox(V3(16f, 61.5f, 0f), V3(24.6f, 1.2f, 22.6f))
+            mb.addBox(V3(0f, 16.2f, 18.2f), V3(46f, 1.8f, 0.9f))
+            mb.addBeveledBox(V3(0f, 6.2f, 19.6f), V3(20f, 0.9f, 5.2f), 0.10f)
+            mb.addBox(V3(-16f, 53.5f, 0f), V3(23.8f, 1.6f, 21.8f))
+            mb.addBox(V3(16f, 61.5f, 0f), V3(23.8f, 1.6f, 21.8f))
+            mb.setMaterial(Materials.neonSign(V3(1.0f, 0.82f, 0.24f)))
+            mb.addBox(V3(0f, 5.2f, 22.1f), V3(16f, 1.0f, 0.5f))
+            mb.addBox(V3(-16f, 54.6f, 0f), V3(22.4f, 0.7f, 20.4f))
+            mb.addBox(V3(16f, 62.6f, 0f), V3(22.4f, 0.7f, 20.4f))
         }
         grp.lods[l].computeBounds()
     }
-    grp.collision = CollisionBox(V3(0f, 25f, 0f), V3(33f, 25f, 19f))
+    grp.collision = CollisionBox(V3(0f, 25f, 0f), V3(31f, 25f, 18f))
 }
 
 private fun buildAeonMall(grp: LODGroup) {
     grp.name = "AeonMall"
-    grp.lodDistances[0] = 110f; grp.lodDistances[1] = 240f; grp.lodDistances[2] = 480f
+    grp.lodDistances[0] = 130f; grp.lodDistances[1] = 280f; grp.lodDistances[2] = 520f
+    val aeonWhite = Materials.concrete(V3(0.95f, 0.96f, 0.98f))
+    val aeonMagenta = Materials.neonSign(V3(0.84f, 0.14f, 0.52f))
     for (l in 0 until MeshLODLevel.LOD_COUNT) {
         val mb = MeshBuilder(grp.lods[l])
-        mb.setMaterial(Materials.concrete(V3(0.92f, 0.93f, 0.95f)))
-        mb.addBeveledBox(V3(0f, 11f, 0f), V3(68f, 22f, 48f), 0.30f)
+        addArchitecturalPodium(mb, l, 62f, 20f, 44f, V3(0.90f, 0.92f, 0.94f), Materials.steel())
+        // Wide glazed atrium bays & horizontal louver bands
         mb.setMaterial(Materials.glass())
-        mb.addBox(V3(0f, 11f, 24.1f), V3(44f, 16f, 0.6f))
-        if (l <= MeshLODLevel.LOD1) {
-            mb.setMaterial(Materials.neonSign(V3(0.85f, 0.20f, 0.58f)))
-            mb.addBox(V3(0f, 20.5f, 24.4f), V3(36f, 1.4f, 0.5f))
+        mb.addBox(V3(0f, 10.5f, 22.1f), V3(46f, 15f, 0.7f))
+        mb.addBox(V3(0f, 10.5f, -22.1f), V3(46f, 15f, 0.7f))
+        mb.addBox(V3(-31.1f, 10.5f, 0f), V3(0.7f, 15f, 30f))
+        mb.addBox(V3(31.1f, 10.5f, 0f), V3(0.7f, 15f, 30f))
+        if (l <= MeshLODLevel.LOD2) {
+            mb.setMaterial(aeonWhite)
+            for (ly in floatArrayOf(5.8f, 10.5f, 15.2f, 19.8f)) {
+                mb.addBox(V3(0f, ly, 0f), V3(63.2f, 0.75f, 45.2f))
+            }
+            mb.setMaterial(aeonMagenta)
+            mb.addBox(V3(0f, 18.8f, 22.6f), V3(36f, 1.6f, 0.6f))
+            mb.addBox(V3(0f, 18.8f, -22.6f), V3(36f, 1.6f, 0.6f))
+            mb.addBox(V3(31.4f, 18.8f, 0f), V3(0.6f, 1.6f, 24f))
         }
         grp.lods[l].computeBounds()
     }
-    grp.collision = CollisionBox(V3(0f, 11f, 0f), V3(34f, 11f, 24f))
+    grp.collision = CollisionBox(V3(0f, 10f, 0f), V3(31f, 10f, 22f))
 }
 
 private fun buildKohPichTower(grp: LODGroup) {
     grp.name = "KohPichTower"
-    grp.lodDistances[0] = 120f; grp.lodDistances[1] = 280f; grp.lodDistances[2] = 600f
+    grp.lodDistances[0] = 140f; grp.lodDistances[1] = 320f; grp.lodDistances[2] = 640f
     for (l in 0 until MeshLODLevel.LOD_COUNT) {
         val mb = MeshBuilder(grp.lods[l])
-        mb.setMaterial(Materials.stone(V3(0.30f, 0.34f, 0.40f)))
-        mb.addBeveledBox(V3(0f, 7f, 0f), V3(36f, 14f, 36f), 0.25f)
+        addArchitecturalPodium(mb, l, 36f, 14f, 36f, V3(0.46f, 0.50f, 0.56f))
         mb.setMaterial(Materials.glass())
         mb.addBeveledBox(V3(-8.5f, 68f, 0f), V3(14f, 108f, 18f), 0.30f)
         mb.addBeveledBox(V3(8.5f, 76f, 0f), V3(14f, 124f, 18f), 0.30f)
-        if (l <= MeshLODLevel.LOD1) {
+        addTowerSpandrelRibs(mb, l, -8.5f, 0f, 14f, 122f, 14f, 18f, 10f)
+        addTowerSpandrelRibs(mb, l, 8.5f, 0f, 14f, 138f, 14f, 18f, 10f)
+        if (l <= MeshLODLevel.LOD2) {
             mb.setMaterial(Materials.steel())
-            mb.addBox(V3(0f, 56f, 0f), V3(20f, 3.2f, 12f))
+            mb.addBox(V3(0f, 56f, 0f), V3(20f, 3.6f, 12f))
             mb.setMaterial(Materials.neonSign(V3(0.25f, 0.92f, 0.78f)))
-            mb.addBox(V3(8.5f, 138.5f, 0f), V3(14.4f, 1f, 18.4f))
+            mb.addBox(V3(-8.5f, 122.5f, 0f), V3(14.4f, 1.0f, 18.4f))
+            mb.addBox(V3(8.5f, 138.5f, 0f), V3(14.4f, 1.2f, 18.4f))
         }
         grp.lods[l].computeBounds()
     }
@@ -595,13 +713,13 @@ private fun buildRailwayStation(grp: LODGroup) {
 
 private fun buildCanadiaTower(grp: LODGroup) {
     grp.name = "CanadiaTower"
-    grp.lodDistances[0] = 120f; grp.lodDistances[1] = 280f; grp.lodDistances[2] = 580f
+    grp.lodDistances[0] = 130f; grp.lodDistances[1] = 300f; grp.lodDistances[2] = 600f
     for (l in 0 until MeshLODLevel.LOD_COUNT) {
         val mb = MeshBuilder(grp.lods[l])
-        mb.setMaterial(Materials.stone(V3(0.84f, 0.84f, 0.86f)))
-        mb.addBeveledBox(V3(0f, 9f, 0f), V3(30f, 18f, 30f), 0.25f)
+        addArchitecturalPodium(mb, l, 30f, 18f, 30f, V3(0.76f, 0.77f, 0.80f))
         mb.setMaterial(Materials.glass())
         mb.addBeveledBox(V3(0f, 62f, 0f), V3(22f, 88f, 22f), 0.30f)
+        addTowerSpandrelRibs(mb, l, 0f, 0f, 18f, 106f, 22f, 22f, 11f)
         mb.setMaterial(Materials.steel())
         mb.addBeveledBox(V3(0f, 111f, 0f), V3(16f, 10f, 16f), 0.25f)
         mb.addCylinder(V3(0f, 116f, 0f), 0.8f, 0.2f, 12f, 8)
@@ -612,35 +730,40 @@ private fun buildCanadiaTower(grp: LODGroup) {
 
 private fun buildThePeakTower(grp: LODGroup) {
     grp.name = "ThePeakPhnomPenh"
-    grp.lodDistances[0] = 140f; grp.lodDistances[1] = 320f; grp.lodDistances[2] = 680f
-    val bronzeGold = PbrMat(V3(0.76f, 0.58f, 0.26f), 0.16f, 0.65f, 1f, 0f)
+    grp.lodDistances[0] = 150f; grp.lodDistances[1] = 340f; grp.lodDistances[2] = 700f
+    val bronzeGlass = PbrMat(V3(0.68f, 0.50f, 0.24f), 0.12f, 0.45f, 1f, 0f)
     for (l in 0 until MeshLODLevel.LOD_COUNT) {
         val mb = MeshBuilder(grp.lods[l])
-        mb.setMaterial(Materials.stone(V3(0.32f, 0.30f, 0.28f)))
-        mb.addBeveledBox(V3(0f, 10f, 0f), V3(54f, 20f, 44f), 0.35f)
-        mb.setMaterial(bronzeGold)
+        addArchitecturalPodium(mb, l, 50f, 20f, 42f, V3(0.46f, 0.42f, 0.38f), Materials.gold())
+        mb.setMaterial(bronzeGlass)
         mb.addBeveledBox(V3(-15f, 112f, -4f), V3(16f, 184f, 20f), 0.30f)
         mb.addBeveledBox(V3(15f, 112f, -4f), V3(16f, 184f, 20f), 0.30f)
         mb.addBeveledBox(V3(0f, 128f, 10f), V3(18f, 216f, 18f), 0.35f)
-        if (l <= MeshLODLevel.LOD1) {
+        addTowerSpandrelRibs(mb, l, -15f, -4f, 20f, 204f, 16f, 20f, 14f)
+        addTowerSpandrelRibs(mb, l, 15f, -4f, 20f, 204f, 16f, 20f, 14f)
+        addTowerSpandrelRibs(mb, l, 0f, 10f, 20f, 236f, 18f, 18f, 14f)
+        if (l <= MeshLODLevel.LOD2) {
             mb.setMaterial(Materials.gold())
-            mb.addBox(V3(0f, 236f, 10f), V3(18.6f, 2.2f, 18.6f))
+            mb.addBox(V3(0f, 236f, 10f), V3(18.6f, 2.4f, 18.6f))
+            mb.setMaterial(Materials.neonSign(V3(1.0f, 0.80f, 0.28f)))
+            mb.addBox(V3(-15f, 204.5f, -4f), V3(16.4f, 1.4f, 20.4f))
+            mb.addBox(V3(15f, 204.5f, -4f), V3(16.4f, 1.4f, 20.4f))
         }
         grp.lods[l].computeBounds()
     }
-    grp.collision = CollisionBox(V3(0f, 90f, 0f), V3(27f, 90f, 22f))
+    grp.collision = CollisionBox(V3(0f, 90f, 0f), V3(25f, 90f, 21f))
 }
 
 private fun buildMorganTower(grp: LODGroup) {
     grp.name = "MorganTower"
-    grp.lodDistances[0] = 140f; grp.lodDistances[1] = 320f; grp.lodDistances[2] = 680f
-    val blueGlass = PbrMat(V3(0.18f, 0.38f, 0.56f), 0.08f, 0.45f, 1f, 0f)
+    grp.lodDistances[0] = 150f; grp.lodDistances[1] = 340f; grp.lodDistances[2] = 700f
+    val blueGlass = PbrMat(V3(0.18f, 0.42f, 0.64f), 0.08f, 0.40f, 1f, 0f)
     for (l in 0 until MeshLODLevel.LOD_COUNT) {
         val mb = MeshBuilder(grp.lods[l])
-        mb.setMaterial(Materials.stone(V3(0.28f, 0.32f, 0.38f)))
-        mb.addBeveledBox(V3(0f, 9f, 0f), V3(36f, 18f, 34f), 0.30f)
+        addArchitecturalPodium(mb, l, 36f, 18f, 34f, V3(0.42f, 0.46f, 0.52f))
         mb.setMaterial(blueGlass)
         mb.addBeveledBox(V3(0f, 112f, 0f), V3(24f, 190f, 22f), 0.40f)
+        addTowerSpandrelRibs(mb, l, 0f, 0f, 18f, 206f, 24f, 22f, 14f)
         mb.setMaterial(Materials.neonSign(V3(0.35f, 0.82f, 1f)))
         mb.addBox(V3(0f, 208f, 0f), V3(22f, 2.0f, 20f))
         grp.lods[l].computeBounds()
@@ -650,13 +773,13 @@ private fun buildMorganTower(grp: LODGroup) {
 
 private fun buildFlatironTower(grp: LODGroup) {
     grp.name = "FlatironPhnomPenh"
-    grp.lodDistances[0] = 130f; grp.lodDistances[1] = 280f; grp.lodDistances[2] = 600f
+    grp.lodDistances[0] = 140f; grp.lodDistances[1] = 300f; grp.lodDistances[2] = 620f
     for (l in 0 until MeshLODLevel.LOD_COUNT) {
         val mb = MeshBuilder(grp.lods[l])
-        mb.setMaterial(Materials.stone(V3(0.34f, 0.36f, 0.40f)))
-        mb.addBeveledBox(V3(0f, 8f, 0f), V3(32f, 16f, 40f), 0.30f)
+        addArchitecturalPodium(mb, l, 32f, 16f, 40f, V3(0.44f, 0.46f, 0.50f))
         mb.setMaterial(Materials.glass())
         mb.addBeveledBox(V3(0f, 86f, 0f), V3(20f, 140f, 28f), 0.45f)
+        addTowerSpandrelRibs(mb, l, 0f, 0f, 16f, 156f, 20f, 28f, 12f)
         mb.setMaterial(Materials.steel())
         mb.addBox(V3(0f, 157f, 0f), V3(16f, 2.0f, 24f))
         grp.lods[l].computeBounds()

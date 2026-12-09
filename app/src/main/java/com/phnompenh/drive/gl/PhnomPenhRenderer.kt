@@ -45,8 +45,8 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-private const val FOG_DENSITY = 0.00085f
-private const val VIEW_DISTANCE = 440.0f
+private const val FOG_DENSITY = 0.00075f
+private const val VIEW_DISTANCE = 540.0f
 private const val VERTEX_PBR_BYTES = 60
 
 private class GpuMesh(
@@ -1384,15 +1384,15 @@ class PhnomPenhRenderer(
                 val dx = wx - game.camX; val dz = wz - game.camZ
                 val dist = hypot(dx, dz)
                 if (dist > VIEW_DISTANCE) continue
-                if (dist > cell * 1.2f && (dx * fx + dz * fz) < -cell * 0.8f) continue
+                if (dist > cell * 2.0f && (dx * fx + dz * fz) < -cell * 2.2f) continue
 
                 val key = (cx.toLong() shl 32) or (cz.toLong() and 0xFFFFFFFFL)
                 var c = chunks[key]
                 if (c == null) {
-                    if (builtThisFrame >= 2) continue
+                    if (dist > 160f && builtThisFrame >= 8) continue
                     c = WorldGeometryBuilder.buildChunk(map, cx, cz, upload)
                     chunks[key] = c
-                    builtThisFrame++
+                    if (dist > 160f) builtThisFrame++
                 }
                 c.lastSeen = frame
                 if (c.vbo == 0 || c.vertices <= 0) continue
