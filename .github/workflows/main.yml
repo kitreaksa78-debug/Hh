@@ -12,32 +12,21 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
-      - uses: nttld/setup-ndk@v1
-        id: ndk
-        with:
-          ndk-version: r26d
-          add-to-path: false
-      - name: Fetch Real CC0 PBR Textures & 3D Models
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Generate Debug Keystore
         run: |
-          python3 -m pip install --quiet pillow || true
-          python3 scripts/fetch_real_textures.py || true
-          python3 scripts/fetch_mint_models.py --people 16 --vehicles 16 --props 16 || true
-          ls -lh app/src/main/assets/ app/src/main/assets/tex/
-      - name: Build APK
-        env:
-          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -keystore debug.keystore -storepass android -keypass android \
+              -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" \
+              -keyalg RSA -keysize 2048 -validity 10000
+          fi
+      - name: Build Release APK
         run: |
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          export ANDROID_SDK_ROOT="$SDK_ROOT"
-          SDKMANAGER=$(command -v sdkmanager || find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n1)
-          [ -n "$SDKMANAGER" ] || { echo "sdkmanager not found under $SDK_ROOT" >&2; exit 1; }
-          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-34" "build-tools;34.0.0"
-          chmod +x build-apk.sh
-          bash build-apk.sh
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
       - name: Upload PhnomPenhDrive.apk
         uses: actions/upload-artifact@v4
         with:
           name: PhnomPenhDrive-APK
-          path: build/PhnomPenhDrive.apk
+          path: app/build/outputs/apk/release/app-release.apk
