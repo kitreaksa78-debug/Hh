@@ -1,4 +1,4 @@
-name: Build Hh Android APK
+name: Phnom Penh City Android APK
 
 on:
   push:
@@ -24,24 +24,44 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Configure Maps key
+        env:
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+        run: |
+          if [ -n "$MAPS_API_KEY" ]; then
+            printf 'MAPS_API_KEY=%s\n' "$MAPS_API_KEY" > .env
+          else
+            printf 'MAPS_API_KEY=MAPS_API_KEY_DEFAULT_VALUE\n' > .env
+            echo "::warning::GitHub Secret MAPS_API_KEY is not set; Google Maps features may be unavailable."
+          fi
+
+      - name: Download verified Mint GLB assets
+        run: |
+          python3 --version
+          python3 tools/download_mint_assets.py --manifest mint_assets/manifest.json
+
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
-      - name: Create release signing key for CI
+      - name: Create CI signing key
         run: |
           keytool -genkeypair -v \
             -keystore "$GITHUB_WORKSPACE/debug.keystore" \
             -storepass android -keypass android \
             -alias androiddebugkey \
-            -dname "CN=Android Debug,O=Android,C=US" \
+            -dname "CN=Phnom Penh City,O=Game Build,C=KH" \
             -keyalg RSA -keysize 2048 -validity 10000
 
-      - name: Build release APK
+      - name: Run unit tests
+        run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
+
+      - name: Build APK
         run: ./gradlew --no-daemon --stacktrace assembleRelease
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Hh-release-APK
+          name: PhnomPenhCity-Android-APK
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+          retention-days: 30

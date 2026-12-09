@@ -1,0 +1,9 @@
+{
+  "enabled": false,
+  "expected": {
+    "characters": 100,
+    "vehicles": 100
+  },
+  "assets": [],
+  "instructions": "Set enabled=true and add exactly 100 character and 100 vehicle entries. Each entry needs id, kind (characters/vehicles), direct HTTPS GLB url, license, HTTPS source_url, and optional sha256. Do not add generated API jobs here; this manifest is for existing downloadable files."
+}
