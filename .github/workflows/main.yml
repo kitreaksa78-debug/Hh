@@ -52,8 +52,40 @@ jobs:
             -dname "CN=Phnom Penh City,O=Game Build,C=KH" \
             -keyalg RSA -keysize 2048 -validity 10000
 
-      - name: Run unit tests
-        run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
+      # Keep the job alive long enough to publish the exact JUnit failure details.
+      - name: Run unit tests (capture full Gradle diagnostics)
+        id: unit_tests
+        continue-on-error: true
+        run: |
+          mkdir -p build/ci-diagnostics
+          set -o pipefail
+          ./gradlew --no-daemon --stacktrace --info :app:testDebugUnitTest 2>&1 | tee build/ci-diagnostics/unit-test.log
+
+      - name: Print clear unit-test failure summary
+        if: always() && steps.unit_tests.outcome == 'failure'
+        run: |
+          python3 tools/summarize_gradle_errors.py \
+            --log build/ci-diagnostics/unit-test.log \
+            --reports app/build/test-results/testDebugUnitTest \
+            --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload unit-test diagnostics (logs and JUnit reports)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhnomPenhCity-Gradle-Test-Diagnostics
+          path: |
+            build/ci-diagnostics/**
+            app/build/test-results/testDebugUnitTest/**
+            app/build/reports/tests/testDebugUnitTest/**
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Stop build when unit tests fail
+        if: steps.unit_tests.outcome == 'failure'
+        run: |
+          echo "Unit tests failed. Open the 'PhnomPenhCity-Gradle-Test-Diagnostics' artifact or the job Summary for the first failing assertion." 
+          exit 1
 
       - name: Build APK
         run: ./gradlew --no-daemon --stacktrace assembleRelease
