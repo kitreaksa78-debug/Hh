@@ -40,8 +40,3 @@ Run JVM simulation and asset-loading unit tests:
 ## Data & Credits
 
 Map data © OpenStreetMap contributors (ODbL 1.0). Asset attributions and licenses are documented in `app/src/main/assets/CREDITS.txt`.
-
-
-## GitHub CI, player profile and downloadable GLB assets
-
-See [README_GITHUB_BUILD.md](README_GITHUB_BUILD.md). GitHub Actions builds the APK and can package licensed GLB assets listed in `mint_assets/manifest.json`. The in-game entry screen stores a local guest player name only; it is not online authentication. Existing `.ppmesh` and procedural vehicle assets remain until a tested GLB renderer replaces them.

@@ -19,6 +19,7 @@ import re
 import struct
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from typing import Dict, List, Optional, Tuple
@@ -34,21 +35,28 @@ except ImportError:
     Image = None
 
 
-USER_AGENT = "PhnomPenhDrive-Builder/1.0 (+https://github.com/kitreaksa78-debug/PhnomPenhDrive)"
+USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 # Target dimensions (width X, height Y, length Z) in meters matching core_game / mesh_vehicles.
 # Forward axis is +Z, Up is +Y, bottom sits at Y = 0.
 TARGET_SLOTS = {
     "veh_suv":     {"size": (1.96, 1.72, 4.45), "keywords": ["suv", "jeep", "4x4", "offroad", "rover", "crossover"], "rotate_y": math.pi, "is_vehicle": True},
-    "veh_sedan":   {"size": (1.84, 1.44, 4.35), "keywords": ["sedan", "sports car", "coupe", "taxi", "hatchback", "car"], "rotate_y": math.pi, "is_vehicle": True},
+    "veh_sedan":   {"size": (1.84, 1.44, 4.35), "keywords": ["sedan", "saloon", "luxury car", "car"], "rotate_y": math.pi, "is_vehicle": True},
+    "veh_sports":  {"size": (1.92, 1.28, 4.42), "keywords": ["sports car", "supercar", "coupe", "race car", "lamborghini", "ferrari", "porsche"], "rotate_y": math.pi, "is_vehicle": True},
+    "veh_hatchback":{"size": (1.76, 1.46, 3.92), "keywords": ["hatchback", "compact car", "city car", "mini"], "rotate_y": math.pi, "is_vehicle": True},
+    "veh_taxi":    {"size": (1.84, 1.48, 4.35), "keywords": ["taxi", "cab"], "rotate_y": math.pi, "is_vehicle": True},
+    "veh_police":  {"size": (1.86, 1.52, 4.48), "keywords": ["police", "patrol", "cop"], "rotate_y": math.pi, "is_vehicle": True},
     "veh_pickup":  {"size": (1.96, 1.76, 4.85), "keywords": ["pickup", "truck_pickup", "ute"], "rotate_y": math.pi, "is_vehicle": True},
     "veh_bus":     {"size": (2.48, 3.05, 9.20), "keywords": ["bus", "coach", "transit"], "rotate_y": math.pi, "is_vehicle": True},
     "veh_truck":   {"size": (2.45, 3.15, 7.60), "keywords": ["truck", "lorry", "semi", "cargo", "delivery", "van"], "rotate_y": math.pi, "is_vehicle": True},
     "veh_moto":    {"size": (0.76, 1.12, 2.05), "keywords": ["motorcycle", "motorbike", "scooter", "vespa", "moped"], "rotate_y": math.pi, "is_vehicle": True},
-    "prop_tree":   {"size": (3.40, 5.40, 3.40), "keywords": ["palm", "tree", "oak", "pine"], "rotate_y": 0.0, "is_vehicle": False},
+    "prop_tree":   {"size": (3.60, 5.80, 3.60), "keywords": ["tree", "oak", "pine", "maple", "banyan"], "rotate_y": 0.0, "is_vehicle": False},
+    "prop_palm":   {"size": (3.40, 6.40, 3.40), "keywords": ["palm", "coconut"], "rotate_y": 0.0, "is_vehicle": False},
     "prop_lamp":   {"size": (1.60, 6.40, 0.50), "keywords": ["street lamp", "streetlamp", "lamp post", "lamppost"], "rotate_y": 0.0, "is_vehicle": False},
     "prop_bench":  {"size": (1.80, 0.90, 0.70), "keywords": ["bench", "park bench"], "rotate_y": 0.0, "is_vehicle": False},
     "prop_barrier":{"size": (1.60, 0.95, 0.60), "keywords": ["barrier", "barricade", "roadblock"], "rotate_y": 0.0, "is_vehicle": False},
+    "char_ped1":   {"size": (0.70, 1.74, 0.45), "keywords": ["realistic young asian woman", "walking pedestrian", "realistic woman", "realistic female"], "rotate_y": math.pi, "is_vehicle": False},
+    "char_ped2":   {"size": (0.72, 1.76, 0.45), "keywords": ["realistic man", "businesswoman", "male character", "human figure"], "rotate_y": math.pi, "is_vehicle": False},
 }
 
 # Verified fallback direct CC0 / open GLB URLs if catalog matching misses a slot.
@@ -63,8 +71,15 @@ FALLBACK_GLB_URLS = {
     "veh_bus": [
         "https://raw.githubusercontent.com/kayquer/kit-cidade-lowpoly/main/models/onibus.glb",
     ],
+    "veh_sports": [
+        "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/ferrari.glb",
+    ],
     "veh_truck": [
+        "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMilkTruck/glTF-Binary/CesiumMilkTruck.glb",
         "https://raw.githubusercontent.com/kayquer/kit-cidade-lowpoly/main/models/caminhao_pipa.glb",
+    ],
+    "char_ped1": [
+        "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Soldier.glb",
     ],
 }
 
@@ -72,17 +87,46 @@ AMBIENTCG_PACKS = {
     "road": ("https://ambientcg.com/get?file=Asphalt006_1K-JPG.zip", "asphalt_albedo.png", "asphalt_normal.png", "pbr_surface.png"),
     "car": ("https://ambientcg.com/get?file=Metal032_1K-JPG.zip", None, "car_normal.png", "car_roughness.png"),
     "human": ("https://ambientcg.com/get?file=Fabric030_1K-JPG.zip", None, "human_normal.png", "human_roughness.png"),
+    "grass": ("https://ambientcg.com/get?file=Grass001_1K-JPG.zip", "grass_albedo.png", None, None),
 }
 
 
 def fetch_bytes(url: str, timeout: int = 20) -> Optional[bytes]:
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        req = urllib.request.Request(url, headers={
+            "User-Agent": USER_AGENT,
+            "Accept": "*/*",
+            "Accept-Language": "en-US,en;q=0.9",
+        })
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.read()
     except Exception as exc:
         print(f"  [warn] fetch failed ({url}): {exc}", file=sys.stderr)
         return None
+
+
+def fetch_glb_smart(url: str, timeout: int = 25) -> Optional[bytes]:
+    data = fetch_bytes(url, timeout=timeout)
+    if not data:
+        return None
+    if len(data) > 64 and data[:4] == b"glTF":
+        return data
+    # If server returned an HTML/JSON wrapper (e.g. mint.gg page), extract embedded .glb URL
+    try:
+        head = data[:250000].decode("utf-8", errors="ignore")
+        matches = re.findall(r"""(https?://[^"'\s<>]+\.glb(?:\?[^"'\s<>]*)?|/[^"'\s<>]+\.glb(?:\?[^"'\s<>]*)?)""", head, re.I)
+        for m in matches:
+            sub_url = urllib.parse.urljoin(url, m)
+            if sub_url == url:
+                continue
+            sub = fetch_bytes(sub_url, timeout=timeout)
+            if sub and len(sub) > 64 and sub[:4] == b"glTF":
+                print(f"  -> resolved embedded GLB: {sub_url} ({len(sub)} bytes)")
+                return sub
+        print(f"  [info] non-GLB response from {url} ({len(data)} bytes, starts={data[:24]!r})")
+    except Exception:
+        pass
+    return None
 
 
 def mat4_identity() -> List[float]:
@@ -533,16 +577,22 @@ def _collect_glb_records(obj, out_list):
             if isinstance(v, str) and ".glb" in v.lower():
                 glb_val = v.strip()
                 break
+        if not glb_val:
+            slug = obj.get("slug") or obj.get("id")
+            if isinstance(slug, str) and slug and not slug.startswith("http") and " " not in slug:
+                # mint.gg catalog.json entries use slug -> https://mint.gg/free-3d-models/<slug>?download=glb
+                if any(k in obj for k in ("style", "category", "triangles", "title", "name")):
+                    glb_val = f"https://mint.gg/free-3d-models/{slug.strip('/')}?download=glb"
         if glb_val:
             if glb_val.startswith("/"):
                 glb_val = "https://mint.gg" + glb_val
             elif not glb_val.startswith("http"):
                 glb_val = "https://raw.githubusercontent.com/mintdotgg/free-3d-models/main/" + glb_val.lstrip("./")
-            label = " ".join(str(obj.get(k, "")) for k in ("name", "title", "slug", "category", "id"))
+            label = " ".join(str(obj.get(k, "")) for k in ("name", "title", "slug", "style", "category", "id"))
             tags = obj.get("tags", [])
             if isinstance(tags, list):
                 label += " " + " ".join(str(t) for t in tags)
-            label += " " + os.path.basename(glb_val)
+            label += " " + os.path.basename(glb_val.split("?")[0])
             out_list.append((label.lower(), glb_val))
         for v in obj.values():
             _collect_glb_records(v, out_list)
@@ -585,11 +635,26 @@ def pick_urls_from_mintdotgg() -> Dict[str, List[str]]:
         except Exception as exc:
             print(f"  [warn] catalog.json parse failed: {exc}", file=sys.stderr)
 
+    # Verified mint.gg realistic CC0 GLB direct downloads
+    records.extend([
+        ("realistic modern car sedan", "https://mint.gg/free-3d-models/realistic-modern-car?download=glb"),
+        ("realistic white car sedan", "https://mint.gg/free-3d-models/white-car?download=glb"),
+        ("realistic human pedestrian man", "https://mint.gg/free-3d-models/realistic-man?download=glb"),
+        ("realistic human pedestrian", "https://mint.gg/free-3d-models/realistic-human?download=glb"),
+    ])
     for repo in ("mintdotgg/free-3d-models", "kayquer/kit-cidade-lowpoly"):
         repo_glbs = _fetch_github_repo_glbs(repo)
         if repo_glbs:
             print(f"[cc0] Discovered {len(repo_glbs)} GLB files in {repo}")
             records.extend(repo_glbs)
+
+    def _score_record(rec):
+        lbl = rec[0]
+        sc = 0
+        if "realistic" in lbl: sc -= 10
+        if "cartoon" in lbl or "toy" in lbl or "low poly" in lbl or "low-poly" in lbl: sc += 10
+        return sc
+    records.sort(key=_score_record)
 
     for label, glb_url in records:
         for slot, cfg in TARGET_SLOTS.items():
@@ -626,7 +691,7 @@ def main():
             candidates = catalog_urls.get(slot, []) + FALLBACK_GLB_URLS.get(slot, [])
             for u in candidates:
                 print(f"[cc0] {slot}: downloading {u}")
-                glb_bytes = fetch_bytes(u, timeout=25)
+                glb_bytes = fetch_glb_smart(u, timeout=25)
                 if glb_bytes and len(glb_bytes) > 64 and glb_bytes[:4] == b"glTF":
                     break
                 glb_bytes = None

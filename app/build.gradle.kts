@@ -61,7 +61,7 @@ android {
     }
 
     androidResources {
-        noCompress += listOf("m4a", "ppmap", "pptex", "ppmesh", "glb")
+        noCompress += listOf("m4a", "ppmap", "pptex", "ppmesh")
     }
 }
 

@@ -1,5 +1,6 @@
 package com.phnompenh.drive.engine
 
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.max
@@ -32,9 +33,17 @@ class EnvironmentMeshLibrary {
 
     fun getProp(kind: Int): LODGroup = props[kind]
 
+    fun applyExternalProp(kind: Int, ext: LODGroup) {
+        if (kind !in props.indices) return
+        for (l in 0 until MeshLODLevel.LOD_COUNT) {
+            props[kind].lods[l] = ext.lods[l]
+        }
+        props[kind].name = ext.name
+    }
+
     private fun buildTreeLODs(grp: LODGroup) {
         grp.name = "StreetTree3D"
-        grp.lodDistances[0] = 40f; grp.lodDistances[1] = 100f; grp.lodDistances[2] = 220f
+        grp.lodDistances[0] = 45f; grp.lodDistances[1] = 110f; grp.lodDistances[2] = 240f
         for (l in 0 until MeshLODLevel.LOD_COUNT) {
             val mb = MeshBuilder(grp.lods[l])
             val tSeg = when (l) { 0 -> 8; 1 -> 6; else -> 4 }
@@ -42,24 +51,32 @@ class EnvironmentMeshLibrary {
             val cSt = when (l) { 0 -> 7; 1 -> 5; else -> 4 }
 
             mb.setMaterial(Materials.bark())
-            mb.addCylinder(V3(), 0.24f, 0.13f, 2.8f, tSeg)
+            // Flared root buttress + organic tapered trunk
+            if (l == MeshLODLevel.LOD0) {
+                mb.addCylinder(V3(), 0.36f, 0.23f, 0.55f, tSeg)
+            }
+            mb.addCylinder(V3(), 0.24f, 0.12f, 2.95f, tSeg)
             if (l <= MeshLODLevel.LOD1) {
-                for (b in 0 until 4) {
-                    val a = b * 1.5707963f + 0.4f
-                    val bRot = M4.translate(0f, 2.3f, 0f) * (M4.rotY(a) * M4.rotZ(0.62f))
-                    mb.addCylinder(V3(), 0.09f, 0.04f, 1.35f, 5, true, true, bRot)
+                for (b in 0 until 5) {
+                    val a = b * 1.256637f + 0.32f
+                    val tilt = 0.54f + (b % 2) * 0.14f
+                    val bRot = M4.translate(0f, 2.25f + (b % 2) * 0.25f, 0f) * (M4.rotY(a) * M4.rotZ(tilt))
+                    mb.addCylinder(V3(), 0.085f, 0.035f, 1.48f, 5, true, true, bRot)
                 }
             }
-            mb.setMaterial(Materials.foliage(V3(0.16f, 0.42f, 0.14f)))
-            mb.addEllipsoid(V3(0f, 3.9f, 0f), V3(1.65f, 1.25f, 1.65f), cSl, cSt)
+            // Multi-layered asymmetric tropical canopy clusters (deep core + sunlit outer boughs)
+            mb.setMaterial(Materials.foliage(V3(0.14f, 0.36f, 0.12f)))
+            mb.addEllipsoid(V3(0f, 3.85f, 0f), V3(1.55f, 1.18f, 1.55f), cSl, cSt)
             if (l <= MeshLODLevel.LOD2) {
-                mb.setMaterial(Materials.foliage(V3(0.20f, 0.48f, 0.16f)))
-                mb.addEllipsoid(V3(-0.85f, 3.3f, 0.55f), V3(1.05f, 0.85f, 1.05f), cSl, cSt)
-                mb.addEllipsoid(V3(0.85f, 3.4f, -0.50f), V3(1.10f, 0.88f, 1.10f), cSl, cSt)
+                mb.setMaterial(Materials.foliage(V3(0.18f, 0.44f, 0.15f)))
+                mb.addEllipsoid(V3(-0.98f, 3.35f, 0.62f), V3(1.12f, 0.84f, 1.05f), cSl, cSt)
+                mb.addEllipsoid(V3(0.96f, 3.50f, -0.58f), V3(1.15f, 0.88f, 1.08f), cSl, cSt)
+                mb.addEllipsoid(V3(-0.35f, 3.55f, -0.95f), V3(0.98f, 0.78f, 0.96f), cSl, cSt)
             }
             if (l == MeshLODLevel.LOD0) {
                 mb.setMaterial(Materials.foliage(V3(0.24f, 0.52f, 0.18f)))
-                mb.addEllipsoid(V3(0.15f, 4.7f, 0.20f), V3(1f, 0.78f, 1f), cSl, cSt)
+                mb.addEllipsoid(V3(0.22f, 4.78f, 0.25f), V3(1.05f, 0.76f, 0.98f), cSl, cSt)
+                mb.addEllipsoid(V3(0.68f, 4.18f, 0.78f), V3(0.88f, 0.68f, 0.86f), cSl, cSt)
             }
             grp.lods[l].computeBounds()
         }
@@ -393,10 +410,10 @@ class EnvironmentMeshLibrary {
                             }
                         }
 
-                        if (r.cls >= RoadClass.SECONDARY && r.cls <= RoadClass.RESIDENTIAL && (k % 2 == 0)) {
+                        if ((r.flags and 1) == 0 && r.cls >= RoadClass.SECONDARY && r.cls <= RoadClass.RESIDENTIAL && (k % 2 == 0)) {
                             val poleX = px + nx * (roadHalfW + 1.2f)
                             val poleZ = pz + nz * (roadHalfW + 1.2f)
-                            if (!insideAnyBuilding(map, poleX, poleZ, 1.5f, tmp) && !map.isOnRoad(poleX, poleZ, 0.70f)) {
+                            if (!map.inWater(poleX, poleZ) && !insideAnyBuilding(map, poleX, poleZ, 1.5f, tmp) && !map.isOnRoad(poleX, poleZ, 0.70f)) {
                                 val polePos = V3(poleX, 0f, poleZ)
                                 outProps.add(PropInstance(PropKind.UTILITY_POLE, polePos, yaw, 1f))
                                 val poleTop = V3(poleX, 7.6f, poleZ)
@@ -404,15 +421,20 @@ class EnvironmentMeshLibrary {
                                 if (prev != null) {
                                     val d = poleTop - prev
                                     val dist = sqrt(dot(d, d))
-                                    if (dist > 4f && dist < 65f) {
+                                    val mid = (prev + poleTop) * 0.5f - V3(0f, 0.45f, 0f)
+                                    val roadDirX = dx / segLen
+                                    val roadDirZ = dz / segLen
+                                    val wireAlign = if (dist > 0.1f) abs((d.x * roadDirX + d.z * roadDirZ) / dist) else 0f
+                                    if (dist > 4f && dist < 40f && wireAlign > 0.85f && !map.isOnRoad(mid.x, mid.z, 0.35f)) {
                                         plBuilder.setMaterial(Materials.darkTrim())
-                                        val mid = (prev + poleTop) * 0.5f - V3(0f, 0.45f, 0f)
                                         val cableYaw = atan2(d.x, d.z)
                                         val cRot = M4.translate(mid) * M4.rotY(cableYaw)
-                                        plBuilder.addBox(V3(), V3(0.035f, 0.035f, dist), cRot)
+                                        plBuilder.addBox(V3(), V3(0.03f, 0.03f, dist), cRot)
                                     }
                                 }
                                 prevPoleTop = poleTop
+                            } else {
+                                prevPoleTop = null
                             }
                         }
                     }
@@ -487,6 +509,39 @@ class EnvironmentMeshLibrary {
             }
         }
 
+        // Mountain forest ring on climbable GTA-style hills around Phnom Penh
+        for (mi in 0 until 320) {
+            val ang = mi * 0.01963495f + rnd() * 0.04f
+            val rad = 2580f + rnd() * 1400f
+            val tx = kotlin.math.cos(ang) * rad
+            val tz = kotlin.math.sin(ang) * rad
+            val ty = map.terrainHeight(tx, tz)
+            if (ty > 3f && !map.inWater(tx, tz)) {
+                val pKind = if (mi % 4 == 0) PropKind.PALM_TREE else PropKind.TREE
+                outProps.add(PropInstance(pKind, V3(tx, ty, tz), rnd() * 6.28f, 1.15f + rnd() * 0.55f))
+            }
+        }
+
+        // Concrete riverbank seawalls & shoreline coping along water edges
+        for (w in map.waters) {
+            if (w.ptCount < 3) continue
+            for (k in 0 until w.ptCount) {
+                val i0 = w.firstPt + k
+                val i1 = w.firstPt + ((k + 1) % w.ptCount)
+                val ax = map.waterPtsX[i0]; val az = map.waterPtsZ[i0]
+                val bx = map.waterPtsX[i1]; val bz = map.waterPtsZ[i1]
+                val sdx = bx - ax; val sdz = bz - az
+                val slen = hypot(sdx, sdz)
+                if (slen < 1.5f || slen > 450f) continue
+                val syaw = atan2(sdx, sdz)
+                val mid = V3((ax + bx) * 0.5f, 0.05f, (az + bz) * 0.5f)
+                val rot = M4.translate(mid) * M4.rotY(syaw)
+                brBuilder.setMaterial(Materials.concrete(V3(0.48f, 0.46f, 0.43f)))
+                brBuilder.addBox(V3(0f, 0f, 0f), V3(1.6f, 0.65f, slen + 0.4f), rot)
+                brBuilder.setMaterial(Materials.stone(V3(0.60f, 0.58f, 0.54f)))
+                brBuilder.addBox(V3(0f, 0.36f, 0f), V3(1.9f, 0.14f, slen + 0.4f), rot)
+            }
+        }
         outPowerLines.computeBounds()
         outBridges.computeBounds()
     }

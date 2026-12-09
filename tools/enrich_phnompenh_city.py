@@ -15,7 +15,19 @@ import sys
 import urllib.parse
 import urllib.request
 
-OVERPASS_URL = "https://overpass-api.de/api/interpreter"
+import socket
+OVERPASS_URLS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://lz4.overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+]
+# Prefer IPv4 on GitHub Actions runners where IPv6 routes may be unreachable
+_orig_getaddrinfo = socket.getaddrinfo
+def _ipv4_getaddrinfo(*args, **kwargs):
+    res = _orig_getaddrinfo(*args, **kwargs)
+    v4 = [r for r in res if r[0] == socket.AF_INET]
+    return v4 if v4 else res
+socket.getaddrinfo = _ipv4_getaddrinfo
 USER_AGENT = "PhnomPenhDrive-Builder/1.0 (+https://github.com/kitreaksa78-debug/Hh)"
 
 
@@ -29,6 +41,33 @@ def parse_height(val: str):
     if 2.0 <= h <= 400.0:
         return h
     return None
+
+
+def classify_kind(tags: dict) -> int:
+    b = str(tags.get("building", "")).lower()
+    am = str(tags.get("amenity", "")).lower()
+    hist = str(tags.get("historic", "")).lower()
+    rel = str(tags.get("religion", "")).lower()
+    tour = str(tags.get("tourism", "")).lower()
+    if rel == "buddhist" or b in ("temple", "pagoda", "shrine", "church", "mosque", "cathedral") or am == "place_of_worship":
+        return 6  # TEMPLE
+    if b in ("government", "civic", "public", "palace") or am in ("townhall", "courthouse", "embassy", "police", "post_office") or hist in ("palace", "monument", "memorial"):
+        return 8  # GOVERNMENT
+    if b in ("school", "university", "college", "kindergarten") or am in ("school", "university", "college", "hospital"):
+        return 5  # SCHOOL
+    if b == "hotel" or tour == "hotel":
+        return 4  # HOTEL
+    if b in ("apartments", "dormitory", "condominium"):
+        return 3  # APARTMENT
+    if am == "marketplace" or b == "market":
+        return 7  # MARKET
+    if b in ("retail", "shop", "commercial", "supermarket", "kiosk") or tags.get("shop"):
+        return 2  # SHOP
+    if b in ("industrial", "warehouse", "factory", "manufacture", "hangar"):
+        return 9  # INDUSTRIAL
+    if b in ("house", "residential", "detached", "semidetached_house", "terrace", "bungalow"):
+        return 1  # RESIDENTIAL
+    return 0
 
 
 def parse_levels(val: str):
@@ -56,9 +95,15 @@ def fetch_osm_heights(min_lat: float, min_lon: float, max_lat: float, max_lon: f
         f"out center tags;"
     )
     data = urllib.parse.urlencode({"data": query}).encode("utf-8")
-    req = urllib.request.Request(OVERPASS_URL, data=data, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return json.loads(resp.read().decode("utf-8")).get("elements", [])
+    last_exc = None
+    for ov_url in OVERPASS_URLS:
+        try:
+            req = urllib.request.Request(ov_url, data=data, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                return json.loads(resp.read().decode("utf-8")).get("elements", [])
+        except Exception as exc:
+            last_exc = exc
+    raise last_exc
 
 
 def enrich_map(ppmap_path: str, local_json: str = ""):
@@ -150,10 +195,11 @@ def enrich_map(ppmap_path: str, local_json: str = ""):
         if best_idx >= 0:
             boff = bldg_table_off + best_idx * 20
             name_off, kind, tile, cur_lv, cur_h, first_pt, pt_count = struct.unpack_from("<IBBHfII", buf, boff)
-            # Keep the taller / more detailed value
+            # Keep the taller / more detailed value and enrich BuildingKind if OTHER
+            new_kind = kind if kind != 0 else classify_kind(tags)
             new_lv = max(cur_lv, lv)
             new_h = max(cur_h, h)
-            struct.pack_into("<Hf", buf, boff + 6, new_lv, new_h)
+            struct.pack_into("<BBHf", buf, boff + 4, new_kind, tile, new_lv, new_h)
             updated += 1
 
     if updated > 0:

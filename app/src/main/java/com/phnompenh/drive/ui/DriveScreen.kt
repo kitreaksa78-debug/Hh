@@ -16,12 +16,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,7 +34,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -125,84 +122,7 @@ private class DriveGLSurfaceView(
 }
 
 @Composable
-fun DriveScreen(onRadioChanged: (Boolean) -> Unit) {
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("phnompenh_player", Context.MODE_PRIVATE) }
-    var playerName by remember { mutableStateOf(prefs.getString("player_name", "") ?: "") }
-    var enteredName by remember { mutableStateOf(playerName) }
-
-    if (playerName.isBlank()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                        listOf(
-                            androidx.compose.ui.graphics.Color(0xFF0B1220),
-                            androidx.compose.ui.graphics.Color(0xFF1B2A41)
-                        )
-                    )
-                )
-                .padding(24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Card(
-                modifier = Modifier.widthIn(max = 460.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = "PHNOM PENH CITY",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "OPEN WORLD • DRIVE • EXPLORE\nក្រុងភ្នំពេញ • បើកបរ • ស្វែងរក",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(24.dp))
-                    OutlinedTextField(
-                        value = enteredName,
-                        onValueChange = { enteredName = it.take(24) },
-                        label = { Text("Player name / ឈ្មោះអ្នកលេង") },
-                        singleLine = true
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Button(
-                        onClick = {
-                            val clean = enteredName.trim()
-                            if (clean.isNotEmpty()) {
-                                prefs.edit().putString("player_name", clean).apply()
-                                playerName = clean
-                            }
-                        },
-                        enabled = enteredName.trim().isNotEmpty()
-                    ) {
-                        Text("ENTER GAME")
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "Local guest profile. Online accounts and cloud saves are not configured.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-    } else {
-        DriveGameContent(onRadioChanged = onRadioChanged)
-    }
-}
-
-@Composable
-private fun DriveGameContent(
+fun DriveScreen(
     onRadioChanged: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
