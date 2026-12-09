@@ -15,7 +15,19 @@ import sys
 import urllib.parse
 import urllib.request
 
-OVERPASS_URL = "https://overpass-api.de/api/interpreter"
+import socket
+OVERPASS_URLS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://lz4.overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+]
+# Prefer IPv4 on GitHub Actions runners where IPv6 routes may be unreachable
+_orig_getaddrinfo = socket.getaddrinfo
+def _ipv4_getaddrinfo(*args, **kwargs):
+    res = _orig_getaddrinfo(*args, **kwargs)
+    v4 = [r for r in res if r[0] == socket.AF_INET]
+    return v4 if v4 else res
+socket.getaddrinfo = _ipv4_getaddrinfo
 USER_AGENT = "PhnomPenhDrive-Builder/1.0 (+https://github.com/kitreaksa78-debug/Hh)"
 
 
@@ -83,9 +95,15 @@ def fetch_osm_heights(min_lat: float, min_lon: float, max_lat: float, max_lon: f
         f"out center tags;"
     )
     data = urllib.parse.urlencode({"data": query}).encode("utf-8")
-    req = urllib.request.Request(OVERPASS_URL, data=data, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return json.loads(resp.read().decode("utf-8")).get("elements", [])
+    last_exc = None
+    for ov_url in OVERPASS_URLS:
+        try:
+            req = urllib.request.Request(ov_url, data=data, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                return json.loads(resp.read().decode("utf-8")).get("elements", [])
+        except Exception as exc:
+            last_exc = exc
+    raise last_exc
 
 
 def enrich_map(ppmap_path: str, local_json: str = ""):

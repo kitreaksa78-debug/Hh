@@ -541,16 +541,22 @@ def _collect_glb_records(obj, out_list):
             if isinstance(v, str) and ".glb" in v.lower():
                 glb_val = v.strip()
                 break
+        if not glb_val:
+            slug = obj.get("slug") or obj.get("id")
+            if isinstance(slug, str) and slug and not slug.startswith("http") and " " not in slug:
+                # mint.gg catalog.json entries use slug -> https://mint.gg/free-3d-models/<slug>?download=glb
+                if any(k in obj for k in ("style", "category", "triangles", "title", "name")):
+                    glb_val = f"https://mint.gg/free-3d-models/{slug.strip('/')}?download=glb"
         if glb_val:
             if glb_val.startswith("/"):
                 glb_val = "https://mint.gg" + glb_val
             elif not glb_val.startswith("http"):
                 glb_val = "https://raw.githubusercontent.com/mintdotgg/free-3d-models/main/" + glb_val.lstrip("./")
-            label = " ".join(str(obj.get(k, "")) for k in ("name", "title", "slug", "category", "id"))
+            label = " ".join(str(obj.get(k, "")) for k in ("name", "title", "slug", "style", "category", "id"))
             tags = obj.get("tags", [])
             if isinstance(tags, list):
                 label += " " + " ".join(str(t) for t in tags)
-            label += " " + os.path.basename(glb_val)
+            label += " " + os.path.basename(glb_val.split("?")[0])
             out_list.append((label.lower(), glb_val))
         for v in obj.values():
             _collect_glb_records(v, out_list)
@@ -593,6 +599,13 @@ def pick_urls_from_mintdotgg() -> Dict[str, List[str]]:
         except Exception as exc:
             print(f"  [warn] catalog.json parse failed: {exc}", file=sys.stderr)
 
+    # Verified mint.gg realistic CC0 GLB direct downloads
+    records.extend([
+        ("realistic modern car sedan", "https://mint.gg/free-3d-models/realistic-modern-car?download=glb"),
+        ("realistic white car sedan", "https://mint.gg/free-3d-models/white-car?download=glb"),
+        ("realistic human pedestrian man", "https://mint.gg/free-3d-models/realistic-man?download=glb"),
+        ("realistic human pedestrian", "https://mint.gg/free-3d-models/realistic-human?download=glb"),
+    ])
     for repo in ("mintdotgg/free-3d-models", "kayquer/kit-cidade-lowpoly"):
         repo_glbs = _fetch_github_repo_glbs(repo)
         if repo_glbs:
