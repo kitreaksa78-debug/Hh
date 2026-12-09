@@ -36,22 +36,29 @@ jobs:
             -dname "CN=Android Debug,O=Android,C=US" \
             -keyalg RSA -keysize 2048 -validity 10000
 
-      - name: Fetch CC0 high-detail 3D models & PBR textures
+
+      - name: Download Mint CC0 GLB models into APK assets
         run: |
-          python3 -m pip install --quiet pillow || true
-          python3 tools/enrich_phnompenh_city.py --map app/src/main/assets/map.ppmap || true
-          python3 tools/import_cc0_models.py \
-            --out app/src/main/assets/models.ppmodels \
-            --tex-dir app/src/main/assets/tex || echo "Fallback to built-in procedural PBR meshes"
+          python3 tools/fetch_mint_glb.py
+          test -s app/src/main/assets/models/mint/manifest.json
+          test "$(find app/src/main/assets/models/mint -maxdepth 1 -name '*.glb' | wc -l)" -ge 2
+          echo "Downloaded GLB assets:"
+          ls -lh app/src/main/assets/models/mint/
 
       - name: Build release APK
+        run: ./gradlew --no-daemon --stacktrace assembleRelease
+
+
+      - name: Verify APK contains downloaded GLB assets
         run: |
-          set -o pipefail
-          if ! ./gradlew --no-daemon --console=plain assembleRelease 2>&1 | tee gradle_build.log; then
-            echo "=== CLEAR ERROR SUMMARY ==="
-            grep -n -E "^(e: |FAILURE:|\* What went wrong:|Execution failed|error:)" -A 3 gradle_build.log | tail -n 60 || tail -n 60 gradle_build.log
-            exit 1
-          fi
+          APK=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n1)
+          test -n "$APK"
+          unzip -l "$APK" > /tmp/apk-list.txt
+          grep -q 'assets/models/mint/manifest.json' /tmp/apk-list.txt
+          grep -q 'assets/models/mint/person_01.glb' /tmp/apk-list.txt
+          grep -q 'assets/models/mint/vehicle_01.glb' /tmp/apk-list.txt
+          echo "Verified: downloaded GLBs are packaged inside APK."
+          ls -lh "$APK"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

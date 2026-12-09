@@ -515,44 +515,6 @@ class CharacterRig {
         return true
     }
 
-
-    fun addExternalCharacter(group: LODGroup) {
-        val lods = ArrayList<RealHumanLod>(3)
-        for (l in 0 until 3) {
-            val md = group.lods[l]
-            if (md.empty()) continue
-            val vc = md.vertCount
-            val x = FloatArray(vc); val y = FloatArray(vc); val z = FloatArray(vc)
-            val nx = FloatArray(vc); val ny = FloatArray(vc); val nz = FloatArray(vc)
-            val u = FloatArray(vc); val v = FloatArray(vc)
-            val bone = ByteArray(vc)
-            val weight = IntArray(vc)
-            for (i in 0 until vc) {
-                val o = i * VERTEX_PBR_FLOATS
-                val px = md.verts[o]; val py = md.verts[o + 1]; val pz = md.verts[o + 2]
-                x[i] = px; y[i] = py; z[i] = pz
-                nx[i] = md.verts[o + 3]; ny[i] = md.verts[o + 4]; nz[i] = md.verts[o + 5]
-                u[i] = md.verts[o + 6]; v[i] = md.verts[o + 7]
-                val b = when {
-                    py < 0.14f -> if (px >= 0f) BoneId.L_FOOT else BoneId.R_FOOT
-                    py < 0.50f -> if (px >= 0f) BoneId.L_SHIN else BoneId.R_SHIN
-                    py < 0.88f -> if (px >= 0f) BoneId.L_THIGH else BoneId.R_THIGH
-                    py > 1.48f -> BoneId.HEAD
-                    px > 0.22f -> if (py < 1.12f) BoneId.L_FOREARM else BoneId.L_UPPER_ARM
-                    px < -0.22f -> if (py < 1.12f) BoneId.R_FOREARM else BoneId.R_UPPER_ARM
-                    py > 1.18f -> BoneId.CHEST
-                    else -> BoneId.SPINE
-                }
-                bone[i] = b.toByte()
-                weight[i] = 255
-            }
-            val indices = IntArray(md.idxCount)
-            System.arraycopy(md.indices, 0, indices, 0, md.idxCount)
-            lods.add(RealHumanLod(vc, x, y, z, nx, ny, nz, u, v, bone, weight, indices))
-        }
-        if (lods.isNotEmpty()) realPack.add(lods)
-    }
-
     fun loadRealPack(data: ByteArray): Boolean {
         realPack.clear()
         if (data.size < 12) return false
@@ -677,7 +639,7 @@ class CharacterRig {
         preferArticulated: Boolean = true
     ) {
         val hv = getHumanVariant(variantId)
-        val useExternalPack = realPack.isNotEmpty() || realLods.isNotEmpty()
+        val useExternalPack = realPack.isNotEmpty() || (!preferArticulated && realLods.isNotEmpty())
         if (useExternalPack) {
             val packLods = if (realPack.isNotEmpty()) {
                 val n = realPack.size

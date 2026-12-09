@@ -41,11 +41,9 @@ private val kLandmarkSpecs = listOf(
     LandmarkSpec(11.57246, 104.91604, 0.02f, ::buildRailwayStation, 26f, 14f, false), // Phnom Penh Railway Station
     LandmarkSpec(11.56785, 104.93142, 0.14f, ::buildWatTemple, 16f, 22f, false),      // Wat Ounalom (Sisowath Quay)
     LandmarkSpec(11.56850, 104.93250, 0.08f, ::buildRiversideColonial, 8.5f, 12f, false),
-    LandmarkSpec(11.56370, 104.91715, 0.0f, ::buildOrusseyMarket, 28f, 22f, false),   // Orussey Market
-    LandmarkSpec(11.54940, 104.91755, 0.0f, ::buildTuolSlengMuseum, 22f, 20f, false), // Tuol Sleng (S-21)
-    LandmarkSpec(11.54065, 104.91435, 0.0f, ::buildRussianMarket, 24f, 20f, false),   // Russian Market (TTP)
-    LandmarkSpec(11.57642, 104.92550, 0.04f, ::buildPostOffice, 16f, 12f, false),     // Phnom Penh Post Office
-    LandmarkSpec(11.57580, 104.91830, 0.02f, ::buildRafflesLeRoyal, 24f, 18f, false), // Raffles Hotel Le Royal
+    LandmarkSpec(11.56370, 104.91715, 0.0f, ::buildCentralMarket, 28f, 28f, false),   // Orussey Market
+    LandmarkSpec(11.54940, 104.91755, 0.0f, ::buildRiversideColonial, 14f, 18f, false),// Tuol Sleng (S-21)
+    LandmarkSpec(11.54065, 104.91435, 0.0f, ::buildCentralMarket, 24f, 24f, false),   // Russian Market (TTP)
     LandmarkSpec(11.57405, 104.92865, 0.05f, ::buildTraditionalHouse, 12f, 14f, false),// Phnom Penh Night Market
     LandmarkSpec(11.55200, 104.93400, 0.45f, ::buildTraditionalHouse, 5f, 6.5f, false),
     LandmarkSpec(11.54800, 104.92000, -0.30f, ::buildTraditionalHouse, 5f, 6.5f, false),
@@ -70,9 +68,7 @@ private val kLandmarkSpecs = listOf(
     LandmarkSpec(11.57230, 104.91820, 0.04f, ::buildCanadiaTower, 15f, 15f, false),    // Canadia Tower (118m)
     LandmarkSpec(11.57380, 104.92083, 0.06f, ::buildModernSkyscraper, 16f, 16f, false),// Exchange Square (~88m)
     LandmarkSpec(11.57266, 104.90788, -0.05f, ::buildFlatironTower, 16f, 20f, false),  // Flatiron by Meridian (158m)
-    LandmarkSpec(11.55563, 104.93723, 0.08f, ::buildNagaWorld, 30f, 18f, false),       // NagaWorld 1
-    LandmarkSpec(11.55540, 104.93910, 0.08f, ::buildNagaWorld2, 22f, 18f, false),      // NagaWorld 2
-    LandmarkSpec(11.55150, 104.94380, 0.12f, ::buildKohPichElysee, 24f, 20f, false),   // Koh Pich Elysee
+    LandmarkSpec(11.55563, 104.93723, 0.08f, ::buildNagaWorld, 30f, 18f, false),       // NagaWorld
     LandmarkSpec(11.54800, 104.93370, 0.02f, ::buildAeonMall, 31f, 22f, false),        // Aeon Mall 1
     LandmarkSpec(11.55297, 104.93824, 0.10f, ::buildThePeakTower, 25f, 21f, false),    // The Peak & Shangri-La (220m)
     LandmarkSpec(11.55307, 104.94024, 0.12f, ::buildMorganTower, 18f, 17f, false),     // Morgan Tower Koh Pich (210m)
@@ -841,156 +837,6 @@ private fun buildForestMountain(grp: LODGroup) {
         }
         grp.lods[l].computeBounds()
     }
-}
-
-
-private fun buildOrusseyMarket(grp: LODGroup) {
-    grp.name = "OrusseyMarket"
-    grp.lodDistances[0] = 90f; grp.lodDistances[1] = 200f; grp.lodDistances[2] = 400f
-    val wallCream = Materials.concrete(V3(0.93f, 0.89f, 0.78f))
-    val stallAwning = Materials.terracotta()
-    for (l in 0 until MeshLODLevel.LOD_COUNT) {
-        val mb = MeshBuilder(grp.lods[l])
-        mb.setMaterial(Materials.stone(V3(0.76f, 0.72f, 0.66f)))
-        mb.addBox(V3(0f, 0.5f, 0f), V3(54f, 1.0f, 42f))
-        mb.setMaterial(wallCream)
-        mb.addBeveledBox(V3(0f, 7.2f, 0f), V3(50f, 12.6f, 38f), 0.14f)
-        if (l <= MeshLODLevel.LOD2) {
-            mb.setMaterial(stallAwning)
-            mb.addBox(V3(0f, 3.6f, 19.6f), V3(46f, 0.55f, 2.2f))
-            mb.addBox(V3(0f, 3.6f, -19.6f), V3(46f, 0.55f, 2.2f))
-            mb.addBox(V3(25.6f, 3.6f, 0f), V3(2.2f, 0.55f, 34f))
-            mb.addBox(V3(-25.6f, 3.6f, 0f), V3(2.2f, 0.55f, 34f))
-            mb.setMaterial(Materials.steel())
-            mb.addBox(V3(0f, 14.2f, 0f), V3(48f, 1.1f, 36f))
-        }
-        grp.lods[l].computeBounds()
-    }
-    grp.collision = CollisionBox(V3(0f, 7f, 0f), V3(26f, 7f, 20f))
-}
-
-private fun buildRussianMarket(grp: LODGroup) {
-    grp.name = "RussianMarket"
-    grp.lodDistances[0] = 85f; grp.lodDistances[1] = 185f; grp.lodDistances[2] = 360f
-    val roofGreen = PbrMat(V3(0.18f, 0.44f, 0.30f), 0.62f, 0.15f, 1f, 0f)
-    for (l in 0 until MeshLODLevel.LOD_COUNT) {
-        val mb = MeshBuilder(grp.lods[l])
-        mb.setMaterial(Materials.stone(V3(0.75f, 0.72f, 0.66f)))
-        mb.addBox(V3(0f, 0.4f, 0f), V3(46f, 0.8f, 38f))
-        mb.setMaterial(Materials.concrete(V3(0.92f, 0.86f, 0.72f)))
-        mb.addBox(V3(0f, 3.2f, 0f), V3(42f, 5.0f, 34f))
-        mb.setMaterial(roofGreen)
-        mb.addGableRoof(V3(0f, 5.7f, 0f), 45f, 36f, 3.6f, 0.7f)
-        if (l <= MeshLODLevel.LOD2) {
-            mb.setMaterial(Materials.terracotta())
-            mb.addGableRoof(V3(0f, 8.2f, 0f), 26f, 22f, 2.0f, 0.4f)
-        }
-        grp.lods[l].computeBounds()
-    }
-    grp.collision = CollisionBox(V3(0f, 4f, 0f), V3(22f, 4f, 18f))
-}
-
-private fun buildTuolSlengMuseum(grp: LODGroup) {
-    grp.name = "TuolSlengMuseum"
-    grp.lodDistances[0] = 85f; grp.lodDistances[1] = 190f; grp.lodDistances[2] = 380f
-    val wallCream = Materials.concrete(V3(0.94f, 0.90f, 0.78f))
-    for (l in 0 until MeshLODLevel.LOD_COUNT) {
-        val mb = MeshBuilder(grp.lods[l])
-        mb.setMaterial(Materials.stone(V3(0.74f, 0.70f, 0.64f)))
-        mb.addBox(V3(0f, 0.4f, 0f), V3(42f, 0.8f, 38f))
-        // 3-wing U-shaped 3-story French-colonial school blocks
-        mb.setMaterial(wallCream)
-        mb.addBeveledBox(V3(0f, 5.8f, -12f), V3(38f, 10.2f, 9f), 0.12f)
-        mb.addBeveledBox(V3(-14.5f, 5.8f, 4f), V3(9f, 10.2f, 24f), 0.12f)
-        mb.addBeveledBox(V3(14.5f, 5.8f, 4f), V3(9f, 10.2f, 24f), 0.12f)
-        mb.setMaterial(Materials.terracotta())
-        mb.addGableRoof(V3(0f, 10.9f, -12f), 39.5f, 10.5f, 2.8f, 0.5f)
-        mb.addGableRoof(V3(-14.5f, 10.9f, 4f), 10.5f, 25.5f, 2.8f, 0.5f)
-        mb.addGableRoof(V3(14.5f, 10.9f, 4f), 10.5f, 25.5f, 2.8f, 0.5f)
-        grp.lods[l].computeBounds()
-    }
-    grp.collision = CollisionBox(V3(0f, 6f, 0f), V3(20f, 6f, 18f))
-}
-
-private fun buildPostOffice(grp: LODGroup) {
-    grp.name = "PhnomPenhPostOffice"
-    grp.lodDistances[0] = 80f; grp.lodDistances[1] = 175f; grp.lodDistances[2] = 340f
-    val ochre = Materials.concrete(V3(0.95f, 0.82f, 0.46f))
-    val whiteTrim = Materials.concrete(V3(0.97f, 0.96f, 0.92f))
-    for (l in 0 until MeshLODLevel.LOD_COUNT) {
-        val mb = MeshBuilder(grp.lods[l])
-        mb.setMaterial(ochre)
-        mb.addBeveledBox(V3(0f, 5.0f, 0f), V3(30f, 9.6f, 20f), 0.12f)
-        if (l <= MeshLODLevel.LOD1) {
-            mb.setMaterial(whiteTrim)
-            for (i in -3..3) {
-                mb.addBox(V3(i * 4.0f, 5.0f, 10.2f), V3(0.65f, 9.4f, 0.55f))
-            }
-            mb.addBox(V3(0f, 9.8f, 0f), V3(30.8f, 0.55f, 20.8f))
-        }
-        mb.setMaterial(Materials.terracotta())
-        mb.addGableRoof(V3(0f, 10.1f, 0f), 31.4f, 21.4f, 3.6f, 0.6f)
-        grp.lods[l].computeBounds()
-    }
-    grp.collision = CollisionBox(V3(0f, 5f, 0f), V3(15f, 5f, 10f))
-}
-
-private fun buildRafflesLeRoyal(grp: LODGroup) {
-    grp.name = "RafflesLeRoyal"
-    grp.lodDistances[0] = 95f; grp.lodDistances[1] = 210f; grp.lodDistances[2] = 420f
-    val ivory = Materials.concrete(V3(0.96f, 0.95f, 0.90f))
-    for (l in 0 until MeshLODLevel.LOD_COUNT) {
-        val mb = MeshBuilder(grp.lods[l])
-        mb.setMaterial(ivory)
-        mb.addBeveledBox(V3(0f, 6.8f, -6f), V3(44f, 13.6f, 12f), 0.15f)
-        mb.addBeveledBox(V3(-16f, 6.2f, 6f), V3(12f, 12.4f, 16f), 0.15f)
-        mb.addBeveledBox(V3(16f, 6.2f, 6f), V3(12f, 12.4f, 16f), 0.15f)
-        mb.setMaterial(Materials.terracotta())
-        mb.addGableRoof(V3(0f, 13.6f, -6f), 45.5f, 13.5f, 3.4f, 0.55f)
-        mb.addGableRoof(V3(-16f, 12.4f, 6f), 13.5f, 17.5f, 3.0f, 0.5f)
-        mb.addGableRoof(V3(16f, 12.4f, 6f), 13.5f, 17.5f, 3.0f, 0.5f)
-        grp.lods[l].computeBounds()
-    }
-    grp.collision = CollisionBox(V3(0f, 7f, 0f), V3(22f, 7f, 16f))
-}
-
-private fun buildNagaWorld2(grp: LODGroup) {
-    grp.name = "NagaWorld2"
-    grp.lodDistances[0] = 130f; grp.lodDistances[1] = 280f; grp.lodDistances[2] = 560f
-    val goldGlass = PbrMat(V3(0.80f, 0.68f, 0.42f), 0.08f, 0.40f, 1f, 0f)
-    for (l in 0 until MeshLODLevel.LOD_COUNT) {
-        val mb = MeshBuilder(grp.lods[l])
-        addArchitecturalPodium(mb, l, 42f, 18f, 34f, V3(0.92f, 0.84f, 0.66f), Materials.gold())
-        mb.setMaterial(goldGlass)
-        mb.addBeveledBox(V3(0f, 52f, 0f), V3(26f, 68f, 22f), 0.35f)
-        addTowerSpandrelRibs(mb, l, 0f, 0f, 18f, 86f, 26f, 22f, 9f)
-        if (l <= MeshLODLevel.LOD2) {
-            mb.setMaterial(Materials.gold())
-            mb.addBeveledBox(V3(0f, 88f, 0f), V3(20f, 4.5f, 16f), 0.25f)
-            mb.setMaterial(Materials.neonSign(V3(1.0f, 0.84f, 0.28f)))
-            mb.addBox(V3(0f, 90.8f, 0f), V3(19f, 0.8f, 15f))
-        }
-        grp.lods[l].computeBounds()
-    }
-    grp.collision = CollisionBox(V3(0f, 44f, 0f), V3(21f, 44f, 17f))
-}
-
-private fun buildKohPichElysee(grp: LODGroup) {
-    grp.name = "KohPichElysee"
-    grp.lodDistances[0] = 100f; grp.lodDistances[1] = 220f; grp.lodDistances[2] = 440f
-    val parisStone = Materials.concrete(V3(0.94f, 0.90f, 0.82f))
-    val slateRoof = PbrMat(V3(0.24f, 0.28f, 0.34f), 0.55f, 0.20f, 1f, 0f)
-    for (l in 0 until MeshLODLevel.LOD_COUNT) {
-        val mb = MeshBuilder(grp.lods[l])
-        mb.setMaterial(parisStone)
-        mb.addBeveledBox(V3(0f, 7.5f, 0f), V3(44f, 15f, 34f), 0.18f)
-        mb.setMaterial(slateRoof)
-        mb.addCylinder(V3(0f, 15f, 0f), 11f, 2.5f, 9.5f, if (l <= 1) 14 else 8)
-        mb.setMaterial(Materials.gold())
-        mb.addCylinder(V3(0f, 24.5f, 0f), 0.9f, 0.1f, 4.2f, 8)
-        grp.lods[l].computeBounds()
-    }
-    grp.collision = CollisionBox(V3(0f, 8f, 0f), V3(22f, 8f, 17f))
 }
 
 private fun pointInLandmarkFootprint(

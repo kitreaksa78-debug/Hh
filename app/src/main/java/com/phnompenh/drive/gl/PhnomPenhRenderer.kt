@@ -17,7 +17,6 @@ import com.phnompenh.drive.engine.M4
 import com.phnompenh.drive.engine.MapData
 import com.phnompenh.drive.engine.MeshData
 import com.phnompenh.drive.engine.MeshLODLevel
-import com.phnompenh.drive.engine.loadModelPack
 import com.phnompenh.drive.engine.PlaceCatalog
 import com.phnompenh.drive.engine.PlaceEntry
 import com.phnompenh.drive.engine.PropInstance
@@ -357,15 +356,12 @@ class PhnomPenhRenderer(
     private var foliageTex = 0; private var monumentTex = 0; private var glassFacadeTex = 0
     private var humanTex = 0; private var humanPackTex = 0; private var vehPackTex = 0
     private var pbrNormTex = 0; private var pbrSurfTex = 0
-    private var carNormTex = 0; private var carRoughTex = 0
-    private var humanNormTex = 0; private var humanRoughTex = 0
-    private var foliageNormTex = 0
 
     // Buffers
     private var roadVbo = 0; private var waterVbo = 0; private var groundVbo = 0; private var fullVbo = 0
     private var hudVbo = 0; private var minimapVbo = 0; private var routeVbo = 0
     private var charVbo = 0; private var charIbo = 0
-    private var roadVerts = 0; private var waterVerts = 0; private var groundVerts = 0; private var minimapVerts = 0; private var routeVerts = 0
+    private var roadVerts = 0; private var waterVerts = 0; private var minimapVerts = 0; private var routeVerts = 0
     private var builtRouteRev = -1
     private var lastNavEmitNs = 0L
     @Volatile private var cachedPlaces: List<PlaceEntry>? = null
@@ -756,11 +752,6 @@ class PhnomPenhRenderer(
         val pbrMaps = generateProceduralPbrMaps(256)
         pbrNormTex = TextureLoader.uploadRgbaBytes(pbrMaps.normalRGBA, pbrMaps.size, pbrMaps.size, true)
         pbrSurfTex = TextureLoader.uploadRgbaBytes(pbrMaps.surfaceRGBA, pbrMaps.size, pbrMaps.size, true)
-        carNormTex = loadTextureAsset("tex/car_normal.png", true)
-        carRoughTex = loadTextureAsset("tex/car_roughness.png", true)
-        humanNormTex = loadTextureAsset("tex/human_normal.png", true)
-        humanRoughTex = loadTextureAsset("tex/human_roughness.png", true)
-        foliageNormTex = loadTextureAsset("tex/foliage_normal.png", true)
         val pbrSurfOverride = loadTextureAsset("tex/pbr_surface.png", true)
         if (pbrSurfOverride != 0) pbrSurfTex = pbrSurfOverride
 
@@ -769,61 +760,16 @@ class PhnomPenhRenderer(
         vehLib.buildAll()
         charRig.build()
         envLib.buildAll()
-        readAssetOrNull("models.ppmodels")?.let { bytes ->
-            for (e in loadModelPack(bytes)) {
-                when (e.name) {
-                    "veh_suv" -> vehLib.applyExternalBody(VehicleBodyArch.SUV, e.group, e.hasBakedWheels)
-                    "veh_sedan" -> vehLib.applyExternalBody(VehicleBodyArch.SEDAN, e.group, e.hasBakedWheels)
-                    "veh_sports" -> vehLib.applyExternalBody(VehicleBodyArch.SPORTS_COUPE, e.group, e.hasBakedWheels)
-                    "veh_hatchback" -> vehLib.applyExternalBody(VehicleBodyArch.HATCHBACK, e.group, e.hasBakedWheels)
-                    "veh_taxi" -> vehLib.applyExternalBody(VehicleBodyArch.TAXI, e.group, e.hasBakedWheels)
-                    "veh_police" -> vehLib.applyExternalBody(VehicleBodyArch.POLICE, e.group, e.hasBakedWheels)
-                    "veh_pickup" -> vehLib.applyExternalBody(VehicleBodyArch.PICKUP, e.group, e.hasBakedWheels)
-                    "veh_bus" -> vehLib.applyExternalBody(VehicleBodyArch.BUS, e.group, e.hasBakedWheels)
-                    "veh_truck" -> vehLib.applyExternalBody(VehicleBodyArch.TRUCK, e.group, e.hasBakedWheels)
-                    "veh_moto" -> {
-                        vehLib.applyExternalBody(VehicleBodyArch.SCOOTER, e.group, e.hasBakedWheels)
-                        vehLib.applyExternalBody(VehicleBodyArch.UNDERBONE, e.group, e.hasBakedWheels)
-                        vehLib.applyExternalBody(VehicleBodyArch.SPORTBIKE, e.group, e.hasBakedWheels)
-                        vehLib.applyExternalBody(VehicleBodyArch.TOURING_MOTO, e.group, e.hasBakedWheels)
-                    }
-                    "prop_tree" -> envLib.applyExternalProp(PropKind.TREE, e.group)
-                    "prop_palm" -> envLib.applyExternalProp(PropKind.PALM_TREE, e.group)
-                    "prop_lamp" -> envLib.applyExternalProp(PropKind.STREET_LAMP, e.group)
-                    "prop_bench" -> envLib.applyExternalProp(PropKind.BENCH, e.group)
-                    "prop_barrier" -> envLib.applyExternalProp(PropKind.BARRIER, e.group)
-                    "char_ped1", "char_ped2" -> charRig.addExternalCharacter(e.group)
-                }
-            }
-        }
         uploadPbrLibraries()
 
-        val gGrid = 88
-        val gExtent = 4800f
-        val gFloats = FloatArray(gGrid * gGrid * 6 * 3)
-        var gi = 0
-        val tmpMap = MapData()
-        for (gz in 0 until gGrid) {
-            val z0 = -gExtent + (gz.toFloat() / gGrid) * (2f * gExtent)
-            val z1 = -gExtent + ((gz + 1).toFloat() / gGrid) * (2f * gExtent)
-            for (gx in 0 until gGrid) {
-                val x0 = -gExtent + (gx.toFloat() / gGrid) * (2f * gExtent)
-                val x1 = -gExtent + ((gx + 1).toFloat() / gGrid) * (2f * gExtent)
-                val y00 = tmpMap.terrainHeight(x0, z0)
-                val y10 = tmpMap.terrainHeight(x1, z0)
-                val y11 = tmpMap.terrainHeight(x1, z1)
-                val y01 = tmpMap.terrainHeight(x0, z1)
-                gFloats[gi++] = x0; gFloats[gi++] = y00; gFloats[gi++] = z0
-                gFloats[gi++] = x1; gFloats[gi++] = y10; gFloats[gi++] = z0
-                gFloats[gi++] = x1; gFloats[gi++] = y11; gFloats[gi++] = z1
-                gFloats[gi++] = x0; gFloats[gi++] = y00; gFloats[gi++] = z0
-                gFloats[gi++] = x1; gFloats[gi++] = y11; gFloats[gi++] = z1
-                gFloats[gi++] = x0; gFloats[gi++] = y01; gFloats[gi++] = z1
-            }
-        }
-        groundVerts = gGrid * gGrid * 6
+        val groundQuad = floatArrayOf(
+            -4500f, 0f, -4500f,
+            4500f, 0f, -4500f,
+            4500f, 0f, 4500f,
+            -4500f, 0f, 4500f
+        )
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, groundVbo)
-        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, gFloats.size * 4, upload.asFloatBuffer(gFloats, gFloats.size), GLES30.GL_STATIC_DRAW)
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, groundQuad.size * 4, upload.asFloatBuffer(groundQuad, groundQuad.size), GLES30.GL_STATIC_DRAW)
 
         val fullQuad = floatArrayOf(-1f, -1f, 1f, -1f, 1f, 1f, -1f, 1f)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, fullVbo)
@@ -1077,7 +1023,7 @@ class PhnomPenhRenderer(
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, fullVbo)
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 0, 0)
-        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, groundVerts)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_FAN, 0, 4)
         GLES30.glDisableVertexAttribArray(0)
         GLES30.glDepthMask(true)
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
@@ -1575,14 +1521,6 @@ class PhnomPenhRenderer(
         }
 
         if (!charBatch.empty()) {
-            if (humanNormTex != 0) {
-                GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, humanNormTex)
-            }
-            if (humanRoughTex != 0) {
-                GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
-                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, humanRoughTex)
-            }
             val vFloatCount = charBatch.vertCount * 15
             upload.uploadExistingVbo(charVbo, charBatch.verts, vFloatCount, GLES30.GL_DYNAMIC_DRAW)
             upload.uploadExistingIbo(charIbo, charBatch.indices, charBatch.idxCount, GLES30.GL_DYNAMIC_DRAW)
@@ -1748,19 +1686,11 @@ class PhnomPenhRenderer(
             val lod = envLib.getProp(p.kind).selectLOD(dist)
             val model = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
             if (p.kind == PropKind.TREE && foliageTex != 0) {
-                if (foliageNormTex != 0) {
-                    GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-                    GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, foliageNormTex)
-                }
                 GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, foliageTex)
                 GLES30.glUniform1i(uPbrAlbedoTex, 3)
                 GLES30.glUniform1f(uPbrAlbedoMode, 2f)
             } else {
-                if (foliageNormTex != 0) {
-                    GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-                    GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (asphaltNormTex != 0) asphaltNormTex else pbrNormTex)
-                }
                 GLES30.glUniform1f(uPbrAlbedoMode, 0f)
             }
             drawGpuMesh(propGpu[p.kind][lod], model, vp)
@@ -1803,14 +1733,6 @@ class PhnomPenhRenderer(
             }
         }
 
-        if (carNormTex != 0) {
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, carNormTex)
-        }
-        if (carRoughTex != 0) {
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, carRoughTex)
-        }
         val playerSpin = game.distanceDriven / 0.39f
         val pArch = vehLib.archForModel(game.model)
         val pUsePaint = if (vehPackGpu.isEmpty() && pArch <= VehicleBodyArch.PICKUP) 1f else 0f
@@ -1842,10 +1764,9 @@ class PhnomPenhRenderer(
         }
 
         if (!charBatch.empty()) {
-            val hTex = if (charRig.hasRealPack()) humanPackTex else if (charRig.hasRealMesh() && humanTex != 0) humanTex else 0
-            if (hTex != 0) {
+            if (charRig.hasRealPack() && humanPackTex != 0) {
                 GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
-                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, hTex)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, humanPackTex)
                 GLES30.glUniform1i(uPbrAlbedoTex, 3)
                 GLES30.glUniform1f(uPbrAlbedoMode, 3f)
             } else {
