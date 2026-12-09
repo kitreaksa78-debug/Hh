@@ -517,8 +517,8 @@ void main() {
       albedo = texCol;
     }
   } else if (uAlbedoMode > 1.5 && vColor.g > vColor.r * 1.15 && vWorld.y > 2.2) {
-    vec4 fol = texture(uAlbedoTex, vWorld.xz * 1.45 + vWorld.y * 1.15);
-    if (fol.a < 0.28) discard;
+    vec4 fol = texture(uAlbedoTex, vWorld.xz * 0.45 + vWorld.y * 0.35);
+    if (fol.a < 0.32) discard;
     albedo = mix(albedo, fol.rgb * 1.15, 0.75);
   }
   if (uUsePaint > 0.5 && uUsePaint < 1.5 && metal > 0.10 && metal < 0.46 && rough < 0.22) {

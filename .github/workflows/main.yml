@@ -45,13 +45,7 @@ jobs:
             --tex-dir app/src/main/assets/tex || echo "Fallback to built-in procedural PBR meshes"
 
       - name: Build release APK
-        run: |
-          set -o pipefail
-          if ! ./gradlew --no-daemon --console=plain assembleRelease 2>&1 | tee gradle_build.log; then
-            echo "=== CLEAR ERROR SUMMARY ==="
-            grep -n -E "^(e: |FAILURE:|\* What went wrong:|Execution failed|error:)" -A 3 gradle_build.log | tail -n 60 || tail -n 60 gradle_build.log
-            exit 1
-          fi
+        run: ./gradlew --no-daemon --stacktrace assembleRelease
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

@@ -1009,37 +1009,18 @@ internal object WorldGeometryBuilder {
                             face(sx0, sz0, sx1, sz1, y0, winLo, nx, nz, 0f, kConcrete, light * 0.92f)
                         }
                         if (winHi - winLo > 0.25f) {
-                            val isBrickCorner = isHighRise && (hh % 3L == 0L) && f > 0 && (sg == 0 || sg == segs - 1)
                             val faceTile = if (f == 0 && (isShop || isCommercialMid || isHighRise)) {
                                 if (isHighRise || isCommercialMid || (hh and 1L) == 0L) kGlass else 3
-                            } else if (isBrickCorner) {
-                                3
                             } else {
                                 tile
                             }
-                            if (isBrickCorner) {
-                                faceC(sx0, sz0, sx1, sz1, winLo, winHi, nx, nz, -0.04f, faceTile, light, V3(0.78f, 0.44f, 0.33f))
-                            } else {
-                                face(sx0, sz0, sx1, sz1, winLo, winHi, nx, nz, -0.14f, faceTile, light)
-                            }
+                            face(sx0, sz0, sx1, sz1, winLo, winHi, nx, nz, -0.14f, faceTile, light)
                         } else {
                             face(sx0, sz0, sx1, sz1, winLo, y1, nx, nz, 0f, kConcrete, light * 0.92f)
                         }
-                        if (isTemple && f == floors - 1) {
-                            faceC(sx0, sz0, sx1, sz1, winHi, y1, nx, nz, 0.22f, kGold, light * 1.02f, goldCol)
-                            ledge(sx0, sz0, sx1, sz1, y1, nx, nz, 0.22f, kGold, lightTop)
-                            ledge(sx0, sz0, sx1, sz1, winHi, nx, nz, 0.22f, kGold, lightDown)
-                        } else {
-                            face(sx0, sz0, sx1, sz1, winHi, y1, nx, nz, 0.16f, kTrim, light * 0.90f)
-                            ledge(sx0, sz0, sx1, sz1, y1, nx, nz, 0.16f, kTrim, lightTop)
-                            ledge(sx0, sz0, sx1, sz1, winHi, nx, nz, 0.16f, kTrim, lightDown)
-                        }
-                        if (!isHighRise && segs >= 2 && len >= 4.2f && sg > 0) {
-                            val pw = min(0.32f, len / segs * 0.10f)
-                            val px1 = sx0 + ex * pw
-                            val pz1 = sz0 + ez * pw
-                            faceC(sx0, sz0, px1, pz1, y0, y1, nx, nz, 0.12f, kTrim, light * 0.96f, trimCol)
-                        }
+                        face(sx0, sz0, sx1, sz1, winHi, y1, nx, nz, 0.16f, kTrim, light * 0.90f)
+                        ledge(sx0, sz0, sx1, sz1, y1, nx, nz, 0.16f, kTrim, lightTop)
+                        ledge(sx0, sz0, sx1, sz1, winHi, nx, nz, 0.16f, kTrim, lightDown)
                         if (f == 0 && showAwning) {
                             faceC(sx0, sz0, sx1, sz1, 2.95f, 3.25f, nx, nz, 1.35f, kTrim, light * 0.94f, awningCol)
                             ledge(sx0, sz0, sx1, sz1, 3.25f, nx, nz, 1.35f, kTrim, lightTop)

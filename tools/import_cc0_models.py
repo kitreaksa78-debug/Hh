@@ -19,7 +19,6 @@ import re
 import struct
 import sys
 import urllib.error
-import urllib.parse
 import urllib.request
 import zipfile
 from typing import Dict, List, Optional, Tuple
@@ -35,7 +34,7 @@ except ImportError:
     Image = None
 
 
-USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+USER_AGENT = "PhnomPenhDrive-Builder/1.0 (+https://github.com/kitreaksa78-debug/PhnomPenhDrive)"
 
 # Target dimensions (width X, height Y, length Z) in meters matching core_game / mesh_vehicles.
 # Forward axis is +Z, Up is +Y, bottom sits at Y = 0.
@@ -71,15 +70,8 @@ FALLBACK_GLB_URLS = {
     "veh_bus": [
         "https://raw.githubusercontent.com/kayquer/kit-cidade-lowpoly/main/models/onibus.glb",
     ],
-    "veh_sports": [
-        "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/ferrari.glb",
-    ],
     "veh_truck": [
-        "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMilkTruck/glTF-Binary/CesiumMilkTruck.glb",
         "https://raw.githubusercontent.com/kayquer/kit-cidade-lowpoly/main/models/caminhao_pipa.glb",
-    ],
-    "char_ped1": [
-        "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Soldier.glb",
     ],
 }
 
@@ -93,40 +85,12 @@ AMBIENTCG_PACKS = {
 
 def fetch_bytes(url: str, timeout: int = 20) -> Optional[bytes]:
     try:
-        req = urllib.request.Request(url, headers={
-            "User-Agent": USER_AGENT,
-            "Accept": "*/*",
-            "Accept-Language": "en-US,en;q=0.9",
-        })
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.read()
     except Exception as exc:
         print(f"  [warn] fetch failed ({url}): {exc}", file=sys.stderr)
         return None
-
-
-def fetch_glb_smart(url: str, timeout: int = 25) -> Optional[bytes]:
-    data = fetch_bytes(url, timeout=timeout)
-    if not data:
-        return None
-    if len(data) > 64 and data[:4] == b"glTF":
-        return data
-    # If server returned an HTML/JSON wrapper (e.g. mint.gg page), extract embedded .glb URL
-    try:
-        head = data[:250000].decode("utf-8", errors="ignore")
-        matches = re.findall(r"""(https?://[^"'\s<>]+\.glb(?:\?[^"'\s<>]*)?|/[^"'\s<>]+\.glb(?:\?[^"'\s<>]*)?)""", head, re.I)
-        for m in matches:
-            sub_url = urllib.parse.urljoin(url, m)
-            if sub_url == url:
-                continue
-            sub = fetch_bytes(sub_url, timeout=timeout)
-            if sub and len(sub) > 64 and sub[:4] == b"glTF":
-                print(f"  -> resolved embedded GLB: {sub_url} ({len(sub)} bytes)")
-                return sub
-        print(f"  [info] non-GLB response from {url} ({len(data)} bytes, starts={data[:24]!r})")
-    except Exception:
-        pass
-    return None
 
 
 def mat4_identity() -> List[float]:
@@ -577,22 +541,16 @@ def _collect_glb_records(obj, out_list):
             if isinstance(v, str) and ".glb" in v.lower():
                 glb_val = v.strip()
                 break
-        if not glb_val:
-            slug = obj.get("slug") or obj.get("id")
-            if isinstance(slug, str) and slug and not slug.startswith("http") and " " not in slug:
-                # mint.gg catalog.json entries use slug -> https://mint.gg/free-3d-models/<slug>?download=glb
-                if any(k in obj for k in ("style", "category", "triangles", "title", "name")):
-                    glb_val = f"https://mint.gg/free-3d-models/{slug.strip('/')}?download=glb"
         if glb_val:
             if glb_val.startswith("/"):
                 glb_val = "https://mint.gg" + glb_val
             elif not glb_val.startswith("http"):
                 glb_val = "https://raw.githubusercontent.com/mintdotgg/free-3d-models/main/" + glb_val.lstrip("./")
-            label = " ".join(str(obj.get(k, "")) for k in ("name", "title", "slug", "style", "category", "id"))
+            label = " ".join(str(obj.get(k, "")) for k in ("name", "title", "slug", "category", "id"))
             tags = obj.get("tags", [])
             if isinstance(tags, list):
                 label += " " + " ".join(str(t) for t in tags)
-            label += " " + os.path.basename(glb_val.split("?")[0])
+            label += " " + os.path.basename(glb_val)
             out_list.append((label.lower(), glb_val))
         for v in obj.values():
             _collect_glb_records(v, out_list)
@@ -635,13 +593,6 @@ def pick_urls_from_mintdotgg() -> Dict[str, List[str]]:
         except Exception as exc:
             print(f"  [warn] catalog.json parse failed: {exc}", file=sys.stderr)
 
-    # Verified mint.gg realistic CC0 GLB direct downloads
-    records.extend([
-        ("realistic modern car sedan", "https://mint.gg/free-3d-models/realistic-modern-car?download=glb"),
-        ("realistic white car sedan", "https://mint.gg/free-3d-models/white-car?download=glb"),
-        ("realistic human pedestrian man", "https://mint.gg/free-3d-models/realistic-man?download=glb"),
-        ("realistic human pedestrian", "https://mint.gg/free-3d-models/realistic-human?download=glb"),
-    ])
     for repo in ("mintdotgg/free-3d-models", "kayquer/kit-cidade-lowpoly"):
         repo_glbs = _fetch_github_repo_glbs(repo)
         if repo_glbs:
@@ -691,7 +642,7 @@ def main():
             candidates = catalog_urls.get(slot, []) + FALLBACK_GLB_URLS.get(slot, [])
             for u in candidates:
                 print(f"[cc0] {slot}: downloading {u}")
-                glb_bytes = fetch_glb_smart(u, timeout=25)
+                glb_bytes = fetch_bytes(u, timeout=25)
                 if glb_bytes and len(glb_bytes) > 64 and glb_bytes[:4] == b"glTF":
                     break
                 glb_bytes = None
