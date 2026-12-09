@@ -45,7 +45,26 @@ jobs:
             --tex-dir app/src/main/assets/tex || echo "Fallback to built-in procedural PBR meshes"
 
       - name: Build release APK
-        run: ./gradlew --no-daemon --stacktrace assembleRelease
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --stacktrace assembleRelease 2>&1 | tee build.log
+
+      - name: Show root cause of build failure
+        if: failure()
+        run: |
+          echo "===== Kotlin/Java compile errors ====="
+          grep -nE "^e: |error:|\.kt:[0-9]+" build.log | head -60 || true
+          echo "===== What went wrong ====="
+          grep -n -A12 "What went wrong" build.log | head -60 || true
+          echo "===== Caused by ====="
+          grep -n "Caused by" build.log | head -20 || true
+
+      - name: Upload build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
