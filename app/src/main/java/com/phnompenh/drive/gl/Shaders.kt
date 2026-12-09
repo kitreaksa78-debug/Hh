@@ -26,37 +26,33 @@ uniform sampler2D uTex;
 uniform sampler2D uShadowTex;
 uniform sampler2D uAsphaltTex;
 uniform sampler2D uAsphaltNorm;
+uniform sampler2D uSurfTex;
 uniform vec3 uCam; uniform vec3 uFogColor; uniform float uFog;
 uniform float uAlphaTest;
 uniform vec3 uDayColor;
 uniform float uNight;
 out vec4 o;
-float texHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float texNoise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(texHash(i), texHash(i + vec2(1.0, 0.0)), u.x),
-             mix(texHash(i + vec2(0.0, 1.0)), texHash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
 float sampleTexShadow(vec4 sc) {
   vec3 proj = sc.xyz / sc.w;
   proj = proj * 0.5 + 0.5;
   if (proj.x < 0.01 || proj.x > 0.99 || proj.y < 0.01 || proj.y > 0.99 || proj.z > 1.0)
     return 1.0;
-  float texel = 1.0 / 2048.0;
+  float texel = 1.0 / 1024.0;
   float sh = 0.0;
-  for (int x = -1; x <= 1; x++) {
-    for (int y = -1; y <= 1; y++) {
-      float d = texture(uShadowTex, proj.xy + vec2(float(x), float(y)) * texel).r;
-      sh += (proj.z - 0.00055 <= d) ? 1.0 : 0.0;
+  for (int x = 0; x <= 1; x++) {
+    for (int y = 0; y <= 1; y++) {
+      vec2 off = (vec2(float(x), float(y)) - 0.5) * texel;
+      float d = texture(uShadowTex, proj.xy + off).r;
+      sh += (proj.z - 0.00065 <= d) ? 1.0 : 0.0;
     }
   }
-  return mix(0.36, 1.0, sh / 9.0);
+  return mix(0.36, 1.0, sh * 0.25);
 }
 void main() {
   vec3 c;
   float flatAlpha = 1.0;
-  float emissive = 0.0;
+  float winMask = 0.0;
+  float wallRough = 0.72;
   bool isRoadSurface = false;
   if (vUV.x < 0.0) {
     c = vTint;
@@ -64,13 +60,16 @@ void main() {
     if (flatAlpha > 0.98 && vWorld.y < 0.25) {
       isRoadSurface = true;
       vec3 asp = texture(uAsphaltTex, vWorld.xz * 0.16).rgb;
-      c = mix(c, c * (asp * 3.4), 0.72);
+      c = mix(c, c * (asp * 3.2), 0.72);
     }
   } else {
     vec4 t = texture(uTex, vUV);
     if (t.a < uAlphaTest) discard;
     c = t.rgb * vTint;
-    emissive = t.a;
+    winMask = t.a;
+    vec3 surf = texture(uSurfTex, vWorld.xz * 0.22 + vUV * 2.0).rgb;
+    wallRough = mix(0.45, 0.85, surf.r) * (1.0 - winMask * 0.65);
+    c *= mix(0.84, 1.08, surf.g);
   }
 
   vec3 dpdx = dFdx(vWorld);
@@ -80,6 +79,18 @@ void main() {
   N = (nLen > 1e-6) ? (N / nLen) : vec3(0.0, 1.0, 0.0);
   if (N.y < 0.0 && vWorld.y < 0.3) N = -N;
   vec3 L = normalize(vec3(0.44, 0.62, 0.35));
+  vec3 V = normalize(uCam - vWorld);
+
+  if (isRoadSurface) {
+    vec4 nm = texture(uAsphaltNorm, vWorld.xz * 0.16);
+    vec3 aspN = normalize(vec3((nm.x * 2.0 - 1.0) * 0.38, 1.0, (nm.y * 2.0 - 1.0) * 0.38));
+    N = normalize(mix(N, aspN, 0.75));
+    wallRough = clamp(nm.a, 0.22, 0.92);
+  } else if (vUV.x >= 0.0) {
+    vec3 wNm = texture(uAsphaltNorm, vec2(vWorld.x + vWorld.z, vWorld.y) * 0.32).xyz * 2.0 - 1.0;
+    N = normalize(N + vec3(wNm.x * 0.14, wNm.y * 0.08, wNm.x * 0.14) * wallRough);
+  }
+
   float NdotL = max(dot(N, L), 0.0);
   float sh = mix(1.0, sampleTexShadow(vShadowCoord), 1.0 - uNight * 0.85);
 
@@ -88,18 +99,20 @@ void main() {
   float baseAO = (vUV.x >= 0.0) ? mix(0.76, 1.0, smoothstep(0.0, 2.2, vWorld.y)) : 1.0;
   c = c * (sunLight + skyAmb * 0.32) * baseAO;
 
+  vec3 H = normalize(V + L);
   if (isRoadSurface) {
-    vec4 nm = texture(uAsphaltNorm, vWorld.xz * 0.16);
-    vec3 aspN = normalize(vec3((nm.x * 2.0 - 1.0) * 0.35, 1.0, (nm.y * 2.0 - 1.0) * 0.35));
-    vec3 V = normalize(uCam - vWorld);
-    vec3 H = normalize(V + L);
-    float spec = pow(max(dot(aspN, H), 0.0), mix(18.0, 44.0, 1.0 - nm.a)) * (1.0 - uNight) * sh;
-    c += uDayColor * spec * 0.18;
+    float spec = pow(max(dot(N, H), 0.0), mix(16.0, 48.0, 1.0 - wallRough)) * (1.0 - uNight) * sh;
+    c += uDayColor * spec * 0.20;
+  } else if (winMask > 0.20) {
+    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 4.0);
+    float winSpec = pow(max(dot(N, H), 0.0), 64.0) * sh;
+    vec3 skyRefl = mix(vec3(0.55, 0.74, 0.95), vec3(0.10, 0.14, 0.24), uNight);
+    c += (skyRefl * fresnel * 0.42 + uDayColor * winSpec * 0.32) * winMask;
   }
 
   float lampGrid = smoothstep(0.65, 1.0, sin(vWorld.x * 0.22) * sin(vWorld.z * 0.22));
   c += vec3(0.95, 0.72, 0.36) * lampGrid * uNight * 0.16 * (1.0 - step(2.5, vWorld.y));
-  c += vec3(1.0, 0.76, 0.42) * emissive * uNight * 0.72;
+  c += vec3(1.0, 0.76, 0.42) * winMask * uNight * 0.72;
   float d = length(uCam - vWorld);
   float fog = 1.0 - exp(-pow(d * uFog, 2.0));
   c = mix(c, uFogColor, clamp(fog, 0.0, 1.0));
@@ -171,7 +184,7 @@ float wNoise(vec2 p) {
 }
 float wFbm(vec2 p) {
   float v = 0.0, a = 0.5;
-  for (int i = 0; i < 4; i++) { v += a * wNoise(p); p *= 2.03; a *= 0.5; }
+  for (int i = 0; i < 2; i++) { v += a * wNoise(p); p *= 2.03; a *= 0.5; }
   return v;
 }
 
@@ -402,16 +415,17 @@ float sampleShadow(vec4 sc, float NdotL) {
   proj = proj * 0.5 + 0.5;
   if (proj.x < 0.01 || proj.x > 0.99 || proj.y < 0.01 || proj.y > 0.99 || proj.z > 1.0)
     return 1.0;
-  float bias = max(0.0008 * (1.0 - NdotL), 0.00022);
-  float texel = 1.0 / 2048.0;
+  float bias = max(0.0008 * (1.0 - NdotL), 0.00024);
+  float texel = 1.0 / 1024.0;
   float sh = 0.0;
-  for (int x = -1; x <= 1; x++) {
-    for (int y = -1; y <= 1; y++) {
-      float d = texture(uShadowTex, proj.xy + vec2(float(x), float(y)) * texel).r;
+  for (int x = 0; x <= 1; x++) {
+    for (int y = 0; y <= 1; y++) {
+      vec2 off = (vec2(float(x), float(y)) - 0.5) * texel;
+      float d = texture(uShadowTex, proj.xy + off).r;
       sh += (proj.z - bias <= d) ? 1.0 : 0.0;
     }
   }
-  return mix(0.32, 1.0, sh / 9.0);
+  return mix(0.32, 1.0, sh * 0.25);
 }
 const float PI = 3.14159265;
 float D_GGX(float NdotH, float r) {

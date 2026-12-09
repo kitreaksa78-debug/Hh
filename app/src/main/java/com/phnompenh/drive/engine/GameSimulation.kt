@@ -123,9 +123,37 @@ class Game {
     val peds = ArrayList<Pedestrian>()
     val planes = ArrayList<Airplane>()
 
+    val roadGraph = RoadGraph(map)
+    @Volatile @JvmField var activeRoute: ActiveRoute? = null
+    @Volatile @JvmField var routeWaypointIdx: Int = 0
+    @Volatile @JvmField var autoWalkEnabled: Boolean = false
+    @Volatile @JvmField var routeArrived: Boolean = false
+    @Volatile @JvmField var routeRevision: Int = 0
+    @Volatile @JvmField var currentStreetName: String = ""
+
+    private val actionLock = Any()
+    private val pendingActions = ArrayDeque<() -> Unit>()
+    private var streetCheckTimer: Float = 0f
+
+    private class RoadLink(
+        val road: Int,
+        val s: Float,
+        val dir: Float
+    )
+
+    private class MidJunction(
+        val triggerS: Float,
+        val targetRoad: Int,
+        val targetS: Float,
+        val targetDir: Float
+    )
+
     private var roadCum = FloatArray(0)
     private var roadTotal = FloatArray(0)
     private var drivableRoads = IntArray(0)
+    private var roadStartLinks: Array<ArrayList<RoadLink>> = emptyArray()
+    private var roadEndLinks: Array<ArrayList<RoadLink>> = emptyArray()
+    private var roadMidLinks: Array<ArrayList<MidJunction>> = emptyArray()
     private var rng: Long = 0x9E3779B9L
     private val sampleTmp = FloatArray(3)
     private val pushTmp = FloatArray(2)
@@ -191,20 +219,137 @@ class Game {
         }
 
         resetPlayer(x, z, h)
-        spawnTraffic(120)
+        spawnTraffic(58)
         planes.clear()
-        planes.add(Airplane(0f, 140f, 0f, 0f, -0.16f, 820f, 0.2f, 0.048f, 0f, 0f))
-        planes.add(Airplane(0f, 185f, 0f, 0f, 0.14f, 1150f, 2.3f, -0.036f, 250f, -180f))
-        planes.add(Airplane(0f, 230f, 0f, 0f, -0.12f, 1480f, 4.4f, 0.030f, -300f, 240f))
-        spawnPeds(420)
+        planes.add(Airplane(0f, 108f, 0f, 0f, -0.15f, 580f, 0.2f, 0.055f, 0f, 0f))
+        planes.add(Airplane(0f, 142f, 0f, 0f, 0.14f, 820f, 2.3f, -0.042f, 220f, -150f))
+        planes.add(Airplane(0f, 178f, 0f, 0f, -0.12f, 1080f, 4.4f, 0.036f, -220f, 180f))
+        spawnPeds(96)
         return true
     }
 
     fun worldFromLatLon(lat: Double, lon: Double, outXZ: FloatArray) {
-        val mPerDegLat = 110574.0
-        val mPerDegLon = 111320.0 * kotlin.math.cos(map.lat0 * kotlin.math.PI / 180.0)
-        outXZ[0] = ((lon - map.lon0) * mPerDegLon).toFloat()
-        outXZ[1] = ((map.lat0 - lat) * mPerDegLat).toFloat()
+        map.worldFromLatLon(lat, lon, outXZ)
+    }
+
+    fun postAction(action: () -> Unit) {
+        synchronized(actionLock) {
+            pendingActions.addLast(action)
+        }
+    }
+
+    private fun drainPendingActions() {
+        while (true) {
+            val next = synchronized(actionLock) {
+                if (pendingActions.isEmpty()) null else pendingActions.removeFirst()
+            } ?: break
+            next()
+        }
+    }
+
+    fun teleportToLatLon(lat: Double, lon: Double, preferOnFoot: Boolean = true, headingOverride: Float? = null) {
+        val xz = FloatArray(2)
+        map.worldFromLatLon(lat, lon, xz)
+        var tx = clampf(xz[0], map.minX - 600f, map.maxX + 100f)
+        var tz = clampf(xz[1], map.minZ - 600f, map.maxZ + 100f)
+        val snap = FloatArray(3)
+        var th = headingOverride ?: heading
+        if (map.nearestRoadPoint(tx, tz, 90f, snap, drivableOnly = !preferOnFoot)) {
+            tx = snap[0]
+            tz = snap[1]
+            if (headingOverride == null) th = snap[2]
+        }
+        // Push safely out of any building polygon
+        for (pass in 0 until 2) {
+            map.grid.query(tx, tz, 6f) { idx ->
+                if (pushCircleOutOfPolygon(map, map.buildings[idx], tx, tz, if (preferOnFoot) 0.8f else 2.0f, pushTmp)) {
+                    tx += pushTmp[0]
+                    tz += pushTmp[1]
+                }
+            }
+        }
+        val rightX = -cos(th)
+        val rightZ = sin(th)
+        val fwdX = sin(th)
+        val fwdZ = cos(th)
+        resetPlayer(tx, tz, th)
+        onFoot = preferOnFoot
+        if (preferOnFoot) {
+            model = VehicleModel.TUKTUK
+            px = tx - rightX * 1.15f
+            pz = tz - rightZ * 1.15f
+            carX = px + rightX * 2.5f + fwdX * 1.0f
+            carZ = pz + rightZ * 2.5f + fwdZ * 1.0f
+            carHeading = th
+            camX = px - fwdX * 2.6f
+            camZ = pz - fwdZ * 2.6f
+            camY = map.roadSurfaceY(px, pz) + 1.65f
+            camFov = 0.80f
+        } else {
+            camX = px - fwdX * 6.0f
+            camZ = pz - fwdZ * 6.0f
+            camY = map.roadSurfaceY(px, pz) + 2.55f
+            camFov = 0.86f
+        }
+        py = map.roadSurfaceY(px, pz)
+        currentStreetName = map.nearestRoadName(px, pz, 45f)
+        traffic.removeAll {
+            hypot(it.x - px, it.z - pz) < 12f
+        }
+    }
+
+    fun applyRoute(route: ActiveRoute, teleportToStart: Boolean, startAutoWalk: Boolean) {
+        activeRoute = route
+        routeArrived = false
+        routeWaypointIdx = if (route.waypointsX.size > 1) 1 else 0
+        autoWalkEnabled = startAutoWalk
+        routeRevision++
+        if (teleportToStart && route.waypointsX.isNotEmpty()) {
+            val h0 = if (route.waypointsX.size >= 2) {
+                atan2(route.waypointsX[1] - route.waypointsX[0], route.waypointsZ[1] - route.waypointsZ[0])
+            } else {
+                heading
+            }
+            val (lat0, lon0) = map.latLonFromWorld(route.waypointsX[0], route.waypointsZ[0])
+            teleportToLatLon(lat0, lon0, preferOnFoot = (route.mode == TravelMode.WALKING), headingOverride = h0)
+        } else {
+            onFoot = (route.mode == TravelMode.WALKING)
+            if (onFoot) {
+                carX = px
+                carZ = pz
+                carHeading = heading
+            }
+        }
+    }
+
+    fun clearRoute() {
+        activeRoute = null
+        autoWalkEnabled = false
+        routeArrived = false
+        routeWaypointIdx = 0
+        routeRevision++
+    }
+
+    fun remainingRouteMeters(): Float {
+        val route = activeRoute ?: return 0f
+        if (route.waypointsX.isEmpty() || routeArrived) return 0f
+        val idx = routeWaypointIdx.coerceIn(0, route.waypointsX.lastIndex)
+        var dist = hypot(route.waypointsX[idx] - px, route.waypointsZ[idx] - pz)
+        for (i in idx + 1 until route.waypointsX.size) {
+            dist += hypot(route.waypointsX[i] - route.waypointsX[i - 1], route.waypointsZ[i] - route.waypointsZ[i - 1])
+        }
+        return dist
+    }
+
+    fun currentRouteStep(): RouteStep? {
+        val route = activeRoute ?: return null
+        if (route.steps.isEmpty()) return null
+        if (routeArrived) return route.steps.last()
+        var chosen = route.steps.first()
+        for (st in route.steps) {
+            if (st.startWaypointIdx <= routeWaypointIdx) chosen = st
+        }
+        return chosen
     }
 
     fun resetPlayer(x: Float, z: Float, newHeading: Float) {
@@ -250,9 +395,86 @@ class Game {
                 roadCum[rd.firstPt + k] = acc
             }
             roadTotal[ri] = acc
-            if (map.drivable(rd.cls) && acc > 40f) drivableList.add(ri)
+            if (map.drivable(rd.cls) && acc > 24f) drivableList.add(ri)
         }
         drivableRoads = drivableList.toIntArray()
+
+        // Spatial index of drivable road vertices so traffic and pedestrians roam across intersections city-wide
+        val nRoads = map.roads.size
+        roadStartLinks = Array(nRoads) { ArrayList(3) }
+        roadEndLinks = Array(nRoads) { ArrayList(3) }
+        roadMidLinks = Array(nRoads) { ArrayList(4) }
+        if (drivableRoads.isEmpty()) return
+
+        val vCell = 16f
+        val ptGrid = HashMap<Long, ArrayList<Long>>(drivableRoads.size * 4)
+        for (ri in drivableRoads) {
+            val rd = map.roads[ri]
+            for (k in 0 until rd.ptCount) {
+                val px = map.roadPtsX[rd.firstPt + k]
+                val pz = map.roadPtsZ[rd.firstPt + k]
+                val gx = kotlin.math.floor(px / vCell).toInt()
+                val gz = kotlin.math.floor(pz / vCell).toInt()
+                val key = (gx.toLong() shl 32) or (gz.toLong() and 0xFFFFFFFFL)
+                val packed = (ri.toLong() shl 32) or (k.toLong() and 0xFFFFFFFFL)
+                ptGrid.getOrPut(key) { ArrayList(4) }.add(packed)
+            }
+        }
+
+        val snapR2 = 14f * 14f
+        fun populateEndpointLinks(ri: Int, endPtIdx: Int, outLinks: ArrayList<RoadLink>) {
+            val px = map.roadPtsX[endPtIdx]
+            val pz = map.roadPtsZ[endPtIdx]
+            val gx = kotlin.math.floor(px / vCell).toInt()
+            val gz = kotlin.math.floor(pz / vCell).toInt()
+            for (dz in -1..1) {
+                for (dx in -1..1) {
+                    val key = ((gx + dx).toLong() shl 32) or ((gz + dz).toLong() and 0xFFFFFFFFL)
+                    val list = ptGrid[key] ?: continue
+                    for (idx in list.indices) {
+                        val packed = list[idx]
+                        val oRoad = (packed ushr 32).toInt()
+                        if (oRoad == ri) continue
+                        val oK = (packed and 0xFFFFFFFFL).toInt()
+                        val oRd = map.roads[oRoad]
+                        val oPtIdx = oRd.firstPt + oK
+                        val ddx = map.roadPtsX[oPtIdx] - px
+                        val ddz = map.roadPtsZ[oPtIdx] - pz
+                        if (ddx * ddx + ddz * ddz > snapR2) continue
+                        val oS = roadCum[oPtIdx]
+                        val oLen = roadTotal[oRoad]
+                        val already = outLinks.any { it.road == oRoad }
+                        if (already) continue
+                        if (oS < oLen * 0.85f && outLinks.size < 8) {
+                            outLinks.add(RoadLink(oRoad, oS, 1f))
+                        }
+                        if (oS > oLen * 0.15f && outLinks.size < 8) {
+                            outLinks.add(RoadLink(oRoad, oS, -1f))
+                        }
+                        // Also register reverse mid-road turn onto ri if oK is interior to oRoad
+                        val midList = roadMidLinks[oRoad]
+                        if (oS > 12f && oS < oLen - 12f && midList.size < 10 && midList.none { it.targetRoad == ri }) {
+                            val riAtStart = (endPtIdx == map.roads[ri].firstPt)
+                            midList.add(
+                                MidJunction(
+                                    triggerS = oS,
+                                    targetRoad = ri,
+                                    targetS = if (riAtStart) 0f else roadTotal[ri],
+                                    targetDir = if (riAtStart) 1f else -1f
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        for (ri in drivableRoads) {
+            val rd = map.roads[ri]
+            if (rd.ptCount < 2) continue
+            populateEndpointLinks(ri, rd.firstPt, roadStartLinks[ri])
+            populateEndpointLinks(ri, rd.firstPt + rd.ptCount - 1, roadEndLinks[ri])
+        }
     }
 
     private fun sampleRoad(roadIdx: Int, s: Float, out3: FloatArray): Boolean {
@@ -338,11 +560,42 @@ class Game {
                 }
             }
 
+            val prevS = c.s
             c.s += c.speed * yieldFactor * dt * c.dir
-            if (c.s > len || c.s < 0f) {
-                if (dp2 > 85f * 85f && relocateTraffic(c, 100f, 320f)) continue
-                if (c.s > len) { c.s = len; c.dir = -1f }
-                if (c.s < 0f) { c.s = 0f; c.dir = 1f }
+
+            // Check mid-avenue intersection turns for organic city-wide movement
+            if (yieldFactor > 0.1f && c.road in roadMidLinks.indices) {
+                val mids = roadMidLinks[c.road]
+                for (mIdx in mids.indices) {
+                    val mj = mids[mIdx]
+                    val crossed = if (c.dir > 0f) {
+                        prevS < mj.triggerS && c.s >= mj.triggerS
+                    } else {
+                        prevS > mj.triggerS && c.s <= mj.triggerS
+                    }
+                    if (crossed && rnd01() < 0.30f) {
+                        c.road = mj.targetRoad
+                        c.s = mj.targetS
+                        c.dir = mj.targetDir
+                        break
+                    }
+                }
+            }
+
+            val curLen = roadTotal[c.road]
+            if (c.s > curLen || c.s < 0f) {
+                val links = if (c.s > curLen) roadEndLinks[c.road] else roadStartLinks[c.road]
+                if (links.isNotEmpty()) {
+                    val pick = links[(rnd01() * links.size).toInt().coerceIn(0, links.size - 1)]
+                    c.road = pick.road
+                    c.s = pick.s
+                    c.dir = pick.dir
+                } else if (dp2 > 95f * 95f && relocateTraffic(c, 90f, 300f)) {
+                    continue
+                } else {
+                    if (c.s > curLen) { c.s = curLen; c.dir = -1f }
+                    if (c.s < 0f) { c.s = 0f; c.dir = 1f }
+                }
             }
 
             if (!sampleRoad(c.road, c.s, sampleTmp)) continue
@@ -364,8 +617,8 @@ class Game {
             c.heading += angleDelta(c.heading, wanted) * clampf(dt * 6f, 0f, 1f)
             c.wobble += dt
 
-            if (dp2 > 420f * 420f) {
-                relocateTraffic(c, 90f, 310f)
+            if (dp2 > 380f * 380f) {
+                relocateTraffic(c, 75f, 290f)
             }
         }
     }
@@ -472,21 +725,54 @@ class Game {
             val dpx = p.x - px
             val dpz = p.z - pz
             val far2 = dpx * dpx + dpz * dpz
-            if (far2 > 300f * 300f) {
-                relocatePed(p, 35f, 250f)
+            if (far2 > 220f * 220f) {
+                relocatePed(p, 28f, 180f)
                 continue
             }
             val pace = if (!onFoot && far2 < 4.5f * 4.5f) 0f else 1f
+            val prevS = p.s
             var nextS = p.s + p.speed * pace * dt * p.dir
-            if (nextS > len) { nextS = len; p.dir = -1f }
-            if (nextS < 0f) { nextS = 0f; p.dir = 1f }
+
+            // Turn onto intersecting streets along sidewalks
+            if (pace > 0f && p.road in roadMidLinks.indices) {
+                val mids = roadMidLinks[p.road]
+                for (mIdx in mids.indices) {
+                    val mj = mids[mIdx]
+                    val crossed = if (p.dir > 0f) {
+                        prevS < mj.triggerS && nextS >= mj.triggerS
+                    } else {
+                        prevS > mj.triggerS && nextS <= mj.triggerS
+                    }
+                    if (crossed && rnd01() < 0.25f) {
+                        p.road = mj.targetRoad
+                        nextS = mj.targetS
+                        p.dir = mj.targetDir
+                        break
+                    }
+                }
+            }
+
+            val curLen = roadTotal[p.road]
+            if (nextS > curLen || nextS < 0f) {
+                val links = if (nextS > curLen) roadEndLinks[p.road] else roadStartLinks[p.road]
+                if (links.isNotEmpty()) {
+                    val pick = links[(rnd01() * links.size).toInt().coerceIn(0, links.size - 1)]
+                    p.road = pick.road
+                    nextS = pick.s
+                    p.dir = pick.dir
+                } else {
+                    if (nextS > curLen) { nextS = curLen; p.dir = -1f }
+                    if (nextS < 0f) { nextS = 0f; p.dir = 1f }
+                }
+            }
+
             if (!sampleRoad(p.road, nextS, sampleTmp)) continue
             val h = sampleTmp[2]
             val rd = map.roads[p.road]
             val side = p.sideSign * (map.roadWidth(rd.cls) * 0.5f + 0.95f)
             var nx = sampleTmp[0] + cos(h) * side
             var nz = sampleTmp[1] - sin(h) * side
-            if (map.isOnRoad(nx, nz, 0.25f) || map.inWater(nx, nz)) {
+            if (map.inWater(nx, nz)) {
                 p.dir = -p.dir
                 continue
             }
@@ -495,10 +781,6 @@ class Game {
                     nx += pushTmp[0]
                     nz += pushTmp[1]
                 }
-            }
-            if (map.isOnRoad(nx, nz, 0.20f)) {
-                p.dir = -p.dir
-                continue
             }
             p.s = nextS
             p.x = nx
@@ -589,12 +871,57 @@ class Game {
     }
 
     fun update(rawDt: Float, rawIn: InputState) {
+        drainPendingActions()
         if (!rawDt.isFinite() || rawDt <= 0f) return
         val dt = min(rawDt, 0.05f)
-        val steerIn = if (rawIn.steer.isFinite()) rawIn.steer else 0f
-        val moveYIn = if (rawIn.moveY.isFinite()) rawIn.moveY else 0f
-        val throttleIn = if (rawIn.throttle.isFinite()) rawIn.throttle else 0f
+        var steerIn = if (rawIn.steer.isFinite()) rawIn.steer else 0f
+        var moveYIn = if (rawIn.moveY.isFinite()) rawIn.moveY else 0f
+        var throttleIn = if (rawIn.throttle.isFinite()) rawIn.throttle else 0f
         val brakeIn = if (rawIn.brake.isFinite()) rawIn.brake else 0f
+
+        streetCheckTimer += dt
+        if (streetCheckTimer >= 0.28f) {
+            streetCheckTimer = 0f
+            currentStreetName = map.nearestRoadName(px, pz, 45f)
+        }
+
+        // Route progress & optional auto-walk / auto-drive navigation
+        val manualControl = abs(steerIn) > 0.14f || abs(moveYIn) > 0.14f || throttleIn > 0.14f || brakeIn > 0.14f
+        if (manualControl && autoWalkEnabled) {
+            autoWalkEnabled = false
+        }
+        val route = activeRoute
+        if (route != null && route.waypointsX.isNotEmpty() && !routeArrived) {
+            val arriveDist = if (onFoot) 6.5f else 11.0f
+            while (routeWaypointIdx < route.waypointsX.size - 1) {
+                val dxW = route.waypointsX[routeWaypointIdx] - px
+                val dzW = route.waypointsZ[routeWaypointIdx] - pz
+                if (dxW * dxW + dzW * dzW < arriveDist * arriveDist) {
+                    routeWaypointIdx++
+                } else {
+                    break
+                }
+            }
+            val lastIdx = route.waypointsX.lastIndex
+            val dDest = hypot(route.waypointsX[lastIdx] - px, route.waypointsZ[lastIdx] - pz)
+            if (routeWaypointIdx >= lastIdx && dDest < arriveDist) {
+                routeArrived = true
+                autoWalkEnabled = false
+            } else if (autoWalkEnabled) {
+                val tx = route.waypointsX[routeWaypointIdx]
+                val tz = route.waypointsZ[routeWaypointIdx]
+                val targetHeading = atan2(tx - px, tz - pz)
+                val diff = angleDelta(heading, targetHeading)
+                if (onFoot) {
+                    steerIn = clampf(-diff * 1.4f, -1f, 1f)
+                    moveYIn = 1f
+                    throttleIn = if (dDest > 120f && abs(diff) < 0.35f) 0.9f else 0.35f
+                } else {
+                    steerIn = clampf(-diff * 1.6f, -1f, 1f)
+                    throttleIn = if (abs(diff) > 0.65f) 0.25f else if (dDest < 35f) 0.30f else 0.62f
+                }
+            }
+        }
 
         val prevPx = if (px.isFinite()) px else 0f
         val prevPz = if (pz.isFinite()) pz else 0f

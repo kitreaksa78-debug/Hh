@@ -142,4 +142,96 @@ class EngineSimulationTest {
         assertTrue("Expected > 10,000 buildings built across Phnom Penh grid, got $totalBuildingsBuilt", totalBuildingsBuilt > 10_000)
         assertTrue("Single chunk must remain well under 2 MB cap, got $maxChunkFloats floats", maxChunkFloats < 1_000_000)
     }
+
+    @Test
+    fun routesBetweenRealPhnomPenhLocationsAndAutoWalks() {
+        val mapBytes = resolveAsset("map.ppmap").readBytes()
+        val game = Game()
+        assertTrue(game.init(mapBytes))
+
+        val catalog = com.phnompenh.drive.engine.PlaceCatalog.buildFromMap(game.map)
+        assertTrue("Catalog should expose >= 100 real Phnom Penh landmarks, buildings, and streets", catalog.size >= 100)
+
+        val khmerResults = com.phnompenh.drive.engine.PlaceCatalog.search(catalog, "វត្តភ្នំ")
+        assertTrue("Khmer search for Wat Phnom should match", khmerResults.isNotEmpty())
+
+        val royalResults = com.phnompenh.drive.engine.PlaceCatalog.search(catalog, "Royal Palace")
+        assertTrue("English search for Royal Palace should match", royalResults.isNotEmpty())
+
+        val origin = com.phnompenh.drive.engine.PlaceCatalog.search(catalog, "Independence Monument").first()
+        val dest = royalResults.first()
+        val route = game.roadGraph.findRoute(
+            startX = origin.wx,
+            startZ = origin.wz,
+            endX = dest.wx,
+            endZ = dest.wz,
+            originName = origin.name,
+            destName = dest.name,
+            mode = com.phnompenh.drive.engine.TravelMode.WALKING
+        )
+        assertTrue(
+            "Route should contain multiple street waypoints (got ${route.waypointsX.size}, source=${route.sourceLabel}, dist=${route.totalMeters})",
+            route.waypointsX.size >= 4
+        )
+        assertTrue("Route distance between Independence Monument and Royal Palace should be > 400m", route.totalMeters > 400f)
+        assertTrue("Route should generate turn-by-turn steps", route.steps.isNotEmpty())
+
+        val decoded = com.phnompenh.drive.engine.GoogleMapsApiClient.decodePolyline("_p~iF~ps|U_ulLnnqC_mqNvxq`@")
+        assertTrue("Google polyline decoder should decode 3 sample coordinates", decoded.size == 3)
+        assertTrue("Decoded latitude should match sample point", kotlin.math.abs(decoded[0].first - 38.5) < 0.001)
+        assertTrue("Decoded longitude should match sample point", kotlin.math.abs(decoded[0].second - (-120.2)) < 0.001)
+
+        game.applyRoute(route, teleportToStart = true, startAutoWalk = true)
+        assertTrue("Applying walking route should activate autoWalkEnabled", game.autoWalkEnabled)
+        assertTrue("Applying WALKING route should put player on foot", game.onFoot)
+        val startRemaining = game.remainingRouteMeters()
+        repeat(90) {
+            game.update(1f / 30f, InputState())
+        }
+        assertTrue("Auto-walk should move player along the route toward destination", game.remainingRouteMeters() < startRemaining - 3f)
+    }
+
+    @Test
+    fun roamsCityWideAcrossIntersectionsAndMergesLiveBuildings() {
+        val mapBytes = resolveAsset("map.ppmap").readBytes()
+        val game = Game()
+        assertTrue(game.init(mapBytes))
+
+        // Verify optimized smooth entity counts
+        assertTrue("Traffic count should be optimized (<= 65), got ${game.traffic.size}", game.traffic.size in 30..65)
+        assertTrue("Pedestrian count should be optimized (<= 110), got ${game.peds.size}", game.peds.size in 50..110)
+
+        // Track distinct road indices visited by traffic cars and pedestrians over 25 seconds
+        val trafficVisited = Array(game.traffic.size) { HashSet<Int>() }
+        val pedVisited = Array(game.peds.size) { HashSet<Int>() }
+        for (i in game.traffic.indices) trafficVisited[i].add(game.traffic[i].road)
+        for (i in game.peds.indices) pedVisited[i].add(game.peds[i].road)
+
+        repeat(500) {
+            game.update(0.05f, InputState())
+            for (i in game.traffic.indices) trafficVisited[i].add(game.traffic[i].road)
+            for (i in game.peds.indices) pedVisited[i].add(game.peds[i].road)
+        }
+
+        val multiRoadCars = trafficVisited.count { it.size > 1 }
+        val multiRoadPeds = pedVisited.count { it.size > 1 }
+        assertTrue("Traffic vehicles must turn across city intersections (got $multiRoadCars switching roads)", multiRoadCars >= 6)
+        assertTrue("Pedestrians must cross intersections onto connected streets (got $multiRoadPeds switching roads)", multiRoadPeds >= 3)
+
+        // Verify live Overpass/OSM footprint injection merges and deduplicates cleanly
+        val beforeCount = game.map.buildings.size
+        val sampleLat = game.map.lat0 + 0.0042
+        val sampleLon = game.map.lon0 + 0.0045
+        val footprint = com.phnompenh.drive.engine.LiveBuildingFootprint(
+            name = "Live Test Villa",
+            kind = com.phnompenh.drive.engine.BuildingKind.RESIDENTIAL,
+            levels = 3,
+            height = 10.5f,
+            latPts = doubleArrayOf(sampleLat, sampleLat, sampleLat + 0.00018, sampleLat + 0.00018),
+            lonPts = doubleArrayOf(sampleLon, sampleLon + 0.00020, sampleLon + 0.00020, sampleLon)
+        )
+        val added = game.map.mergeLiveBuildings(listOf(footprint, footprint))
+        assertTrue("Should add new building once and deduplicate duplicate footprint (added=$added)", added == 1)
+        assertTrue("Building list should grow by 1", game.map.buildings.size == beforeCount + 1)
+    }
 }

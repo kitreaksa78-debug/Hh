@@ -505,6 +505,22 @@ internal object WorldGeometryBuilder {
                         }
                         s += dashStep
                     }
+                    // Zebra crosswalk stripes at major CBD avenue ends
+                    if (inCBD && len > 28f && (k == 0 || k == rd.ptCount - 2)) {
+                        val cwS = if (k == 0) 2.2f else len - 5.2f
+                        val cx0 = ax + dx * cwS
+                        val cz0 = az + dz * cwS
+                        val cx1 = cx0 + dx * 2.8f
+                        val cz1 = cz0 + dz * 2.8f
+                        var stripeLat = -half + 1.0f
+                        while (stripeLat < half - 0.8f) {
+                            val sw0 = stripeLat - 0.34f
+                            val sw1 = stripeLat + 0.34f
+                            roads.tri8(cx0 + ux * sw0, markY, cz0 + uz * sw0, -1f, -1f, cx1 + ux * sw0, markY, cz1 + uz * sw0, -1f, -1f, cx1 + ux * sw1, markY, cz1 + uz * sw1, -1f, -1f, 0.94f, 0.94f, 0.92f)
+                            roads.tri8(cx0 + ux * sw0, markY, cz0 + uz * sw0, -1f, -1f, cx1 + ux * sw1, markY, cz1 + uz * sw1, -1f, -1f, cx0 + ux * sw1, markY, cz0 + uz * sw1, -1f, -1f, 0.94f, 0.94f, 0.92f)
+                            stripeLat += 1.55f
+                        }
+                    }
                 } else if (rd.cls <= RoadClass.TERTIARY) {
                     val dashStep = if (inCBD) 9f else 16f
                     var s = 0f
@@ -924,7 +940,13 @@ internal object WorldGeometryBuilder {
                 }
                 val ndl = max(0f, nx * SUN_DIR.x + nz * SUN_DIR.z)
                 val light = (0.62f + 0.38f * ndl) * shadeBase
-                val segs = clampf(ceil(len / 3f), 1f, 40f).toInt()
+                val segs = clampf(ceil(len / 6f), 1f, 16f).toInt()
+                val awningCol = when (((hh ushr 6) % 4L).toInt()) {
+                    0 -> V3(0.84f, 0.22f, 0.18f) // Khmer crimson storefront awning
+                    1 -> V3(0.16f, 0.44f, 0.78f) // Blue shop canopy
+                    2 -> V3(0.92f, 0.72f, 0.18f) // Warm gold shop canopy
+                    else -> V3(0.20f, 0.56f, 0.34f) // Emerald street awning
+                }
 
                 for (sg in 0 until segs) {
                     val t0 = sg.toFloat() / segs
@@ -944,7 +966,7 @@ internal object WorldGeometryBuilder {
                         ledge(sx0, sz0, sx1, sz1, y1, nx, nz, 0.20f, kTrim, lightTop)
                         ledge(sx0, sz0, sx1, sz1, winHi, nx, nz, 0.20f, kTrim, lightDown)
                         if (f == 0 && isShop && height >= 4.2f) {
-                            face(sx0, sz0, sx1, sz1, 2.85f, 3.25f, nx, nz, 1.55f, kTrim, light * 0.88f)
+                            faceC(sx0, sz0, sx1, sz1, 2.85f, 3.25f, nx, nz, 1.55f, kTrim, light * 0.92f, awningCol)
                             ledge(sx0, sz0, sx1, sz1, 3.25f, nx, nz, 1.55f, kTrim, lightTop)
                             ledge(sx0, sz0, sx1, sz1, 2.85f, nx, nz, 1.55f, kTrim, lightDown)
                         }

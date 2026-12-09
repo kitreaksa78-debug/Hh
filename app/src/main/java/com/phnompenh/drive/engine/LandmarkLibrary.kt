@@ -39,7 +39,12 @@ private val kLandmarkSpecs = listOf(
     LandmarkSpec(11.56960, 104.92120, 0f, ::buildCentralMarket, 38.5f, 38.5f, false), // Central Market
     LandmarkSpec(11.55860, 104.91220, 0f, ::buildOlympicStadium, 47f, 59f, false),    // Olympic Stadium
     LandmarkSpec(11.57246, 104.91604, 0.02f, ::buildRailwayStation, 26f, 14f, false), // Phnom Penh Railway Station
+    LandmarkSpec(11.56785, 104.93142, 0.14f, ::buildWatTemple, 16f, 22f, false),      // Wat Ounalom (Sisowath Quay)
     LandmarkSpec(11.56850, 104.93250, 0.08f, ::buildRiversideColonial, 8.5f, 12f, false),
+    LandmarkSpec(11.56370, 104.91715, 0.0f, ::buildCentralMarket, 28f, 28f, false),   // Orussey Market
+    LandmarkSpec(11.54940, 104.91755, 0.0f, ::buildRiversideColonial, 14f, 18f, false),// Tuol Sleng (S-21)
+    LandmarkSpec(11.54065, 104.91435, 0.0f, ::buildCentralMarket, 24f, 24f, false),   // Russian Market (TTP)
+    LandmarkSpec(11.57405, 104.92865, 0.05f, ::buildTraditionalHouse, 12f, 14f, false),// Phnom Penh Night Market
     LandmarkSpec(11.55200, 104.93400, 0.45f, ::buildTraditionalHouse, 5f, 6.5f, false),
     LandmarkSpec(11.54800, 104.92000, -0.30f, ::buildTraditionalHouse, 5f, 6.5f, false),
     LandmarkSpec(11.55750, 104.93450, 0f, ::buildTraditionalHouse, 5f, 6.5f, false),

@@ -67,6 +67,15 @@ class BridgeSeg(
     @JvmField val elevated: Boolean
 )
 
+data class LiveBuildingFootprint(
+    val name: String,
+    val kind: Int,
+    val levels: Int,
+    val height: Float,
+    val latPts: DoubleArray,
+    val lonPts: DoubleArray
+)
+
 class BuildingGrid {
     var cellSize: Float = 50f
         private set
@@ -317,8 +326,24 @@ class MapData {
     private var roadSegBx = FloatArray(0)
     private var roadSegBz = FloatArray(0)
     private var roadSegHalf = FloatArray(0)
+    private var roadSegRoad = IntArray(0)
     private var roadGridOffsets = IntArray(0)
     private var roadGridData = IntArray(0)
+
+    fun worldFromLatLon(lat: Double, lon: Double, outXZ: FloatArray) {
+        val mPerDegLat = 110574.0
+        val mPerDegLon = 111320.0 * kotlin.math.cos(lat0 * kotlin.math.PI / 180.0)
+        outXZ[0] = ((lon - lon0) * mPerDegLon).toFloat()
+        outXZ[1] = ((lat0 - lat) * mPerDegLat).toFloat()
+    }
+
+    fun latLonFromWorld(x: Float, z: Float): Pair<Double, Double> {
+        val mPerDegLat = 110574.0
+        val mPerDegLon = 111320.0 * kotlin.math.cos(lat0 * kotlin.math.PI / 180.0)
+        val lat = lat0 - (z.toDouble() / mPerDegLat)
+        val lon = lon0 + (x.toDouble() / mPerDegLon)
+        return lat to lon
+    }
 
     fun roadWidth(cls: Int): Float = when (cls) {
         RoadClass.TRUNK -> 18f
@@ -562,10 +587,12 @@ class MapData {
         roadSegBx = FloatArray(segCount)
         roadSegBz = FloatArray(segCount)
         roadSegHalf = FloatArray(segCount)
+        roadSegRoad = IntArray(segCount)
 
         var si = 0
         var totalRefs = 0
-        for (rd in roads) {
+        for (ri in roads.indices) {
+            val rd = roads[ri]
             if (rd.ptCount < 2) continue
             val hw = roadWidth(rd.cls) * 0.5f
             for (k in 0 until rd.ptCount - 1) {
@@ -581,6 +608,7 @@ class MapData {
                 roadSegBx[si] = bx
                 roadSegBz[si] = bz
                 roadSegHalf[si] = hw
+                roadSegRoad[si] = ri
 
                 val gx0 = max(0, min(kGridW - 1, floor((min(ax, bx) - hw - 3f) / kCell).toInt() + kHalf))
                 val gx1 = max(0, min(kGridW - 1, floor((max(ax, bx) + hw + 3f) / kCell).toInt() + kHalf))
@@ -619,11 +647,57 @@ class MapData {
         }
     }
 
-    fun nearestRoadPoint(x: Float, z: Float, maxDist: Float, out3: FloatArray): Boolean {
+    fun nearestRoadName(x: Float, z: Float, maxDist: Float = 45f): String {
+        if (roadGridOffsets.isEmpty()) return ""
+        val kCell = 40f
+        val kGridW = 220
+        val kHalf = kGridW / 2
+        val gxCenter = floor(x / kCell).toInt() + kHalf
+        val gzCenter = floor(z / kCell).toInt() + kHalf
+        var bestD2 = maxDist * maxDist
+        var bestName = ""
+        for (dzCell in -1..1) {
+            val gz = gzCenter + dzCell
+            if (gz < 0 || gz >= kGridW) continue
+            for (dxCell in -1..1) {
+                val gx = gxCenter + dxCell
+                if (gx < 0 || gx >= kGridW) continue
+                val cell = gz * kGridW + gx
+                val start = roadGridOffsets[cell]
+                val end = roadGridOffsets[cell + 1]
+                for (k in start until end) {
+                    val si = roadGridData[k]
+                    val rd = roads[roadSegRoad[si]]
+                    if (rd.nameOff < 0) continue
+                    val ax = roadSegAx[si]
+                    val az = roadSegAz[si]
+                    val vx = roadSegBx[si] - ax
+                    val vz = roadSegBz[si] - az
+                    val l2 = vx * vx + vz * vz
+                    if (l2 < 0.01f) continue
+                    var t = ((x - ax) * vx + (z - az) * vz) / l2
+                    if (t < 0f) t = 0f else if (t > 1f) t = 1f
+                    val dx = x - (ax + vx * t)
+                    val dz = z - (az + vz * t)
+                    val d2 = dx * dx + dz * dz
+                    if (d2 < bestD2) {
+                        val candidate = name(rd.nameOff)
+                        if (candidate.isNotBlank()) {
+                            bestD2 = d2
+                            bestName = candidate
+                        }
+                    }
+                }
+            }
+        }
+        return bestName
+    }
+
+    fun nearestRoadPoint(x: Float, z: Float, maxDist: Float, out3: FloatArray, drivableOnly: Boolean = true): Boolean {
         var best = maxDist * maxDist
         var found = false
         for (rd in roads) {
-            if (!drivable(rd.cls)) continue
+            if (drivableOnly && !drivable(rd.cls)) continue
             for (k in 0 until rd.ptCount - 1) {
                 val i0 = rd.firstPt + k
                 val i1 = i0 + 1
@@ -724,6 +798,121 @@ class MapData {
             if (dx * dx + dz * dz < r * r) return true
         }
         return false
+    }
+
+    fun mergeLiveBuildings(footprints: List<LiveBuildingFootprint>): Int {
+        if (footprints.isEmpty()) return 0
+        val xz = FloatArray(2)
+        val extraPtsX = ArrayList<Float>(footprints.size * 6)
+        val extraPtsZ = ArrayList<Float>(footprints.size * 6)
+        val extraNames = java.io.ByteArrayOutputStream()
+        val baseNameOff = if (names.isEmpty()) 0 else names.size
+        val basePt = buildPtsX.size
+        var added = 0
+
+        for (fp in footprints) {
+            val ptCount = min(fp.latPts.size, fp.lonPts.size)
+            if (ptCount < 3) continue
+            val xs = FloatArray(ptCount)
+            val zs = FloatArray(ptCount)
+            var cx = 0f
+            var cz = 0f
+            for (k in 0 until ptCount) {
+                worldFromLatLon(fp.latPts[k], fp.lonPts[k], xz)
+                xs[k] = xz[0]
+                zs[k] = xz[1]
+                cx += xz[0]
+                cz += xz[1]
+            }
+            cx /= ptCount
+            cz /= ptCount
+            if (cx < -15_000f || cx > 15_000f || cz < -15_000f || cz > 15_000f) continue
+
+            var dup = false
+            grid.query(cx, cz, 4.5f) { bIdx ->
+                if (!dup) {
+                    val b = buildings[bIdx]
+                    var bx = 0f
+                    var bz = 0f
+                    for (k in 0 until b.ptCount) {
+                        bx += buildPtsX[b.firstPt + k]
+                        bz += buildPtsZ[b.firstPt + k]
+                    }
+                    bx /= max(1, b.ptCount)
+                    bz /= max(1, b.ptCount)
+                    if (hypot(bx - cx, bz - cz) < 4.5f) {
+                        dup = true
+                    }
+                }
+            }
+            if (dup) continue
+
+            // Also check newly queued live buildings in this batch
+            for (idx in (buildings.size - added) until buildings.size) {
+                val b = buildings[idx]
+                val localFirst = b.firstPt - basePt
+                var bx = 0f
+                var bz = 0f
+                for (k in 0 until b.ptCount) {
+                    bx += extraPtsX[localFirst + k]
+                    bz += extraPtsZ[localFirst + k]
+                }
+                bx /= max(1, b.ptCount)
+                bz /= max(1, b.ptCount)
+                if (hypot(bx - cx, bz - cz) < 4.5f) {
+                    dup = true
+                    break
+                }
+            }
+            if (dup) continue
+
+            val nameOff = if (fp.name.isNotBlank()) {
+                val off = baseNameOff + extraNames.size()
+                extraNames.write(fp.name.trim().toByteArray(Charsets.UTF_8))
+                extraNames.write(0)
+                off
+            } else {
+                -1
+            }
+
+            val firstPt = basePt + extraPtsX.size
+            for (k in 0 until ptCount) {
+                extraPtsX.add(xs[k])
+                extraPtsZ.add(zs[k])
+                if (xs[k] < minX) minX = xs[k]
+                if (xs[k] > maxX) maxX = xs[k]
+                if (zs[k] < minZ) minZ = zs[k]
+                if (zs[k] > maxZ) maxZ = zs[k]
+            }
+
+            val tile = ((buildings.size * 3 + fp.kind) and 7)
+            val h = clampf(fp.height, 3.2f, 380f)
+            val lv = fp.levels.coerceIn(1, 100)
+            buildings.add(Building(nameOff, fp.kind, tile, lv, h, firstPt, ptCount))
+            added++
+        }
+
+        if (added == 0) return 0
+
+        if (extraNames.size() > 0) {
+            val appended = extraNames.toByteArray()
+            val newNames = ByteArray(baseNameOff + appended.size)
+            if (names.isNotEmpty()) System.arraycopy(names, 0, newNames, 0, names.size)
+            System.arraycopy(appended, 0, newNames, baseNameOff, appended.size)
+            names = newNames
+        }
+
+        val newPtsX = buildPtsX.copyOf(basePt + extraPtsX.size)
+        val newPtsZ = buildPtsZ.copyOf(basePt + extraPtsZ.size)
+        for (i in extraPtsX.indices) {
+            newPtsX[basePt + i] = extraPtsX[i]
+            newPtsZ[basePt + i] = extraPtsZ[i]
+        }
+        buildPtsX = newPtsX
+        buildPtsZ = newPtsZ
+
+        grid.build(buildings, buildPtsX, buildPtsZ, 50f)
+        return added
     }
 }
 

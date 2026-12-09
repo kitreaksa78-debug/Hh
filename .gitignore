@@ -1,9 +1,7 @@
+.env
+local.properties
 .gradle/
-.kotlin/
 build/
 app/build/
-*.apk
-*.aab
-debug.keystore
-local.properties
 .idea/
+*.iml

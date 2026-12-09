@@ -26,13 +26,13 @@ data class VehicleVariant(
 )
 
 private val kCarPaints = arrayOf(
-    V3(0.82f, 0.14f, 0.14f), V3(0.14f, 0.34f, 0.74f), V3(0.86f, 0.87f, 0.90f),
-    V3(0.14f, 0.15f, 0.17f), V3(0.56f, 0.58f, 0.62f), V3(0.16f, 0.44f, 0.28f),
-    V3(0.86f, 0.64f, 0.14f), V3(0.42f, 0.24f, 0.14f), V3(0.18f, 0.50f, 0.60f),
-    V3(0.58f, 0.18f, 0.38f), V3(0.74f, 0.42f, 0.16f), V3(0.26f, 0.30f, 0.42f),
-    V3(0.76f, 0.72f, 0.58f), V3(0.20f, 0.24f, 0.20f), V3(0.46f, 0.14f, 0.18f),
-    V3(0.12f, 0.26f, 0.44f), V3(0.66f, 0.68f, 0.72f), V3(0.34f, 0.44f, 0.24f),
-    V3(0.88f, 0.78f, 0.20f), V3(0.30f, 0.20f, 0.38f)
+    V3(0.84f, 0.14f, 0.16f), V3(0.14f, 0.32f, 0.90f), V3(0.90f, 0.91f, 0.94f),
+    V3(0.12f, 0.13f, 0.16f), V3(0.58f, 0.60f, 0.65f), V3(0.12f, 0.48f, 0.30f),
+    V3(0.90f, 0.68f, 0.14f), V3(0.56f, 0.16f, 0.84f), V3(0.16f, 0.56f, 0.68f),
+    V3(0.74f, 0.16f, 0.52f), V3(0.84f, 0.44f, 0.14f), V3(0.22f, 0.32f, 0.56f),
+    V3(0.80f, 0.76f, 0.62f), V3(0.18f, 0.24f, 0.20f), V3(0.52f, 0.14f, 0.20f),
+    V3(0.10f, 0.26f, 0.52f), V3(0.70f, 0.72f, 0.76f), V3(0.32f, 0.48f, 0.24f),
+    V3(0.92f, 0.80f, 0.18f), V3(0.38f, 0.18f, 0.66f)
 )
 
 private val kCarArches = intArrayOf(
@@ -342,7 +342,25 @@ class VehicleMeshLibrary {
         mb.setMaterial(Materials.carPaint(paintColor))
         val hoodRot = M4.translate(V3(0f, groundClear + bodyH - 0.02f, hl - hoodLen * 0.5f - 0.04f)) * M4.rotX(0.085f)
         mb.addBeveledBox(V3(), V3(wid * 0.88f, 0.09f, hoodLen * 0.94f), bev * 0.5f, hoodRot)
-        mb.addBeveledBox(V3(0f, cabBaseY + 0.05f, -hl + 0.14f), V3(wid * 0.88f, 0.06f, 0.16f), 0.018f)
+        if (lod <= MeshLODLevel.LOD1) {
+            // Two-tone GTA tuner accent & central hood scoop
+            val tunerAccent = PbrMat(V3(0.16f, 0.34f, 0.92f), 0.14f, 0.50f, 1f, 0f)
+            mb.setMaterial(tunerAccent)
+            mb.addBeveledBox(V3(0f, 0.042f, 0.02f), V3(wid * 0.34f, 0.03f, hoodLen * 0.86f), 0.01f, hoodRot)
+            mb.addBeveledBox(V3(-hw + 0.01f, groundClear + bodyH * 0.54f, midZ), V3(0.03f, 0.10f, midLen * 0.92f), 0.008f)
+            mb.addBeveledBox(V3(hw - 0.01f, groundClear + bodyH * 0.54f, midZ), V3(0.03f, 0.10f, midLen * 0.92f), 0.008f)
+            mb.setMaterial(Materials.darkTrim())
+            mb.addBeveledBox(V3(0f, 0.068f, -0.08f), V3(0.42f, 0.055f, 0.48f), 0.015f, hoodRot)
+        }
+        // Raised GT rear wing spoiler (struts + endplates + airfoil)
+        mb.setMaterial(Materials.darkTrim())
+        for (sx in floatArrayOf(-1f, 1f)) {
+            mb.addBox(V3(sx * wid * 0.31f, cabBaseY + 0.14f, -hl + 0.18f), V3(0.045f, 0.22f, 0.12f))
+            mb.addBeveledBox(V3(sx * wid * 0.45f, cabBaseY + 0.25f, -hl + 0.16f), V3(0.03f, 0.12f, 0.24f), 0.008f)
+        }
+        mb.setMaterial(Materials.carPaint(paintColor))
+        val wingRot = M4.translate(V3(0f, cabBaseY + 0.26f, -hl + 0.16f)) * M4.rotX(-0.08f)
+        mb.addBeveledBox(V3(), V3(wid * 0.90f, 0.045f, 0.22f), 0.014f, wingRot)
 
         mb.setMaterial(Materials.darkTrim())
         mb.addBox(V3(0f, groundClear + bodyH * 0.44f, hl - 0.01f), V3(wid * 0.54f, bodyH * 0.32f, 0.05f))
@@ -680,13 +698,18 @@ class VehicleMeshLibrary {
             }
             1 -> {
                 mb.setMaterial(Materials.carPaint(paint))
-                mb.addBeveledBox(V3(0f, 0.66f, 0.36f), V3(0.34f, 0.46f, 0.24f), 0.04f)
-                mb.addBeveledBox(V3(0f, 0.60f, -0.26f), V3(0.26f, 0.24f, 0.72f), 0.04f)
+                mb.addBeveledBox(V3(0f, 0.66f, 0.36f), V3(0.36f, 0.48f, 0.24f), 0.04f)
+                mb.addBeveledBox(V3(0f, 0.60f, -0.26f), V3(0.28f, 0.25f, 0.74f), 0.04f)
                 mb.setMaterial(Materials.interiorSeat())
-                mb.addBeveledBox(V3(0f, 0.76f, -0.24f), V3(0.26f, 0.11f, 0.64f), 0.03f)
+                mb.addBeveledBox(V3(0f, 0.76f, -0.24f), V3(0.27f, 0.11f, 0.66f), 0.03f)
                 if (lod <= MeshLODLevel.LOD1) {
                     mb.setMaterial(Materials.chrome())
                     mb.addBox(V3(0f, 0.75f, -0.70f), V3(0.24f, 0.04f, 0.22f))
+                    mb.setMaterial(Materials.darkTrim())
+                    mb.addBox(V3(0f, 0.94f, 0.66f), V3(0.24f, 0.16f, 0.18f))
+                    mb.setMaterial(Materials.neonSign(V3(1.0f, 0.66f, 0.12f)))
+                    mb.addBox(V3(-0.15f, 0.90f, 0.60f), V3(0.055f, 0.055f, 0.06f))
+                    mb.addBox(V3(0.15f, 0.90f, 0.60f), V3(0.055f, 0.055f, 0.06f))
                 }
             }
             2 -> {

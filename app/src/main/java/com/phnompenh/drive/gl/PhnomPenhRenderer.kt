@@ -5,17 +5,23 @@ import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.util.Log
 import android.view.MotionEvent
+import com.phnompenh.drive.engine.ActiveRoute
 import com.phnompenh.drive.engine.CharacterRig
 import com.phnompenh.drive.engine.CharAnimState
 import com.phnompenh.drive.engine.EnvironmentMeshLibrary
 import com.phnompenh.drive.engine.Game
 import com.phnompenh.drive.engine.InputState
 import com.phnompenh.drive.engine.LandmarkLibrary
+import com.phnompenh.drive.engine.LiveBuildingFootprint
 import com.phnompenh.drive.engine.M4
+import com.phnompenh.drive.engine.MapData
 import com.phnompenh.drive.engine.MeshData
 import com.phnompenh.drive.engine.MeshLODLevel
+import com.phnompenh.drive.engine.PlaceCatalog
+import com.phnompenh.drive.engine.PlaceEntry
 import com.phnompenh.drive.engine.PropInstance
 import com.phnompenh.drive.engine.PropKind
+import com.phnompenh.drive.engine.TravelMode
 import com.phnompenh.drive.engine.V3
 import com.phnompenh.drive.engine.VehicleBodyArch
 import com.phnompenh.drive.engine.VehicleMeshLibrary
@@ -39,8 +45,8 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-private const val FOG_DENSITY = 0.00078f
-private const val VIEW_DISTANCE = 620.0f
+private const val FOG_DENSITY = 0.00085f
+private const val VIEW_DISTANCE = 440.0f
 private const val VERTEX_PBR_BYTES = 60
 
 private class GpuMesh(
@@ -199,11 +205,6 @@ class DriveInputController {
                 val mmCx = 0.035f * w + mmPixels * 0.5f
                 val mmCy = 0.045f * h + mmPixels * 0.5f
                 if (hypot(sx - mmCx, sy - mmCy) <= mmPixels * 0.54f) {
-                    fullMap = true
-                    fullMapCenterX = simPx
-                    fullMapCenterZ = simPz
-                    fullMapRange = 1600f
-                    mapPanning = false
                     steer = 0f
                     moveY = 0f
                     gas = false
@@ -274,11 +275,32 @@ class DriveInputController {
     }
 }
 
+data class NavSnapshot(
+    val lat: Double = 11.5564,
+    val lon: Double = 104.9282,
+    val wx: Float = 0f,
+    val wz: Float = 0f,
+    val headingRad: Float = 0f,
+    val onFoot: Boolean = true,
+    val currentStreet: String = "",
+    val hasRoute: Boolean = false,
+    val originName: String = "",
+    val destName: String = "",
+    val nextInstruction: String = "",
+    val remainingMeters: Float = 0f,
+    val totalMeters: Float = 0f,
+    val autoWalk: Boolean = false,
+    val arrived: Boolean = false,
+    val mode: TravelMode = TravelMode.WALKING,
+    val routeSource: String = ""
+)
+
 class PhnomPenhRenderer(
     private val context: Context,
     val inputController: DriveInputController,
     private val onReadyChanged: (ready: Boolean, error: String?) -> Unit,
-    private val onRadioChanged: (active: Boolean) -> Unit
+    private val onRadioChanged: (active: Boolean) -> Unit,
+    private val onNavSnapshot: (NavSnapshot) -> Unit = {}
 ) : GLSurfaceView.Renderer {
 
     companion object {
@@ -309,6 +331,7 @@ class PhnomPenhRenderer(
     private var uTexFog = -1; private var uTexFogColor = -1; private var uTexAlpha = -1
     private var uTexDay = -1; private var uTexNight = -1; private var uTexLightVP = -1
     private var uTexShadowTex = -1; private var uTexAsphalt = -1; private var uTexAsphaltNorm = -1
+    private var uTexSurfTex = -1
 
     private var uGroundMvp = -1; private var uGroundCam = -1; private var uGroundFog = -1
     private var uGroundFogColor = -1; private var uGroundGrass = -1
@@ -336,9 +359,12 @@ class PhnomPenhRenderer(
 
     // Buffers
     private var roadVbo = 0; private var waterVbo = 0; private var groundVbo = 0; private var fullVbo = 0
-    private var hudVbo = 0; private var minimapVbo = 0
+    private var hudVbo = 0; private var minimapVbo = 0; private var routeVbo = 0
     private var charVbo = 0; private var charIbo = 0
-    private var roadVerts = 0; private var waterVerts = 0; private var minimapVerts = 0
+    private var roadVerts = 0; private var waterVerts = 0; private var minimapVerts = 0; private var routeVerts = 0
+    private var builtRouteRev = -1
+    private var lastNavEmitNs = 0L
+    @Volatile private var cachedPlaces: List<PlaceEntry>? = null
 
     private val chunks = HashMap<Long, ChunkGpu>()
     private val cellRangeTmp = IntArray(4)
@@ -367,6 +393,143 @@ class PhnomPenhRenderer(
     private val bgDiscBuf = ByteBuffer.allocateDirect(36 * 3 * 6 * 4).order(ByteOrder.nativeOrder())
 
     private fun aspect(): Float = if (height > 0) width.toFloat() / height.toFloat() else 1f
+
+    fun isWorldReady(): Boolean = ready
+
+    fun getMapDataOrNull(): MapData? = if (ready) game.map else null
+
+    fun getPlacesCatalog(): List<PlaceEntry> {
+        cachedPlaces?.let { return it }
+        if (!ready) return emptyList()
+        val built = PlaceCatalog.buildFromMap(game.map)
+        cachedPlaces = built
+        return built
+    }
+
+    fun findOfflineRoute(
+        originLat: Double,
+        originLon: Double,
+        destLat: Double,
+        destLon: Double,
+        originName: String,
+        destName: String,
+        mode: TravelMode
+    ): ActiveRoute {
+        val xz0 = FloatArray(2)
+        val xz1 = FloatArray(2)
+        game.map.worldFromLatLon(originLat, originLon, xz0)
+        game.map.worldFromLatLon(destLat, destLon, xz1)
+        return game.roadGraph.findRoute(xz0[0], xz0[1], xz1[0], xz1[1], originName, destName, mode)
+    }
+
+    fun applyRoute(route: ActiveRoute, teleportToStart: Boolean, autoWalk: Boolean) {
+        game.postAction {
+            game.applyRoute(route, teleportToStart, autoWalk)
+            emitNavSnapshot(force = true)
+        }
+    }
+
+    fun teleportTo(lat: Double, lon: Double, onFoot: Boolean) {
+        game.postAction {
+            game.teleportToLatLon(lat, lon, preferOnFoot = onFoot)
+            emitNavSnapshot(force = true)
+        }
+    }
+
+    fun setAutoWalk(enabled: Boolean) {
+        game.postAction {
+            if (game.activeRoute != null && !game.routeArrived) {
+                game.autoWalkEnabled = enabled
+                emitNavSnapshot(force = true)
+            }
+        }
+    }
+
+    fun setTravelMode(walking: Boolean) {
+        game.postAction {
+            if (walking && !game.onFoot) {
+                game.carX = game.px
+                game.carZ = game.pz
+                game.carHeading = game.heading
+                game.px -= cos(game.carHeading) * 2.2f
+                game.pz += sin(game.carHeading) * 2.2f
+                game.speed = 0f
+                game.onFoot = true
+            } else if (!walking && game.onFoot) {
+                game.px = game.carX
+                game.pz = game.carZ
+                game.heading = game.carHeading
+                game.speed = 0f
+                game.onFoot = false
+            }
+            emitNavSnapshot(force = true)
+        }
+    }
+
+    fun clearRoute() {
+        game.postAction {
+            game.clearRoute()
+            emitNavSnapshot(force = true)
+        }
+    }
+
+    fun getCurrentRoute(): ActiveRoute? = game.activeRoute
+
+    fun injectLiveBuildings(
+        footprints: List<LiveBuildingFootprint>,
+        onComplete: ((Int) -> Unit)? = null
+    ) {
+        if (footprints.isEmpty()) {
+            onComplete?.invoke(0)
+            return
+        }
+        game.postAction {
+            val added = game.map.mergeLiveBuildings(footprints)
+            if (added > 0) {
+                cachedPlaces = null
+                val ids = IntArray(1)
+                for (entry in chunks.values) {
+                    if (entry.vbo != 0) {
+                        ids[0] = entry.vbo
+                        GLES30.glDeleteBuffers(1, ids, 0)
+                    }
+                }
+                chunks.clear()
+            }
+            onComplete?.invoke(added)
+        }
+    }
+
+    private fun emitNavSnapshot(force: Boolean = false) {
+        if (!ready) return
+        val now = System.nanoTime()
+        if (!force && now - lastNavEmitNs < 220_000_000L) return
+        lastNavEmitNs = now
+        val (lat, lon) = game.map.latLonFromWorld(game.px, game.pz)
+        val route = game.activeRoute
+        val step = game.currentRouteStep()
+        onNavSnapshot(
+            NavSnapshot(
+                lat = lat,
+                lon = lon,
+                wx = game.px,
+                wz = game.pz,
+                headingRad = game.heading,
+                onFoot = game.onFoot,
+                currentStreet = game.currentStreetName,
+                hasRoute = route != null,
+                originName = route?.originName.orEmpty(),
+                destName = route?.destName.orEmpty(),
+                nextInstruction = step?.instruction.orEmpty(),
+                remainingMeters = game.remainingRouteMeters(),
+                totalMeters = route?.totalMeters ?: 0f,
+                autoWalk = game.autoWalkEnabled,
+                arrived = game.routeArrived,
+                mode = route?.mode ?: if (game.onFoot) TravelMode.WALKING else TravelMode.DRIVING,
+                routeSource = route?.sourceLabel.orEmpty()
+            )
+        )
+    }
 
     private fun readAssetOrNull(path: String): ByteArray? = try {
         context.assets.open(path).use { it.readBytes() }
@@ -424,11 +587,14 @@ class PhnomPenhRenderer(
         fullVbo = 0
         hudVbo = 0
         minimapVbo = 0
+        routeVbo = 0
         charVbo = 0
         charIbo = 0
         roadVerts = 0
         waterVerts = 0
         minimapVerts = 0
+        routeVerts = 0
+        builtRouteRev = -1
         chunks.clear()
         envPopulated = false
         propInstances.clear()
@@ -513,6 +679,7 @@ class PhnomPenhRenderer(
         uTexShadowTex = GLES30.glGetUniformLocation(texProg, "uShadowTex")
         uTexAsphalt = GLES30.glGetUniformLocation(texProg, "uAsphaltTex")
         uTexAsphaltNorm = GLES30.glGetUniformLocation(texProg, "uAsphaltNorm")
+        uTexSurfTex = GLES30.glGetUniformLocation(texProg, "uSurfTex")
 
         uGroundMvp = GLES30.glGetUniformLocation(groundProg, "uMVP")
         uGroundGrass = GLES30.glGetUniformLocation(groundProg, "uGrassTex")
@@ -620,7 +787,7 @@ class PhnomPenhRenderer(
         shadowDepthTex = texIds[0]
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowDepthTex)
         GLES30.glTexImage2D(
-            GLES30.GL_TEXTURE_2D, 0, GLES30.GL_DEPTH_COMPONENT24, 2048, 2048, 0,
+            GLES30.GL_TEXTURE_2D, 0, GLES30.GL_DEPTH_COMPONENT24, 1024, 1024, 0,
             GLES30.GL_DEPTH_COMPONENT, GLES30.GL_UNSIGNED_INT, null
         )
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST)
@@ -797,6 +964,7 @@ class PhnomPenhRenderer(
             onRadioChanged(wantRadio)
         }
 
+        emitNavSnapshot(force = false)
         val timeSeconds = ((nowNs - startNs) / 1e9).toFloat()
         drawScene(timeSeconds)
     }
@@ -838,7 +1006,7 @@ class PhnomPenhRenderer(
         val vp = proj * view
         val sunPos = v3(game.px, 0f, game.pz) + normalize(v3(sunDir.x, max(0.35f, sunDir.y), sunDir.z)) * 120f
         val lightView = M4.lookAt(sunPos, v3(game.px, 0f, game.pz), v3(0f, 1f, 0f))
-        val lightProj = M4.ortho(-48f, 48f, -48f, 48f, 10f, 220f)
+        val lightProj = M4.ortho(-42f, 42f, -42f, 42f, 10f, 200f)
         val lightVP = lightProj * lightView
 
         ensureEnvironmentBuilt()
@@ -914,6 +1082,9 @@ class PhnomPenhRenderer(
         GLES30.glActiveTexture(GLES30.GL_TEXTURE4)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (asphaltNormTex != 0) asphaltNormTex else pbrNormTex)
         GLES30.glUniform1i(uTexAsphaltNorm, 4)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE5)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, pbrSurfTex)
+        GLES30.glUniform1i(uTexSurfTex, 5)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
 
         GLES30.glUniform1f(uTexAlpha, 0f)
@@ -929,6 +1100,7 @@ class PhnomPenhRenderer(
             GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, roadVerts)
         }
         drawChunks()
+        drawActiveRoute3D()
         GLES30.glUniform1f(uTexNight, 0f)
         GLES30.glUniform1f(uTexAlpha, 0f)
         GLES30.glDisableVertexAttribArray(0)
@@ -1065,6 +1237,134 @@ class PhnomPenhRenderer(
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
     }
 
+    private fun drawActiveRoute3D() {
+        val rev = game.routeRevision
+        val route = game.activeRoute
+        if (builtRouteRev != rev) {
+            builtRouteRev = rev
+            if (route == null || route.waypointsX.size < 2) {
+                routeVerts = 0
+            } else {
+                val vec = FloatVec(max(512, route.waypointsX.size * 48))
+                val xs = route.waypointsX
+                val zs = route.waypointsZ
+                val halfW = if (route.mode == TravelMode.WALKING) 0.72f else 1.15f
+                val edgeW = halfW + 0.22f
+                var chevronAcc = 0f
+
+                for (i in 0 until xs.size - 1) {
+                    val ax = xs[i]; val az = zs[i]
+                    val bx = xs[i + 1]; val bz = zs[i + 1]
+                    var dx = bx - ax; var dz = bz - az
+                    val segLen = hypot(dx, dz)
+                    if (segLen < 0.25f) continue
+                    dx /= segLen; dz /= segLen
+                    val nx = -dz; val nz = dx
+                    val yA = game.map.roadSurfaceY(ax, az) + 0.14f
+                    val yB = game.map.roadSurfaceY(bx, bz) + 0.14f
+
+                    // Outer bright cyan halo strip
+                    vec.tri8(
+                        ax + nx * edgeW, yA - 0.01f, az + nz * edgeW, -1f, -0.82f,
+                        ax - nx * edgeW, yA - 0.01f, az - nz * edgeW, -1f, -0.82f,
+                        bx - nx * edgeW, yB - 0.01f, bz - nz * edgeW, -1f, -0.82f,
+                        0.42f, 0.84f, 1.00f
+                    )
+                    vec.tri8(
+                        ax + nx * edgeW, yA - 0.01f, az + nz * edgeW, -1f, -0.82f,
+                        bx - nx * edgeW, yB - 0.01f, bz - nz * edgeW, -1f, -0.82f,
+                        bx + nx * edgeW, yB - 0.01f, bz + nz * edgeW, -1f, -0.82f,
+                        0.42f, 0.84f, 1.00f
+                    )
+
+                    // Inner vibrant Google Maps Blue core strip (#1A73E8)
+                    vec.tri8(
+                        ax + nx * halfW, yA, az + nz * halfW, -1f, -0.94f,
+                        ax - nx * halfW, yA, az - nz * halfW, -1f, -0.94f,
+                        bx - nx * halfW, yB, bz - nz * halfW, -1f, -0.94f,
+                        0.10f, 0.45f, 0.96f
+                    )
+                    vec.tri8(
+                        ax + nx * halfW, yA, az + nz * halfW, -1f, -0.94f,
+                        bx - nx * halfW, yB, bz - nz * halfW, -1f, -0.94f,
+                        bx + nx * halfW, yB, bz + nz * halfW, -1f, -0.94f,
+                        0.10f, 0.45f, 0.96f
+                    )
+
+                    // White forward arrow chevrons spaced every ~14m
+                    chevronAcc += segLen
+                    if (chevronAcc >= 14f) {
+                        chevronAcc = 0f
+                        val mx = (ax + bx) * 0.5f
+                        val mz = (az + bz) * 0.5f
+                        val my = (yA + yB) * 0.5f + 0.02f
+                        val aw = halfW * 0.72f
+                        val al = halfW * 1.10f
+                        vec.tri8(
+                            mx + dx * al, my, mz + dz * al, -1f, -0.95f,
+                            mx - dx * al * 0.35f + nx * aw, my, mz - dz * al * 0.35f + nz * aw, -1f, -0.95f,
+                            mx - dx * al * 0.35f - nx * aw, my, mz - dz * al * 0.35f - nz * aw, -1f, -0.95f,
+                            0.98f, 0.99f, 1.00f
+                        )
+                    }
+                }
+
+                // Destination beacon ring + glowing vertical sky pillar
+                val destX = xs.last()
+                val destZ = zs.last()
+                val destY = game.map.roadSurfaceY(destX, destZ) + 0.14f
+                val ringR = 2.6f
+                val colR = 0.75f
+                val segs = 16
+                for (s in 0 until segs) {
+                    val a0 = 6.2831853f * s / segs
+                    val a1 = 6.2831853f * (s + 1) / segs
+                    val c0 = cos(a0); val s0 = sin(a0)
+                    val c1 = cos(a1); val s1 = sin(a1)
+                    vec.tri8(
+                        destX, destY, destZ, -1f, -0.55f,
+                        destX + c0 * ringR, destY, destZ + s0 * ringR, -1f, -0.55f,
+                        destX + c1 * ringR, destY, destZ + s1 * ringR, -1f, -0.55f,
+                        0.96f, 0.30f, 0.24f
+                    )
+                    vec.tri8(
+                        destX + c0 * colR, destY, destZ + s0 * colR, -1f, -0.45f,
+                        destX + c1 * colR, destY, destZ + s1 * colR, -1f, -0.45f,
+                        destX + c1 * colR * 0.35f, destY + 26f, destZ + s1 * colR * 0.35f, -1f, -0.15f,
+                        0.22f, 0.76f, 1.00f
+                    )
+                    vec.tri8(
+                        destX + c0 * colR, destY, destZ + s0 * colR, -1f, -0.45f,
+                        destX + c1 * colR * 0.35f, destY + 26f, destZ + s1 * colR * 0.35f, -1f, -0.15f,
+                        destX + c0 * colR * 0.35f, destY + 26f, destZ + s0 * colR * 0.35f, -1f, -0.15f,
+                        0.22f, 0.76f, 1.00f
+                    )
+                }
+
+                routeVerts = vec.vertCount8
+                if (routeVbo == 0) {
+                    routeVbo = upload.uploadNewVbo(vec.data, vec.size, GLES30.GL_DYNAMIC_DRAW)
+                } else {
+                    upload.uploadExistingVbo(routeVbo, vec.data, vec.size, GLES30.GL_DYNAMIC_DRAW)
+                }
+                vec.clearAndRelease()
+            }
+        }
+        if (routeVerts <= 0 || routeVbo == 0) return
+
+        GLES30.glEnable(GLES30.GL_BLEND)
+        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, routeVbo)
+        GLES30.glEnableVertexAttribArray(0)
+        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 32, 0)
+        GLES30.glEnableVertexAttribArray(1)
+        GLES30.glVertexAttribPointer(1, 2, GLES30.GL_FLOAT, false, 32, 12)
+        GLES30.glEnableVertexAttribArray(2)
+        GLES30.glVertexAttribPointer(2, 3, GLES30.GL_FLOAT, false, 32, 20)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, routeVerts)
+        GLES30.glDisable(GLES30.GL_BLEND)
+    }
+
     private fun drawChunks() {
         val map = game.map
         if (map.grid.empty) return
@@ -1089,7 +1389,7 @@ class PhnomPenhRenderer(
                 val key = (cx.toLong() shl 32) or (cz.toLong() and 0xFFFFFFFFL)
                 var c = chunks[key]
                 if (c == null) {
-                    if (builtThisFrame >= 4) continue
+                    if (builtThisFrame >= 2) continue
                     c = WorldGeometryBuilder.buildChunk(map, cx, cz, upload)
                     chunks[key] = c
                     builtThisFrame++
@@ -1205,12 +1505,15 @@ class PhnomPenhRenderer(
             charRig.emitPosedMesh(charBatch, MeshLODLevel.LOD2, CharAnimState.DRIVE, timeSeconds, rRoot, c.variant)
         }
 
+        var renderedPeds = 0
         for (i in game.peds.indices) {
+            if (renderedPeds >= 40) break
             val p = game.peds[i]
             val dx = p.x - game.camX; val dz = p.z - game.camZ
             val dist = sqrt(dx * dx + dz * dz)
-            if (dist > 115f) continue
-            val lod = if (dist < 18f) MeshLODLevel.LOD0 else if (dist < 55f) MeshLODLevel.LOD1 else MeshLODLevel.LOD2
+            if (dist > 78f) continue
+            renderedPeds++
+            val lod = if (dist < 14f) MeshLODLevel.LOD0 else if (dist < 38f) MeshLODLevel.LOD1 else MeshLODLevel.LOD2
             val st = if (p.running || p.speed > 2.4f) CharAnimState.RUN else CharAnimState.WALK
             val pGroundY = game.map.roadSurfaceY(p.x, p.z)
             val pRoot = M4.translate(p.x, pGroundY, p.z) * M4.rotY(p.heading)
@@ -1227,7 +1530,7 @@ class PhnomPenhRenderer(
     private fun renderShadowPass(lightVP: M4) {
         if (shadowFbo == 0 || !envPopulated) return
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, shadowFbo)
-        GLES30.glViewport(0, 0, 2048, 2048)
+        GLES30.glViewport(0, 0, 1024, 1024)
         GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT)
         GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL)
         GLES30.glPolygonOffset(1.5f, 2.5f)
@@ -1248,7 +1551,7 @@ class PhnomPenhRenderer(
         val map = game.map
         if (!map.grid.empty) {
             GLES30.glUniformMatrix4fv(uShadMvp, 1, false, lightVP.m, 0)
-            map.grid.cellRange(game.px, game.pz, 95f, cellRangeTmp)
+            map.grid.cellRange(game.px, game.pz, 56f, cellRangeTmp)
             val x0 = cellRangeTmp[0]; val z0 = cellRangeTmp[1]
             val x1 = cellRangeTmp[2]; val z1 = cellRangeTmp[3]
             if (x1 >= x0 && z1 >= z0) {
@@ -1270,19 +1573,19 @@ class PhnomPenhRenderer(
         for (i in lmList.indices) {
             val lm = lmList[i]
             val dx = lm.worldPos.x - game.px; val dz = lm.worldPos.z - game.pz
-            if (dx * dx + dz * dz > 160f * 160f) continue
+            if (dx * dx + dz * dz > 115f * 115f) continue
             drawDepth(landmarkGpu[i][MeshLODLevel.LOD1], M4.translate(lm.worldPos) * M4.rotY(lm.yaw))
         }
         for (i in propInstances.indices) {
             val p = propInstances[i]
             val dx = p.pos.x - game.px; val dz = p.pos.z - game.pz
-            if (dx * dx + dz * dz > 85f * 85f) continue
+            if (dx * dx + dz * dz > 54f * 54f) continue
             drawDepth(propGpu[p.kind][MeshLODLevel.LOD1], M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale)))
         }
 
         fun drawVehDepth(arch: Int, packVariant: Int, x: Float, z: Float, heading: Float, steerAng: Float, spinAng: Float) {
             val dx = x - game.px; val dz = z - game.pz
-            if (dx * dx + dz * dz > 80f * 80f) return
+            if (dx * dx + dz * dz > 50f * 50f) return
             val vy = game.map.roadSurfaceY(x, z)
             val m = M4.translate(x, vy, z) * M4.rotY(heading)
             val isOpenMotoOrTuk = arch >= VehicleBodyArch.TUKTUK

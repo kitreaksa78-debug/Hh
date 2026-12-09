@@ -265,6 +265,10 @@ class EnvironmentMeshLibrary {
             }
             mb.setMaterial(Materials.glass())
             mb.addBeveledBox(V3(0f, 0.72f, 8.1f), V3(1.55f, 0.58f, 1.45f), 0.08f)
+            if (l <= MeshLODLevel.LOD2) {
+                mb.setMaterial(Materials.neonSign(V3(0.92f, 0.96f, 1.0f)))
+                mb.addBox(V3(0f, 0.38f, 0.1f), V3(2.96f, 0.20f, 11.4f))
+            }
 
             mb.setMaterial(Materials.carPaint(V3(0.86f, 0.88f, 0.91f)))
             for (sx in floatArrayOf(-1f, 1f)) {
@@ -279,6 +283,8 @@ class EnvironmentMeshLibrary {
                     mb.addCylinder(V3(), 0.68f, 0.62f, 2.5f, seg, true, true, engX)
                     mb.setMaterial(Materials.darkTrim())
                     mb.addCylinder(V3(0f, 0f, 0.12f), 0.54f, 0.54f, 2.55f, seg, true, true, engX)
+                    mb.setMaterial(Materials.neonSign(V3(0.96f, 0.66f, 0.26f)))
+                    mb.addCylinder(V3(0f, 0f, -0.18f), 0.36f, 0.28f, 0.30f, seg, true, true, engX)
                     mb.setMaterial(if (sx < 0f) Materials.brakeLight() else Materials.neonSign(V3(0.14f, 0.96f, 0.28f)))
                     mb.addBox(V3(sx * 13.7f, 0.15f, -2.8f), V3(0.35f, 0.28f, 0.35f))
                     mb.setMaterial(Materials.carPaint(V3(0.86f, 0.88f, 0.91f)))

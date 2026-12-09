@@ -126,6 +126,17 @@ internal object HudAndMapBuilder {
             }
         }
 
+        fun lineSeg(x0: Float, y0: Float, x1: Float, y1: Float, halfW: Float, r: Float, g: Float, b: Float, a: Float) {
+            val dx = x1 - x0
+            val dy = y1 - y0
+            val len = hypot(dx, dy)
+            if (len < 1e-4f) return
+            val nx = -dy / len * halfW
+            val ny = dx / len * halfW
+            tri(x0 + nx, y0 + ny, x0 - nx, y0 - ny, x1 - nx, y1 - ny, r, g, b, a)
+            tri(x0 + nx, y0 + ny, x1 - nx, y1 - ny, x1 + nx, y1 + ny, r, g, b, a)
+        }
+
         fun arc(cx: Float, cy: Float, r0: Float, r1: Float, a0: Float, a1: Float, r: Float, g: Float, b: Float, a: Float) {
             val seg = 40
             for (i in 0 until seg) {
@@ -437,7 +448,37 @@ internal object HudAndMapBuilder {
             val tw = textWidth("PHNOM PENH", 0.0064f)
             text("PHNOM PENH", mmCxA - tw * 0.5f, mmCy - mmRad - 0.055f, 0.0064f, 0.96f, 0.97f, 0.98f, 0.98f)
         }
-        run {
+        val activeRoute = game.activeRoute
+        if (activeRoute != null && activeRoute.waypointsX.size >= 2) {
+            val ptsX = activeRoute.waypointsX
+            val ptsZ = activeRoute.waypointsZ
+            val radClip = mmRad * 0.90f
+            for (i in 0 until ptsX.size - 1) {
+                val ax = (ptsX[i] - game.px) / hud.minimapRange * mmRad
+                val az = (ptsZ[i] - game.pz) / hud.minimapRange * mmRad
+                val bx = (ptsX[i + 1] - game.px) / hud.minimapRange * mmRad
+                val bz = (ptsZ[i + 1] - game.pz) / hud.minimapRange * mmRad
+                val d0 = hypot(ax, az)
+                val d1 = hypot(bx, bz)
+                if (d0 > radClip && d1 > radClip) continue
+                val ca = if (d0 > radClip) radClip / d0 else 1f
+                val cb = if (d1 > radClip) radClip / d1 else 1f
+                lineSeg(
+                    mmCxA + ax * ca, mmCy - az * ca,
+                    mmCxA + bx * cb, mmCy - bz * cb,
+                    0.0085f, 0.16f, 0.54f, 0.99f, 0.98f
+                )
+            }
+            var dxDest = (ptsX.last() - game.px) / hud.minimapRange * mmRad
+            var dzDest = (ptsZ.last() - game.pz) / hud.minimapRange * mmRad
+            val dDest = hypot(dxDest, dzDest)
+            if (dDest > mmRad * 0.86f) {
+                dxDest *= (mmRad * 0.86f) / dDest
+                dzDest *= (mmRad * 0.86f) / dDest
+            }
+            disc(mmCxA + dxDest, mmCy - dzDest, 0.023f, 0.96f, 0.24f, 0.22f, 0.99f, 14)
+            disc(mmCxA + dxDest, mmCy - dzDest, 0.009f, 1f, 1f, 1f, 0.99f, 10)
+        } else {
             var wx = (0f - game.px) / hud.minimapRange * mmRad
             var wz = (0f - game.pz) / hud.minimapRange * mmRad
             val wLen = hypot(wx, wz)
@@ -454,7 +495,7 @@ internal object HudAndMapBuilder {
                 disc(mmCxA + dx, mmCy - dz, 0.018f, 0.25f, 0.85f, 0.98f, 0.98f, 12)
             }
         }
-        run {
+        if (activeRoute == null) {
             val dMon = hypot(game.px, game.pz)
             val msg = if (dMon > 30f) "GO TO INDEPENDENCE MONUMENT" else "INDEPENDENCE MONUMENT"
             val mw = textWidth(msg, 0.0062f)
