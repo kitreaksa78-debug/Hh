@@ -446,7 +446,7 @@ internal object WorldGeometryBuilder {
                 val segMz = 0.5f * (az + bz)
                 val inCBD = abs(segMx) < 950f && abs(segMz) < 950f
 
-                if (rd.cls <= RoadClass.TERTIARY || (rd.cls == RoadClass.RESIDENTIAL && inCBD)) {
+                if (rd.cls < RoadClass.FOOT) {
                     val swW = 1.45f
                     val swH = 0.14f
                     val chunkStep = when {
@@ -476,6 +476,23 @@ internal object WorldGeometryBuilder {
                 }
 
                 val markY = y + 0.003f
+                // Solid white edge lines just inside the kerb — every real street has them.
+                if (rd.cls < RoadClass.FOOT) {
+                    var es = 0f
+                    while (es < len) {
+                        val es0 = es; val es1 = min(len, es + 6f)
+                        val ex0 = ax + dx * es0; val ez0 = az + dz * es0
+                        val ex1 = ax + dx * es1; val ez1 = az + dz * es1
+                        for (side in sides) {
+                            val eo = side * (half - 0.42f)
+                            val lo = eo - 0.075f
+                            val hi = eo + 0.075f
+                            roads.tri8(ex0 + ux * lo, markY, ez0 + uz * lo, -1f, -1f, ex1 + ux * lo, markY, ez1 + uz * lo, -1f, -1f, ex1 + ux * hi, markY, ez1 + uz * hi, -1f, -1f, 0.88f, 0.88f, 0.84f)
+                            roads.tri8(ex0 + ux * lo, markY, ez0 + uz * lo, -1f, -1f, ex1 + ux * hi, markY, ez1 + uz * hi, -1f, -1f, ex0 + ux * hi, markY, ez0 + uz * hi, -1f, -1f, 0.88f, 0.88f, 0.84f)
+                        }
+                        es += 6f
+                    }
+                }
                 if (rd.cls <= RoadClass.PRIMARY) {
                     val markStep = if (inCBD) 10f else 24f
                     var s = 0f
