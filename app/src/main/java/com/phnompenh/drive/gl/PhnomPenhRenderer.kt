@@ -1618,7 +1618,6 @@ class PhnomPenhRenderer(
                     }
                     for (pen in listOf("black", "old", "retro", "classic", "vintage", "cruiser", "195", "194", "193")) {
                         if (n.contains(pen)) score -= 20
-                        if (n.contains(kw)) score += 10
                     }
                     score
                 }
