@@ -46,3 +46,19 @@ The project currently uses its existing `.ppmesh` character and procedural vehic
 - DriveScreen.kt: removed duplicated `@Composable` on `DriveScreen` (error "This annotation is not repeatable").
 - DriveScreen.kt: added missing `@Composable` on `DriveGameContent` (fixed ~14 "@Composable invocations" errors).
 - Login screen: gradient background + Khmer labels.
+
+## Dependency security (lockfile)
+
+AppJet's dependency scanner can only audit this project when a resolved Gradle
+lockfile exists. Dependency locking is enabled in `app/build.gradle.kts`
+(LENIENT mode, so normal builds never fail without it). Generate the lockfile on
+a machine or CI job that has the Android SDK, then commit it:
+
+```bash
+./gradlew :app:assembleRelease --write-locks   # creates app/gradle.lockfile
+git add app/gradle.lockfile && git commit -m "chore: add Gradle dependency lockfile"
+```
+
+After `app/gradle.lockfile` is committed, run the AppJet dependency security
+check again to audit the full resolved dependency graph (including transitive
+artifacts).
