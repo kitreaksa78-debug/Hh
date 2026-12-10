@@ -1005,15 +1005,15 @@ internal object WorldGeometryBuilder {
 
             // Independent 64-bit spatial hash combining index, coordinates, footprint, and height
             // so every building & house has a unique appearance while keeping height untouched.
-            var bh = (index.toLong() * 0x9E3779B97F4A7C15L) xor
-                ((cxs * 13.7f).toInt().toLong() * 0xBF58476D1CE4E5B9L) xor
-                ((czs * 17.3f).toInt().toLong() * 0x94D049BB133111EBL) xor
+            var bh = (index.toLong() * 0x1E3779B97F4A7C15L) xor
+                ((cxs * 13.7f).toInt().toLong() * 0x3F58476D1CE4E5B9L) xor
+                ((czs * 17.3f).toInt().toLong() * 0x14D049BB133111EBL) xor
                 ((footprintArea * 7.1f).toInt().toLong() shl 16) xor
                 ((height * 19.3f).toInt().toLong() shl 32)
-            bh = (bh xor (bh ushr 30)) * 0xBF58476D1CE4E5B9L
-            bh = (bh xor (bh ushr 27)) * 0x94D049BB133111EBL
+            bh = (bh xor (bh ushr 30)) * 0x3F58476D1CE4E5B9L
+            bh = (bh xor (bh ushr 27)) * 0x14D049BB133111EBL
             bh = bh xor (bh ushr 31)
-            val bh2 = ((bh * 0x9E3779B97F4A7C15L) xor (bh ushr 29))
+            val bh2 = ((bh * 0x1E3779B97F4A7C15L) xor (bh ushr 29))
 
             fun hFrac(seed: Long, shift: Int): Float = (((seed ushr shift) and 0xFFL).toFloat() / 255f)
             fun tintJitter(base: V3, seed: Long, amt: Float = 0.085f, brightSpan: Float = 0.14f): V3 {
