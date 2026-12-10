@@ -57,6 +57,13 @@ inline fun lerpf(a: Float, b: Float, t: Float): Float = a + (b - a) * t
 inline fun approach(cur: Float, target: Float, rate: Float): Float =
     cur + (target - cur) * clampf(rate, 0f, 1f)
 
+fun wrapAngle(a: Float): Float {
+    var d = a % TWO_PI_F
+    if (d > PI_F) d -= TWO_PI_F
+    if (d < -PI_F) d += TWO_PI_F
+    return d
+}
+
 fun angleDelta(from: Float, to: Float): Float {
     var d = (to - from + PI_F) % TWO_PI_F
     if (d < 0f) d += TWO_PI_F
