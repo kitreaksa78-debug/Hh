@@ -1,7 +1,22 @@
+import org.gradle.api.artifacts.dsl.LockMode
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.secrets)
+}
+
+// Dependency locking: makes the resolved dependency graph reproducible and
+// gives dependency scanners a real lockfile to read. LENIENT mode keeps local
+// and CI builds working before the first lockfile is generated with --write-locks.
+dependencyLocking {
+    lockMode.set(LockMode.LENIENT)
+}
+
+configurations.configureEach {
+    if (name.endsWith("RuntimeClasspath") || name.endsWith("CompileClasspath")) {
+        resolutionStrategy.activateDependencyLocking()
+    }
 }
 
 android {
