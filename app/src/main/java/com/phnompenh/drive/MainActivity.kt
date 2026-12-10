@@ -1,7 +1,5 @@
 package com.phnompenh.drive
 
-import android.media.AudioAttributes
-import android.media.MediaPlayer
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -9,12 +7,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.phnompenh.drive.audio.CityAudioEngine
 import com.phnompenh.drive.ui.DriveScreen
 import com.phnompenh.drive.ui.theme.PhnomPenhDriveTheme
 
 class MainActivity : ComponentActivity() {
-    private var carRadioPlayer: MediaPlayer? = null
-    private var radioWantActive = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -24,8 +21,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             PhnomPenhDriveTheme {
                 DriveScreen(
-                    onRadioChanged = { active ->
-                        setCarRadio(active)
+                    onRadioChanged = { _ ->
+                        // Car/moto & city traffic sounds are handled by CityAudioEngine
                     }
                 )
             }
@@ -45,80 +42,18 @@ class MainActivity : ComponentActivity() {
         controller.hide(WindowInsetsCompat.Type.systemBars())
     }
 
-    fun setCarRadio(active: Boolean) {
-        runOnUiThread {
-            radioWantActive = active
-            if (active) {
-                try {
-                    val existing = carRadioPlayer
-                    if (existing == null) {
-                        assets.openFd("khmer_radio.m4a").use { afd ->
-                            val mp = MediaPlayer().apply {
-                                setAudioAttributes(
-                                    AudioAttributes.Builder()
-                                        .setUsage(AudioAttributes.USAGE_GAME)
-                                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                                        .build()
-                                )
-                                setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-                                isLooping = true
-                                setVolume(0.85f, 0.85f)
-                                prepare()
-                                start()
-                            }
-                            carRadioPlayer = mp
-                        }
-                    } else if (!existing.isPlaying) {
-                        existing.start()
-                    }
-                } catch (_: Exception) {
-                }
-            } else {
-                val existing = carRadioPlayer
-                if (existing != null && existing.isPlaying) {
-                    try {
-                        existing.pause()
-                    } catch (_: Exception) {
-                    }
-                }
-            }
-        }
-    }
-
     override fun onPause() {
+        CityAudioEngine.stop()
         super.onPause()
-        val existing = carRadioPlayer
-        if (existing != null && existing.isPlaying) {
-            try {
-                existing.pause()
-            } catch (_: Exception) {
-            }
-        }
     }
 
     override fun onResume() {
         super.onResume()
-        val existing = carRadioPlayer
-        if (radioWantActive && existing != null && !existing.isPlaying) {
-            try {
-                existing.start()
-            } catch (_: Exception) {
-            }
-        }
+        CityAudioEngine.start()
     }
 
     override fun onDestroy() {
-        carRadioPlayer?.let { mp ->
-            try {
-                mp.stop()
-            } catch (_: Exception) {
-            }
-            try {
-                mp.release()
-            } catch (_: Exception) {
-            }
-        }
-        carRadioPlayer = null
+        CityAudioEngine.stop()
         super.onDestroy()
     }
 }

@@ -9,6 +9,7 @@ import com.phnompenh.drive.engine.ActiveRoute
 import com.phnompenh.drive.engine.CharacterRig
 import com.phnompenh.drive.engine.CharAnimState
 import com.phnompenh.drive.engine.EnvironmentMeshLibrary
+import com.phnompenh.drive.audio.CityAudioEngine
 import com.phnompenh.drive.engine.Game
 import com.phnompenh.drive.engine.GlbBuiltModel
 import com.phnompenh.drive.engine.GlbConfig
@@ -56,7 +57,7 @@ import kotlin.math.sqrt
 private const val FOG_DENSITY = 0.00105f
 private const val VIEW_DISTANCE = 380.0f
 private const val VERTEX_PBR_BYTES = 60
-private const val GLB_TREE_DRAW_DISTANCE = 130f
+private const val GLB_TREE_DRAW_DISTANCE = 165f
 
 private class GpuMesh(
     var vbo: Int = 0,
@@ -71,7 +72,7 @@ private class GlbGpuPart(
     var cutout: Boolean = false
 )
 
-private class GlbGpuModel(val kind: Int, val file: String, val width: Float, val length: Float) {
+private class GlbGpuModel(val kind: Int, val file: String, val name: String, val width: Float, val length: Float) {
     val parts = ArrayList<GlbGpuPart>()
 }
 
@@ -442,7 +443,7 @@ class PhnomPenhRenderer(
     private var pbrNormTex = 0; private var pbrSurfTex = 0
 
     // Buffers
-    private var roadVbo = 0; private var waterVbo = 0; private var groundVbo = 0; private var fullVbo = 0
+    private var roadVbo = 0; private var waterVbo = 0; private var groundVbo = 0; private var fullVbo = 0; private var groundVertCount = 0
     private var hudVbo = 0; private var minimapVbo = 0; private var routeVbo = 0
     private var roadVerts = 0; private var waterVerts = 0; private var minimapVerts = 0; private var routeVerts = 0
     private var builtRouteRev = -1
@@ -872,14 +873,41 @@ class PhnomPenhRenderer(
             Log.e(TAG, "GLB loading failed, falling back to built-in models", t)
         }
 
-        val groundQuad = floatArrayOf(
-            -4500f, 0f, -4500f,
-            4500f, 0f, -4500f,
-            4500f, 0f, 4500f,
-            -4500f, 0f, 4500f
-        )
+        val gN = 140
+        fun warpCoord(u: Float): Float = 4500f * (0.36f * u + 0.64f * u * u * u)
+        val gxArr = FloatArray(gN + 1)
+        val gzArr = FloatArray(gN + 1)
+        for (k in 0..gN) {
+            val u = -1f + 2f * k / gN
+            val w = warpCoord(u)
+            gxArr[k] = w; gzArr[k] = w
+        }
+        val gyGrid = FloatArray((gN + 1) * (gN + 1))
+        for (gz in 0..gN) {
+            for (gx in 0..gN) {
+                gyGrid[gz * (gN + 1) + gx] = game.map.terrainY(gxArr[gx], gzArr[gz]) - 0.025f
+            }
+        }
+        val groundMesh = FloatArray(gN * gN * 6 * 3)
+        var gi = 0
+        for (gz in 0 until gN) {
+            val z0 = gzArr[gz]; val z1 = gzArr[gz + 1]
+            val r0 = gz * (gN + 1); val r1 = (gz + 1) * (gN + 1)
+            for (gx in 0 until gN) {
+                val x0 = gxArr[gx]; val x1 = gxArr[gx + 1]
+                val y00 = gyGrid[r0 + gx]; val y10 = gyGrid[r0 + gx + 1]
+                val y01 = gyGrid[r1 + gx]; val y11 = gyGrid[r1 + gx + 1]
+                groundMesh[gi++] = x0; groundMesh[gi++] = y00; groundMesh[gi++] = z0
+                groundMesh[gi++] = x1; groundMesh[gi++] = y10; groundMesh[gi++] = z0
+                groundMesh[gi++] = x1; groundMesh[gi++] = y11; groundMesh[gi++] = z1
+                groundMesh[gi++] = x0; groundMesh[gi++] = y00; groundMesh[gi++] = z0
+                groundMesh[gi++] = x1; groundMesh[gi++] = y11; groundMesh[gi++] = z1
+                groundMesh[gi++] = x0; groundMesh[gi++] = y01; groundMesh[gi++] = z1
+            }
+        }
+        groundVertCount = gN * gN * 6
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, groundVbo)
-        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, groundQuad.size * 4, upload.asFloatBuffer(groundQuad, groundQuad.size), GLES30.GL_STATIC_DRAW)
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, groundMesh.size * 4, upload.asFloatBuffer(groundMesh, groundMesh.size), GLES30.GL_STATIC_DRAW)
 
         val fullQuad = floatArrayOf(-1f, -1f, 1f, -1f, 1f, 1f, -1f, 1f)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, fullVbo)
@@ -1021,10 +1049,34 @@ class PhnomPenhRenderer(
         inputController.simPx = game.px
         inputController.simPz = game.pz
 
-        val wantRadio = !game.onFoot
-        if (wantRadio != radioActive) {
-            radioActive = wantRadio
-            onRadioChanged(wantRadio)
+        var nearCarGain = 0f
+        var nearMotoGain = 0f
+        for (ti in game.traffic.indices) {
+            val tc = game.traffic[ti]
+            val tdx = tc.x - game.px
+            val tdz = tc.z - game.pz
+            val d2 = tdx * tdx + tdz * tdz
+            if (d2 < 52f * 52f) {
+                val g = 1f - (sqrt(d2) / 52f)
+                if (tc.model == VehicleModel.MOTO || tc.model == VehicleModel.TUKTUK) {
+                    if (g > nearMotoGain) nearMotoGain = g
+                } else {
+                    if (g > nearCarGain) nearCarGain = g
+                }
+            }
+        }
+        CityAudioEngine.updateState(
+            onFoot = game.onFoot,
+            model = game.model,
+            speed = game.speed,
+            throttle = inputState.throttle,
+            brake = inputState.brake,
+            nearCarGain = nearCarGain,
+            nearMotoGain = nearMotoGain
+        )
+        if (radioActive) {
+            radioActive = false
+            onRadioChanged(false)
         }
 
         emitNavSnapshot(force = false)
@@ -1091,7 +1143,7 @@ class PhnomPenhRenderer(
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, fullVbo)
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 0, 0)
-        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_FAN, 0, 4)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, groundVertCount)
         GLES30.glDisableVertexAttribArray(0)
         GLES30.glDepthMask(true)
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
@@ -1559,9 +1611,13 @@ class PhnomPenhRenderer(
         for (k in 0 until VehicleModel.COUNT) {
             if (glbVehicles[k].size > 1) {
                 glbVehicles[k].sortByDescending { g ->
-                    val n = g.file.lowercase()
+                    val n = g.name.lowercase()
                     var score = 0
-                    for (kw in listOf("sport", "super", "gt", "modern", "sedan", "suv", "pickup", "taxi", "police", "moto", "bmw", "audi", "toyota", "honda", "porsche", "ferrari", "lamborghini", "nissan", "tesla", "civic", "camry", "corolla", "kawasaki", "yamaha", "ducati")) {
+                    for (kw in listOf("sport", "super", "gt", "modern", "suv", "hatchback", "pickup", "taxi", "police", "moto", "bmw", "audi", "toyota", "honda", "porsche", "ferrari", "lamborghini", "nissan", "tesla", "civic", "camry", "corolla", "kawasaki", "yamaha", "ducati", "lexus", "mazda", "hyundai", "kia", "mercedes", "benz")) {
+                        if (n.contains(kw)) score += 10
+                    }
+                    for (pen in listOf("black", "old", "retro", "classic", "vintage", "cruiser", "195", "194", "193")) {
+                        if (n.contains(pen)) score -= 20
                         if (n.contains(kw)) score += 10
                     }
                     score
@@ -1576,7 +1632,7 @@ class PhnomPenhRenderer(
     }
 
     private fun uploadGlbModel(src: GlbBuiltModel): GlbGpuModel {
-        val out = GlbGpuModel(src.kind, src.file, src.width, src.length)
+        val out = GlbGpuModel(src.kind, src.file, src.name, src.width, src.length)
         val maxDim = GlbConfig.maxTextureDimFor(src.kind)
         val texCache = HashMap<Int, Int>()
         for (p in src.parts) {
@@ -2020,7 +2076,7 @@ class PhnomPenhRenderer(
                 val bp = glbBuildingPlacements[i]
                 val dx = bp.x - game.camX; val dz = bp.z - game.camZ
                 if (dx * dx + dz * dz > 220f * 220f) continue
-                val bm = M4.translate(bp.x, 0f, bp.z) * (M4.rotY(bp.yaw) * M4.scale(bp.sx, bp.sy, bp.sz))
+                val bm = M4.translate(bp.x, game.map.terrainY(bp.x, bp.z) - 0.35f, bp.z) * (M4.rotY(bp.yaw) * M4.scale(bp.sx, bp.sy, bp.sz))
                 drawGlbModel(glbBuildings[bp.modelIdx], bm, vp)
                 drawnBld++
             }
@@ -2146,7 +2202,13 @@ class PhnomPenhRenderer(
             GLES30.glUniform1f(uPbrUsePaint, cUsePaint)
             GLES30.glUniform3f(uPbrPaint, vv.paintColor.x, vv.paintColor.y, vv.paintColor.z)
             val cSpin = (c.s * c.dir) / 0.35f
-            drawVehicle(vv.arch, c.variant, c.x, c.z, c.heading, 0f, cSpin, c.model)
+            val tdx = c.x - game.camX; val tdz = c.z - game.camZ
+            val cPitch = if (tdx * tdx + tdz * tdz < 140f * 140f && !isWatercraft(c.model)) {
+                val tyA = game.map.roadSurfaceY(c.x + sin(c.heading) * 1.4f, c.z + cos(c.heading) * 1.4f)
+                val tyB = game.map.roadSurfaceY(c.x - sin(c.heading) * 1.4f, c.z - cos(c.heading) * 1.4f)
+                clampf((tyB - tyA) / 2.8f, -0.35f, 0.35f)
+            } else 0f
+            drawVehicle(vv.arch, c.variant, c.x, c.z, c.heading, 0f, cSpin, c.model, 0f, cPitch, 0f)
         }
         GLES30.glUniform1f(uPbrUsePaint, 0f)
 

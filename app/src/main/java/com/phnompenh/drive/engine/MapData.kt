@@ -497,6 +497,7 @@ class MapData {
         }
 
         grid.build(buildings, buildPtsX, buildPtsZ, 50f)
+        buildTerrainMask()
         buildBridgeTable()
         buildRoadGrid()
         return true
@@ -518,14 +519,19 @@ class MapData {
             val ramp = if (elevated) min(totalLen * 0.30f, 18f) else 1f
             val halfW = max(2.2f, rd.lanes * 1.85f)
 
+            val yStart = terrainY(roadPtsX[rd.firstPt], roadPtsZ[rd.firstPt])
+            val yEnd = terrainY(roadPtsX[rd.firstPt + rd.ptCount - 1], roadPtsZ[rd.firstPt + rd.ptCount - 1])
+            val deckPeak = max(yStart, yEnd) + 3.20f
+
             fun heightAtS(s: Float): Float {
-                if (!elevated) return 0.06f
+                val base = lerpf(yStart, yEnd, clampf(s / max(0.5f, totalLen), 0f, 1f))
+                if (!elevated) return base + 0.06f
                 var t = 1f
                 if (s < ramp) t = s / ramp
                 else if (totalLen - s < ramp) t = (totalLen - s) / ramp
                 t = clampf(t, 0f, 1f)
                 t = t * t * (3f - 2f * t)
-                return lerpf(0.06f, 3.20f, t)
+                return lerpf(base + 0.06f, deckPeak, t)
             }
 
             var acc = 0f
@@ -742,21 +748,101 @@ class MapData {
     private var watPhnomX = -556.22f
     private var watPhnomZ = -2192.99f
 
+    private val terrainGridN = 128
+    private var terrainLandWeight = FloatArray(0)
+
+    private fun buildTerrainMask() {
+        val n = terrainGridN
+        var w = FloatArray(n * n)
+        val span = 9000f
+        val cell = span / (n - 1)
+        for (gz in 0 until n) {
+            val z = -4500f + gz * cell
+            for (gx in 0 until n) {
+                val x = -4500f + gx * cell
+                var water = false
+                for (wi in waters.indices) {
+                    val wp = waters[wi]
+                    if (pointInPolygon(waterPtsX, waterPtsZ, wp.firstPt, wp.ptCount, x, z)) {
+                        water = true
+                        break
+                    }
+                }
+                val dwp2 = (x - watPhnomX) * (x - watPhnomX) + (z - watPhnomZ) * (z - watPhnomZ)
+                val nearWat = dwp2 < 85f * 85f
+                w[gz * n + gx] = if (water || nearWat) 0f else 1f
+            }
+        }
+        // 3 passes of 3x3 box blur so terrain slopes smoothly down to 0m at rivers, lakes, and Wat Phnom
+        var tmp = FloatArray(n * n)
+        for (pass in 0 until 3) {
+            for (gz in 0 until n) {
+                for (gx in 0 until n) {
+                    var sum = 0f
+                    var cnt = 0
+                    for (dz in -1..1) {
+                        val nz = gz + dz
+                        if (nz !in 0 until n) continue
+                        for (dx in -1..1) {
+                            val nx = gx + dx
+                            if (nx !in 0 until n) continue
+                            sum += w[nz * n + nx]
+                            cnt++
+                        }
+                    }
+                    // Keep water cells strictly 0 on first pass so riverbanks stay flat
+                    val cVal = sum / cnt
+                    tmp[gz * n + gx] = if (pass == 0 && w[gz * n + gx] == 0f) 0f else min(w[gz * n + gx], cVal)
+                }
+            }
+            val sw = w; w = tmp; tmp = sw
+        }
+        terrainLandWeight = w
+    }
+
+    fun terrainY(x: Float, z: Float): Float {
+        if (terrainLandWeight.isEmpty()) return 0f
+        val n = terrainGridN
+        val fx = clampf((x + 4500f) / 9000f * (n - 1), 0f, (n - 1.001f))
+        val fz = clampf((z + 4500f) / 9000f * (n - 1), 0f, (n - 1.001f))
+        val ix = fx.toInt()
+        val iz = fz.toInt()
+        val tx = fx - ix
+        val tz = fz - iz
+        val row0 = iz * n + ix
+        val row1 = row0 + n
+        val w0 = lerpf(terrainLandWeight[row0], terrainLandWeight[row0 + 1], tx)
+        val w1 = lerpf(terrainLandWeight[row1], terrainLandWeight[row1 + 1], tx)
+        val landW = lerpf(w0, w1, tz)
+        if (landW <= 0.002f) return 0f
+
+        // GTA V-style rolling urban hills (gentle in CBD, taller sweeping hills in suburbs)
+        val h1 = kotlin.math.sin(x * 0.0095f + 0.4f) * kotlin.math.cos(z * 0.0105f - 0.3f)
+        val h2 = kotlin.math.sin((x * 0.72f + z * 0.69f) * 0.0165f + 1.1f) * 0.55f
+        val h3 = kotlin.math.cos((x * 0.65f - z * 0.76f) * 0.0270f) * 0.24f
+        val wave = clampf((h1 + h2 + h3) * 0.42f + 0.44f, 0f, 1.35f)
+        val r = sqrt(x * x + z * z)
+        val suburbT = clampf((r - 750f) / 1650f, 0f, 1f)
+        val amp = lerpf(5.8f, 15.5f, suburbT * suburbT * (3f - 2f * suburbT))
+        return wave * amp * landW
+    }
+
     fun watPhnomSurfaceY(x: Float, z: Float): Float {
+        val baseT = terrainY(x, z)
         val dx = x - watPhnomX
         val dz = z - watPhnomZ
         val d2 = dx * dx + dz * dz
-        if (d2 >= 38.5f * 38.5f) return 0.06f
+        if (d2 >= 38.5f * 38.5f) return baseT + 0.06f
         // East grand staircase ramp (dx from 37.5m base up to 15.5m summit)
         if (dx >= 14.5f && dx <= 37.5f && kotlin.math.abs(dz) <= 4.2f) {
             val t = clampf((37.5f - dx) / (37.5f - 15.5f), 0f, 1f)
-            return 0.06f + (11.5f - 0.06f) * t
+            return max(baseT + 0.06f, 0.06f + (11.5f - 0.06f) * t)
         }
         val r = sqrt(d2)
-        if (r <= 16.2f) return 11.5f
-        if (r >= 34.0f) return 0.06f
+        if (r <= 16.2f) return max(baseT + 0.06f, 11.5f)
+        if (r >= 34.0f) return baseT + 0.06f
         val t = clampf((34.0f - r) / (34.0f - 16.2f), 0f, 1f)
-        return 0.06f + (11.5f - 0.06f) * t
+        return max(baseT + 0.06f, 0.06f + (11.5f - 0.06f) * t)
     }
 
     fun roadSurfaceY(x: Float, z: Float): Float {

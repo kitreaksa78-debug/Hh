@@ -424,16 +424,57 @@ internal object WorldGeometryBuilder {
                         }
                     }
                     if (!emitCap) continue
+                    val capCy = map.terrainY(ptx, ptz) + y
                     for (s in 0 until segs) {
                         val a0 = 6.2831853f * s / segs
                         val a1 = 6.2831853f * (s + 1) / segs
+                        val cx0 = ptx + cos(a0) * half; val cz0 = ptz + sin(a0) * half
+                        val cx1 = ptx + cos(a1) * half; val cz1 = ptz + sin(a1) * half
                         roads.tri8(
-                            ptx, y, ptz, -1f, -1f,
-                            ptx + cos(a0) * half, y, ptz + sin(a0) * half, -1f, -1f,
-                            ptx + cos(a1) * half, y, ptz + sin(a1) * half, -1f, -1f,
+                            ptx, capCy, ptz, -1f, -1f,
+                            cx0, map.terrainY(cx0, cz0) + y, cz0, -1f, -1f,
+                            cx1, map.terrainY(cx1, cz1) + y, cz1, -1f, -1f,
                             tint.x, tint.y, tint.z
                         )
                     }
+                }
+            }
+
+            val segUx = FloatArray(max(1, rd.ptCount - 1))
+            val segUz = FloatArray(max(1, rd.ptCount - 1))
+            for (k in 0 until rd.ptCount - 1) {
+                val i0 = rd.firstPt + k
+                val dx = map.roadPtsX[i0 + 1] - map.roadPtsX[i0]
+                val dz = map.roadPtsZ[i0 + 1] - map.roadPtsZ[i0]
+                val len = hypot(dx, dz)
+                if (len >= 0.3f) {
+                    segUx[k] = -dz / len
+                    segUz[k] = dx / len
+                }
+            }
+            val miterUx = FloatArray(rd.ptCount)
+            val miterUz = FloatArray(rd.ptCount)
+            for (k in 0 until rd.ptCount) {
+                val hasPrev = k > 0 && (segUx[k - 1] != 0f || segUz[k - 1] != 0f)
+                val hasNext = k < rd.ptCount - 1 && (segUx[k] != 0f || segUz[k] != 0f)
+                when {
+                    hasPrev && hasNext -> {
+                        var mx = segUx[k - 1] + segUx[k]
+                        var mz = segUz[k - 1] + segUz[k]
+                        val ml = hypot(mx, mz)
+                        if (ml > 0.05f) {
+                            mx /= ml; mz /= ml
+                            val dot = mx * segUx[k] + mz * segUz[k]
+                            val scale = min(1.55f, 1f / max(0.62f, dot))
+                            miterUx[k] = mx * scale
+                            miterUz[k] = mz * scale
+                        } else {
+                            miterUx[k] = segUx[k]
+                            miterUz[k] = segUz[k]
+                        }
+                    }
+                    hasNext -> { miterUx[k] = segUx[k]; miterUz[k] = segUz[k] }
+                    hasPrev -> { miterUx[k] = segUx[k - 1]; miterUz[k] = segUz[k - 1] }
                 }
             }
 
@@ -448,52 +489,107 @@ internal object WorldGeometryBuilder {
                 dx /= len; dz /= len
                 val nx = -dz * half; val nz = dx * half
                 val ux = nx / half; val uz = nz / half
-                roads.tri8(ax + nx, y, az + nz, -1f, -1f, ax - nx, y, az - nz, -1f, -1f, bx - nx, y, bz - nz, -1f, -1f, tint.x, tint.y, tint.z)
-                roads.tri8(ax + nx, y, az + nz, -1f, -1f, bx - nx, y, bz - nz, -1f, -1f, bx + nx, y, bz + nz, -1f, -1f, tint.x, tint.y, tint.z)
+                val roadStep = 8.0f
+                var rs = 0f
+                while (rs < len) {
+                    val rs0 = rs; val rs1 = min(len, rs + roadStep)
+                    val axR = ax + dx * rs0; val azR = az + dz * rs0
+                    val bxR = ax + dx * rs1; val bzR = az + dz * rs1
+                    val yAL = map.terrainY(axR + nx, azR + nz) + y
+                    val yAR = map.terrainY(axR - nx, azR - nz) + y
+                    val yBL = map.terrainY(bxR + nx, bzR + nz) + y
+                    val yBR = map.terrainY(bxR - nx, bzR - nz) + y
+                    roads.tri8(axR + nx, yAL, azR + nz, -1f, -1f, axR - nx, yAR, azR - nz, -1f, -1f, bxR - nx, yBR, bzR - nz, -1f, -1f, tint.x, tint.y, tint.z)
+                    roads.tri8(axR + nx, yAL, azR + nz, -1f, -1f, bxR - nx, yBR, bzR - nz, -1f, -1f, bxR + nx, yBL, bzR + nz, -1f, -1f, tint.x, tint.y, tint.z)
+                    rs += roadStep
+                }
 
                 val segMx = 0.5f * (ax + bx)
                 val segMz = 0.5f * (az + bz)
                 val inCBD = abs(segMx) < 950f && abs(segMz) < 950f
 
                 if (rd.cls <= RoadClass.TERTIARY || (rd.cls == RoadClass.RESIDENTIAL && inCBD)) {
-                    val swW = 1.45f
+                    val curbW = 0.22f
+                    val swW = 1.60f
                     val swH = 0.14f
+                    val mux0 = miterUx[k]; val muz0 = miterUz[k]
+                    val mux1 = miterUx[k + 1]; val muz1 = miterUz[k + 1]
                     val chunkStep = when {
-                        rd.cls <= RoadClass.PRIMARY -> if (inCBD) 6f else 14f
-                        rd.cls <= RoadClass.TERTIARY -> if (inCBD) 8f else 18f
-                        else -> 12f
+                        rd.cls <= RoadClass.PRIMARY -> if (inCBD) 4.0f else 8.0f
+                        rd.cls <= RoadClass.TERTIARY -> if (inCBD) 4.5f else 10.0f
+                        else -> 6.0f
                     }
-                    var s = 0f
-                    while (s < len) {
-                        val s0 = s; val s1 = min(len, s + chunkStep)
-                        val ax0 = ax + dx * s0; val az0 = az + dz * s0
-                        val bx0 = ax + dx * s1; val bz0 = az + dz * s1
-                        val mx = 0.5f * (ax0 + bx0); val mz = 0.5f * (az0 + bz0)
-                        for (side in sides) {
-                            val ox0 = (half + 0.02f) * side
-                            val ox1 = (half + swW) * side
-                            val chkOff = (half + swW * 0.5f) * side
-                            val chkX = mx + ux * chkOff; val chkZ = mz + uz * chkOff
-                            val chkAx = ax0 + ux * chkOff; val chkAz = az0 + uz * chkOff
-                            val chkBx = bx0 + ux * chkOff; val chkBz = bz0 + uz * chkOff
-                            if (overlapsOtherRoad(chkX, chkZ, ri, RoadClass.FOOT, 0.75f) ||
-                                overlapsOtherRoad(chkAx, chkAz, ri, RoadClass.FOOT, 0.55f) ||
-                                overlapsOtherRoad(chkBx, chkBz, ri, RoadClass.FOOT, 0.55f)) continue
-                            roads.tri8(ax0 + ux * ox0, y, az0 + uz * ox0, -1f, -1f, bx0 + ux * ox0, y, bz0 + uz * ox0, -1f, -1f, bx0 + ux * ox0, y + swH, bz0 + uz * ox0, -1f, -1f, 0.74f, 0.74f, 0.71f)
-                            roads.tri8(ax0 + ux * ox0, y, az0 + uz * ox0, -1f, -1f, bx0 + ux * ox0, y + swH, bz0 + uz * ox0, -1f, -1f, ax0 + ux * ox0, y + swH, az0 + uz * ox0, -1f, -1f, 0.74f, 0.74f, 0.71f)
-                            roads.tri8(ax0 + ux * ox0, y + swH, az0 + uz * ox0, -1f, -1f, bx0 + ux * ox0, y + swH, bz0 + uz * ox0, -1f, -1f, bx0 + ux * ox1, y + swH, bz0 + uz * ox1, -1f, -1f, 0.64f, 0.63f, 0.60f)
-                            roads.tri8(ax0 + ux * ox0, y + swH, az0 + uz * ox0, -1f, -1f, bx0 + ux * ox1, y + swH, bz0 + uz * ox1, -1f, -1f, ax0 + ux * ox1, y + swH, az0 + uz * ox1, -1f, -1f, 0.64f, 0.63f, 0.60f)
+                    for (side in sides) {
+                        val ox0 = (half + 0.01f) * side
+                        val oxCurb = (half + curbW) * side
+                        val ox1 = (half + swW) * side
+                        val chkOff = (half + swW * 0.5f) * side
+                        var prevEmitted = false
+                        var s = 0f
+                        while (s < len) {
+                            val s0 = s; val s1 = min(len, s + chunkStep)
+                            val t0 = s0 / len; val t1 = s1 / len
+                            val ax0 = ax + dx * s0; val az0 = az + dz * s0
+                            val bx0 = ax + dx * s1; val bz0 = az + dz * s1
+                            val u0x = mux0 + (mux1 - mux0) * t0; val u0z = muz0 + (muz1 - muz0) * t0
+                            val u1x = mux0 + (mux1 - mux0) * t1; val u1z = muz0 + (muz1 - muz0) * t1
+                            val umx = 0.5f * (u0x + u1x); val umz = 0.5f * (u0z + u1z)
+                            val mx = 0.5f * (ax0 + bx0); val mz = 0.5f * (az0 + bz0)
+                            val chkX = mx + umx * chkOff; val chkZ = mz + umz * chkOff
+                            val chkAx = ax0 + u0x * chkOff; val chkAz = az0 + u0z * chkOff
+                            val chkBx = bx0 + u1x * chkOff; val chkBz = bz0 + u1z * chkOff
+                            val blocked = overlapsOtherRoad(chkX, chkZ, ri, RoadClass.FOOT, 0.25f) ||
+                                overlapsOtherRoad(chkAx, chkAz, ri, RoadClass.FOOT, 0.20f) ||
+                                overlapsOtherRoad(chkBx, chkBz, ri, RoadClass.FOOT, 0.20f)
+                            val p0x = ax0 + u0x * ox0; val p0z = az0 + u0z * ox0
+                            val p1x = bx0 + u1x * ox0; val p1z = bz0 + u1z * ox0
+                            val c0x = ax0 + u0x * oxCurb; val c0z = az0 + u0z * oxCurb
+                            val c1x = bx0 + u1x * oxCurb; val c1z = bz0 + u1z * oxCurb
+                            val q0x = ax0 + u0x * ox1; val q0z = az0 + u0z * ox1
+                            val q1x = bx0 + u1x * ox1; val q1z = bz0 + u1z * ox1
+                            val ty0 = map.terrainY(p0x, p0z)
+                            val ty1 = map.terrainY(p1x, p1z)
+                            val y0Base = ty0 + y; val y1Base = ty1 + y
+                            val topY0 = y0Base + swH; val topY1 = y1Base + swH
+                            val outBase0 = map.terrainY(q0x, q0z) - 0.14f
+                            val outBase1 = map.terrainY(q1x, q1z) - 0.14f
+                            if (blocked) {
+                                if (prevEmitted) {
+                                    roads.tri8(p0x, y0Base, p0z, -1f, -1f, q0x, outBase0, q0z, -1f, -1f, q0x, topY0, q0z, -1f, -1f, 0.44f, 0.43f, 0.41f)
+                                    roads.tri8(p0x, y0Base, p0z, -1f, -1f, q0x, topY0, q0z, -1f, -1f, p0x, topY0, p0z, -1f, -1f, 0.44f, 0.43f, 0.41f)
+                                    prevEmitted = false
+                                }
+                                s += chunkStep
+                                continue
+                            }
+                            if (!prevEmitted && s0 > 0.01f) {
+                                roads.tri8(p0x, y0Base, p0z, -1f, -1f, q0x, outBase0, q0z, -1f, -1f, q0x, topY0, q0z, -1f, -1f, 0.44f, 0.43f, 0.41f)
+                                roads.tri8(p0x, y0Base, p0z, -1f, -1f, q0x, topY0, q0z, -1f, -1f, p0x, topY0, p0z, -1f, -1f, 0.44f, 0.43f, 0.41f)
+                            }
+                            // 1. Inner vertical granite curb face (road edge)
+                            roads.tri8(p0x, y0Base, p0z, -1f, -1f, p1x, y1Base, p1z, -1f, -1f, p1x, topY1, p1z, -1f, -1f, 0.44f, 0.44f, 0.42f)
+                            roads.tri8(p0x, y0Base, p0z, -1f, -1f, p1x, topY1, p1z, -1f, -1f, p0x, topY0, p0z, -1f, -1f, 0.44f, 0.44f, 0.42f)
+                            // 2. Top of granite curb stone (22cm border)
+                            roads.tri8(p0x, topY0, p0z, -1f, -1f, p1x, topY1, p1z, -1f, -1f, c1x, topY1, c1z, -1f, -1f, 0.50f, 0.49f, 0.47f)
+                            roads.tri8(p0x, topY0, p0z, -1f, -1f, c1x, topY1, c1z, -1f, -1f, c0x, topY0, c0z, -1f, -1f, 0.50f, 0.49f, 0.47f)
+                            // 3. Main sandstone/concrete paver walkway
+                            roads.tri8(c0x, topY0, c0z, -1f, -1f, c1x, topY1, c1z, -1f, -1f, q1x, topY1, q1z, -1f, -1f, 0.55f, 0.53f, 0.49f)
+                            roads.tri8(c0x, topY0, c0z, -1f, -1f, q1x, topY1, q1z, -1f, -1f, q0x, topY0, q0z, -1f, -1f, 0.55f, 0.53f, 0.49f)
+                            // 4. Outer back-curb down to sloped grass
+                            roads.tri8(q0x, outBase0, q0z, -1f, -1f, q1x, outBase1, q1z, -1f, -1f, q1x, topY1, q1z, -1f, -1f, 0.42f, 0.41f, 0.38f)
+                            roads.tri8(q0x, outBase0, q0z, -1f, -1f, q1x, topY1, q1z, -1f, -1f, q0x, topY0, q0z, -1f, -1f, 0.42f, 0.41f, 0.38f)
+                            prevEmitted = true
+                            s += chunkStep
                         }
-                        s += chunkStep
                     }
                 }
 
-                val markY = y + 0.003f
+                val markOff = y + 0.008f
                 if (rd.cls <= RoadClass.PRIMARY) {
                     // Crisp white shoulder/edge lines
                     val edgeOff = half - 0.35f
                     if (edgeOff > 2.2f) {
-                        val edgeStep = if (inCBD) 12f else 26f
+                        val edgeStep = if (inCBD) 8f else 10f
                         var es = 0f
                         while (es < len) {
                             val s0 = es; val s1 = min(len, es + edgeStep)
@@ -504,14 +600,16 @@ internal object WorldGeometryBuilder {
                                 for (side in sides) {
                                     val eo0 = side * edgeOff - 0.08f
                                     val eo1 = side * edgeOff + 0.08f
-                                    roads.tri8(x0 + ux * eo0, markY, z0 + uz * eo0, -1f, -1f, x1 + ux * eo0, markY, z1 + uz * eo0, -1f, -1f, x1 + ux * eo1, markY, z1 + uz * eo1, -1f, -1f, 0.92f, 0.92f, 0.90f)
-                                    roads.tri8(x0 + ux * eo0, markY, z0 + uz * eo0, -1f, -1f, x1 + ux * eo1, markY, z1 + uz * eo1, -1f, -1f, x0 + ux * eo1, markY, z0 + uz * eo1, -1f, -1f, 0.92f, 0.92f, 0.90f)
+                                    val ym0 = map.terrainY(x0 + ux * eo0, z0 + uz * eo0) + markOff
+                                    val ym1 = map.terrainY(x1 + ux * eo0, z1 + uz * eo0) + markOff
+                                    roads.tri8(x0 + ux * eo0, ym0, z0 + uz * eo0, -1f, -1f, x1 + ux * eo0, ym1, z1 + uz * eo0, -1f, -1f, x1 + ux * eo1, ym1, z1 + uz * eo1, -1f, -1f, 0.92f, 0.92f, 0.90f)
+                                    roads.tri8(x0 + ux * eo0, ym0, z0 + uz * eo0, -1f, -1f, x1 + ux * eo1, ym1, z1 + uz * eo1, -1f, -1f, x0 + ux * eo1, ym0, z0 + uz * eo1, -1f, -1f, 0.92f, 0.92f, 0.90f)
                                 }
                             }
                             es += edgeStep
                         }
                     }
-                    val markStep = if (inCBD) 10f else 24f
+                    val markStep = 8f
                     var s = 0f
                     while (s < len) {
                         val s0 = s; val s1 = min(len, s + markStep)
@@ -519,11 +617,13 @@ internal object WorldGeometryBuilder {
                         val x1 = ax + dx * s1; val z1 = az + dz * s1
                         val mx = 0.5f * (x0 + x1); val mz = 0.5f * (z0 + z1)
                         if (!overlapsOtherRoad(mx, mz, ri, rd.cls, 0.8f)) {
+                            val ym0 = map.terrainY(x0, z0) + markOff
+                            val ym1 = map.terrainY(x1, z1) + markOff
                             for (off in centerOffs) {
                                 val lw = 0.11f
                                 val ox0 = off - lw; val ox1 = off + lw
-                                roads.tri8(x0 + ux * ox0, markY, z0 + uz * ox0, -1f, -1f, x1 + ux * ox0, markY, z1 + uz * ox0, -1f, -1f, x1 + ux * ox1, markY, z1 + uz * ox1, -1f, -1f, 0.92f, 0.74f, 0.16f)
-                                roads.tri8(x0 + ux * ox0, markY, z0 + uz * ox0, -1f, -1f, x1 + ux * ox1, markY, z1 + uz * ox1, -1f, -1f, x0 + ux * ox1, markY, z0 + uz * ox1, -1f, -1f, 0.92f, 0.74f, 0.16f)
+                                roads.tri8(x0 + ux * ox0, ym0, z0 + uz * ox0, -1f, -1f, x1 + ux * ox0, ym1, z1 + uz * ox0, -1f, -1f, x1 + ux * ox1, ym1, z1 + uz * ox1, -1f, -1f, 0.92f, 0.74f, 0.16f)
+                                roads.tri8(x0 + ux * ox0, ym0, z0 + uz * ox0, -1f, -1f, x1 + ux * ox1, ym1, z1 + uz * ox1, -1f, -1f, x0 + ux * ox1, ym0, z0 + uz * ox1, -1f, -1f, 0.92f, 0.74f, 0.16f)
                             }
                         }
                         s += markStep
@@ -540,8 +640,10 @@ internal object WorldGeometryBuilder {
                             for (side in sides) {
                                 val lo = side * laneOff - 0.10f
                                 val hi = side * laneOff + 0.10f
-                                roads.tri8(x0 + ux * lo, markY, z0 + uz * lo, -1f, -1f, x1 + ux * lo, markY, z1 + uz * lo, -1f, -1f, x1 + ux * hi, markY, z1 + uz * hi, -1f, -1f, 0.90f, 0.90f, 0.88f)
-                                roads.tri8(x0 + ux * lo, markY, z0 + uz * lo, -1f, -1f, x1 + ux * hi, markY, z1 + uz * hi, -1f, -1f, x0 + ux * hi, markY, z0 + uz * hi, -1f, -1f, 0.90f, 0.90f, 0.88f)
+                                val ym0 = map.terrainY(x0 + ux * lo, z0 + uz * lo) + markOff
+                                val ym1 = map.terrainY(x1 + ux * lo, z1 + uz * lo) + markOff
+                                roads.tri8(x0 + ux * lo, ym0, z0 + uz * lo, -1f, -1f, x1 + ux * lo, ym1, z1 + uz * lo, -1f, -1f, x1 + ux * hi, ym1, z1 + uz * hi, -1f, -1f, 0.90f, 0.90f, 0.88f)
+                                roads.tri8(x0 + ux * lo, ym0, z0 + uz * lo, -1f, -1f, x1 + ux * hi, ym1, z1 + uz * hi, -1f, -1f, x0 + ux * hi, ym0, z0 + uz * hi, -1f, -1f, 0.90f, 0.90f, 0.88f)
                             }
                         }
                         s += dashStep
@@ -553,12 +655,14 @@ internal object WorldGeometryBuilder {
                         val cz0 = az + dz * cwS
                         val cx1 = cx0 + dx * 2.8f
                         val cz1 = cz0 + dz * 2.8f
+                        val ym0 = map.terrainY(cx0, cz0) + markOff
+                        val ym1 = map.terrainY(cx1, cz1) + markOff
                         var stripeLat = -half + 1.0f
                         while (stripeLat < half - 0.8f) {
                             val sw0 = stripeLat - 0.34f
                             val sw1 = stripeLat + 0.34f
-                            roads.tri8(cx0 + ux * sw0, markY, cz0 + uz * sw0, -1f, -1f, cx1 + ux * sw0, markY, cz1 + uz * sw0, -1f, -1f, cx1 + ux * sw1, markY, cz1 + uz * sw1, -1f, -1f, 0.94f, 0.94f, 0.92f)
-                            roads.tri8(cx0 + ux * sw0, markY, cz0 + uz * sw0, -1f, -1f, cx1 + ux * sw1, markY, cz1 + uz * sw1, -1f, -1f, cx0 + ux * sw1, markY, cz0 + uz * sw1, -1f, -1f, 0.94f, 0.94f, 0.92f)
+                            roads.tri8(cx0 + ux * sw0, ym0, cz0 + uz * sw0, -1f, -1f, cx1 + ux * sw0, ym1, cz1 + uz * sw0, -1f, -1f, cx1 + ux * sw1, ym1, cz1 + uz * sw1, -1f, -1f, 0.94f, 0.94f, 0.92f)
+                            roads.tri8(cx0 + ux * sw0, ym0, cz0 + uz * sw0, -1f, -1f, cx1 + ux * sw1, ym1, cz1 + uz * sw1, -1f, -1f, cx0 + ux * sw1, ym0, cz0 + uz * sw1, -1f, -1f, 0.94f, 0.94f, 0.92f)
                             stripeLat += 1.55f
                         }
                     }
@@ -572,8 +676,10 @@ internal object WorldGeometryBuilder {
                         val mx = 0.5f * (x0 + x1); val mz = 0.5f * (z0 + z1)
                         if (!overlapsOtherRoad(mx, mz, ri, rd.cls, 0.8f)) {
                             val w = 0.16f
-                            roads.tri8(x0 - ux * w, markY, z0 - uz * w, -1f, -1f, x1 - ux * w, markY, z1 - uz * w, -1f, -1f, x1 + ux * w, markY, z1 + uz * w, -1f, -1f, 0.88f, 0.86f, 0.78f)
-                            roads.tri8(x0 - ux * w, markY, z0 - uz * w, -1f, -1f, x1 + ux * w, markY, z1 + uz * w, -1f, -1f, x0 + ux * w, markY, z0 + uz * w, -1f, -1f, 0.88f, 0.86f, 0.78f)
+                            val ym0 = map.terrainY(x0, z0) + markOff
+                            val ym1 = map.terrainY(x1, z1) + markOff
+                            roads.tri8(x0 - ux * w, ym0, z0 - uz * w, -1f, -1f, x1 - ux * w, ym1, z1 - uz * w, -1f, -1f, x1 + ux * w, ym1, z1 + uz * w, -1f, -1f, 0.88f, 0.86f, 0.78f)
+                            roads.tri8(x0 - ux * w, ym0, z0 - uz * w, -1f, -1f, x1 + ux * w, ym1, z1 + uz * w, -1f, -1f, x0 + ux * w, ym0, z0 + uz * w, -1f, -1f, 0.88f, 0.86f, 0.78f)
                         }
                         s += dashStep
                     }
@@ -592,6 +698,9 @@ internal object WorldGeometryBuilder {
             }
             wcx /= w.ptCount; wcz /= w.ptCount
 
+            val wSegNx = FloatArray(w.ptCount)
+            val wSegNz = FloatArray(w.ptCount)
+            val wSegValid = BooleanArray(w.ptCount)
             for (k in 0 until w.ptCount) {
                 val i0 = w.firstPt + k
                 val i1 = w.firstPt + ((k + 1) % w.ptCount)
@@ -603,57 +712,100 @@ internal object WorldGeometryBuilder {
                 val dz = (bz - az) / segLen
                 var nx = -dz; var nz = dx
                 val mx = 0.5f * (ax + bx); val mz = 0.5f * (az + bz)
-                // Ensure (nx, nz) points onto land (away from water)
                 if (map.inWater(mx + nx * 2.5f, mz + nz * 2.5f)) {
                     nx = -nx; nz = -nz
                 }
                 if (map.inWater(mx + nx * 2.5f, mz + nz * 2.5f)) continue
+                wSegNx[k] = nx; wSegNz[k] = nz; wSegValid[k] = true
+            }
+            val wMiterNx = FloatArray(w.ptCount)
+            val wMiterNz = FloatArray(w.ptCount)
+            for (k in 0 until w.ptCount) {
+                val prev = (k - 1 + w.ptCount) % w.ptCount
+                val hp = wSegValid[prev]
+                val hn = wSegValid[k]
+                when {
+                    hp && hn -> {
+                        var mx = wSegNx[prev] + wSegNx[k]
+                        var mz = wSegNz[prev] + wSegNz[k]
+                        val ml = hypot(mx, mz)
+                        if (ml > 0.05f) {
+                            mx /= ml; mz /= ml
+                            val dot = mx * wSegNx[k] + mz * wSegNz[k]
+                            val scale = min(1.60f, 1f / max(0.55f, dot))
+                            wMiterNx[k] = mx * scale
+                            wMiterNz[k] = mz * scale
+                        } else {
+                            wMiterNx[k] = wSegNx[k]; wMiterNz[k] = wSegNz[k]
+                        }
+                    }
+                    hn -> { wMiterNx[k] = wSegNx[k]; wMiterNz[k] = wSegNz[k] }
+                    hp -> { wMiterNx[k] = wSegNx[prev]; wMiterNz[k] = wSegNz[prev] }
+                }
+            }
+
+            for (k in 0 until w.ptCount) {
+                if (!wSegValid[k]) continue
+                val kNext = (k + 1) % w.ptCount
+                val i0 = w.firstPt + k
+                val i1 = w.firstPt + kNext
+                val ax = map.waterPtsX[i0]; val az = map.waterPtsZ[i0]
+                val bx = map.waterPtsX[i1]; val bz = map.waterPtsZ[i1]
+                val segLen = hypot(bx - ax, bz - az)
+                val dx = (bx - ax) / segLen
+                val dz = (bz - az) / segLen
+                val nx = wSegNx[k]; val nz = wSegNz[k]
+                val mnx0 = wMiterNx[k]; val mnz0 = wMiterNz[k]
+                val mnx1 = wMiterNx[kNext]; val mnz1 = wMiterNz[kNext]
 
                 val stepLen = 14f
                 var s = 0f
                 while (s < segLen) {
                     val s0 = s; val s1 = min(segLen, s + stepLen)
+                    val t0 = s0 / segLen; val t1 = s1 / segLen
                     val ax0 = ax + dx * s0; val az0 = az + dz * s0
                     val bx0 = ax + dx * s1; val bz0 = az + dz * s1
+                    val n0x = mnx0 + (mnx1 - mnx0) * t0; val n0z = mnz0 + (mnz1 - mnz0) * t0
+                    val n1x = mnx0 + (mnx1 - mnx0) * t1; val n1z = mnz0 + (mnz1 - mnz0) * t1
                     val smx = 0.5f * (ax0 + bx0); val smz = 0.5f * (az0 + bz0)
                     s += stepLen
 
                     if (map.onBridge(smx, smz)) continue
                     if (overlapsOtherRoad(smx + nx * 2.8f, smz + nz * 2.8f, -1, RoadClass.RESIDENTIAL, riverRoadPad)) continue
 
-                    // Terracotta / red-brick riverside promenade (5.2m wide, y = 0.16f)
+                    // Terracotta / red-brick riverside promenade (5.2m wide, y = 0.16f) with seamless mitered corners
                     val promY = 0.16f
                     val pW = 5.2f
-                    val px0 = ax0 + nx * 0.45f; val pz0 = az0 + nz * 0.45f
-                    val px1 = bx0 + nx * 0.45f; val pz1 = bz0 + nz * 0.45f
-                    val qx0 = ax0 + nx * pW; val qz0 = az0 + nz * pW
-                    val qx1 = bx0 + nx * pW; val qz1 = bz0 + nz * pW
-                    roads.tri8(px0, promY, pz0, -1f, -1f, px1, promY, pz1, -1f, -1f, qx1, promY, qz1, -1f, -1f, 0.76f, 0.41f, 0.34f)
-                    roads.tri8(px0, promY, pz0, -1f, -1f, qx1, promY, qz1, -1f, -1f, qx0, promY, qz0, -1f, -1f, 0.76f, 0.41f, 0.34f)
+                    val px0 = ax0 + n0x * 0.45f; val pz0 = az0 + n0z * 0.45f
+                    val px1 = bx0 + n1x * 0.45f; val pz1 = bz0 + n1z * 0.45f
+                    val qx0 = ax0 + n0x * pW; val qz0 = az0 + n0z * pW
+                    val qx1 = bx0 + n1x * pW; val qz1 = bz0 + n1z * pW
+                    roads.tri8(px0, promY, pz0, -1f, -1f, px1, promY, pz1, -1f, -1f, qx1, promY, qz1, -1f, -1f, 0.66f, 0.35f, 0.28f)
+                    roads.tri8(px0, promY, pz0, -1f, -1f, qx1, promY, qz1, -1f, -1f, qx0, promY, qz0, -1f, -1f, 0.66f, 0.35f, 0.28f)
 
                     // Outer concrete curb on inland edge of promenade
-                    roads.tri8(qx0, 0.02f, qz0, -1f, -1f, qx1, 0.02f, qz1, -1f, -1f, qx1, promY, qz1, -1f, -1f, 0.74f, 0.73f, 0.70f)
-                    roads.tri8(qx0, 0.02f, qz0, -1f, -1f, qx1, promY, qz1, -1f, -1f, qx0, promY, qz0, -1f, -1f, 0.74f, 0.73f, 0.70f)
+                    roads.tri8(qx0, 0.01f, qz0, -1f, -1f, qx1, 0.01f, qz1, -1f, -1f, qx1, promY, qz1, -1f, -1f, 0.48f, 0.47f, 0.45f)
+                    roads.tri8(qx0, 0.01f, qz0, -1f, -1f, qx1, promY, qz1, -1f, -1f, qx0, promY, qz0, -1f, -1f, 0.48f, 0.47f, 0.45f)
 
                     // Low stone seawall & parapet railing at water edge (y = 0.0 .. 0.86m) + light coping cap (0.86 .. 0.94m)
                     val wH = 0.86f
                     val capH = 0.94f
                     // Water-facing vertical wall
-                    roads.tri8(ax0, 0.0f, az0, -1f, -1f, bx0, 0.0f, bz0, -1f, -1f, bx0, wH, bz0, -1f, -1f, 0.68f, 0.66f, 0.62f)
-                    roads.tri8(ax0, 0.0f, az0, -1f, -1f, bx0, wH, bz0, -1f, -1f, ax0, wH, az0, -1f, -1f, 0.68f, 0.66f, 0.62f)
+                    roads.tri8(ax0, 0.0f, az0, -1f, -1f, bx0, 0.0f, bz0, -1f, -1f, bx0, wH, bz0, -1f, -1f, 0.64f, 0.62f, 0.58f)
+                    roads.tri8(ax0, 0.0f, az0, -1f, -1f, bx0, wH, bz0, -1f, -1f, ax0, wH, az0, -1f, -1f, 0.64f, 0.62f, 0.58f)
                     // Land-facing parapet inner wall
-                    roads.tri8(px0, promY, pz0, -1f, -1f, px1, promY, pz1, -1f, -1f, px1, wH, pz1, -1f, -1f, 0.76f, 0.74f, 0.70f)
-                    roads.tri8(px0, promY, pz0, -1f, -1f, px1, wH, pz1, -1f, -1f, px0, wH, pz0, -1f, -1f, 0.76f, 0.74f, 0.70f)
+                    roads.tri8(px0, promY, pz0, -1f, -1f, px1, promY, pz1, -1f, -1f, px1, wH, pz1, -1f, -1f, 0.68f, 0.66f, 0.62f)
+                    roads.tri8(px0, promY, pz0, -1f, -1f, px1, wH, pz1, -1f, -1f, px0, wH, pz0, -1f, -1f, 0.68f, 0.66f, 0.62f)
                     // Top coping stone cap
-                    val cx0 = ax0 - nx * 0.06f; val cz0 = az0 - nz * 0.06f
-                    val cx1 = bx0 - nx * 0.06f; val cz1 = bz0 - nz * 0.06f
-                    val dx0 = ax0 + nx * 0.51f; val dz0 = az0 + nz * 0.51f
-                    val dx1 = bx0 + nx * 0.51f; val dz1 = bz0 + nz * 0.51f
-                    roads.tri8(cx0, capH, cz0, -1f, -1f, cx1, capH, cz1, -1f, -1f, dx1, capH, dz1, -1f, -1f, 0.85f, 0.83f, 0.79f)
-                    roads.tri8(cx0, capH, cz0, -1f, -1f, dx1, capH, dz1, -1f, -1f, dx0, capH, dz0, -1f, -1f, 0.85f, 0.83f, 0.79f)
+                    val cx0 = ax0 - n0x * 0.06f; val cz0 = az0 - n0z * 0.06f
+                    val cx1 = bx0 - n1x * 0.06f; val cz1 = bz0 - n1z * 0.06f
+                    val dx0 = ax0 + n0x * 0.51f; val dz0 = az0 + n0z * 0.51f
+                    val dx1 = bx0 + n1x * 0.51f; val dz1 = bz0 + n1z * 0.51f
+                    roads.tri8(cx0, capH, cz0, -1f, -1f, cx1, capH, cz1, -1f, -1f, dx1, capH, dz1, -1f, -1f, 0.78f, 0.76f, 0.72f)
+                    roads.tri8(cx0, capH, cz0, -1f, -1f, dx1, capH, dz1, -1f, -1f, dx0, capH, dz0, -1f, -1f, 0.78f, 0.76f, 0.72f)
                     // Coping edge lip
-                    roads.tri8(cx0, wH, cz0, -1f, -1f, cx1, wH, cz1, -1f, -1f, cx1, capH, cz1, -1f, -1f, 0.80f, 0.78f, 0.74f)
-                    roads.tri8(cx0, wH, cz0, -1f, -1f, cx1, capH, cz1, -1f, -1f, cx0, capH, cz0, -1f, -1f, 0.80f, 0.78f, 0.74f)
+                    roads.tri8(cx0, wH, cz0, -1f, -1f, cx1, wH, cz1, -1f, -1f, cx1, capH, cz1, -1f, -1f, 0.72f, 0.70f, 0.66f)
+                    roads.tri8(cx0, wH, cz0, -1f, -1f, cx1, capH, cz1, -1f, -1f, cx0, capH, cz0, -1f, -1f, 0.72f, 0.70f, 0.66f)
                 }
             }
         }
@@ -1339,6 +1491,7 @@ internal object WorldGeometryBuilder {
             } else {
                 clampf(floor(height / 3.3f + 0.5f), 1f, 12f).toInt()
             }
+            val bMeshStart = mesh.size
             val fh = height / floors
             val lightTop = (0.78f + 0.22f * SUN_DIR.y) * shadeBase
             val baseLight = (0.62f + 0.38f * max(0f, SUN_DIR.x)) * shadeBase
@@ -1630,6 +1783,15 @@ internal object WorldGeometryBuilder {
                     val a0 = 1.5707963f * i; val a1 = 1.5707963f * (i + 1)
                     val am = (a0 + a1) * 0.5f
                     face(cxs + cos(a0) * sr, czs + sin(a0) * sr, cxs + cos(a1) * sr, czs + sin(a1) * sr, yy, yy + 4.5f, cos(am), sin(am), 0f, kGold, lightTop)
+                }
+            }
+            val bBaseY = map.terrainY(cxs, czs) - 0.35f
+            if (bBaseY != 0f) {
+                var vi = bMeshStart
+                val arr = mesh.data
+                while (vi + 1 < mesh.size) {
+                    arr[vi + 1] += bBaseY
+                    vi += 8
                 }
             }
             count++

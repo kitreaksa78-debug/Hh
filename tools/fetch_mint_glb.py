@@ -147,7 +147,10 @@ BUILDING_EXCLUDE = (
     "furniture", "chair", "table", "bed", "sofa", "door", "window", "wall",
     "kit", "modular", "pack", "city", "block", "street", "bridge", "statue",
     "toy", "lego", "minecraft", "voxel", "pixel", "dollhouse", "birdhouse",
-    "doghouse", "treehouse", "greenhouse", "warehouse_kit", "destroyed", "burned"
+    "doghouse", "treehouse", "greenhouse", "warehouse_kit", "destroyed", "burned",
+    "lowpoly", "stylized", "cartoon", "isometric", "diorama", "abstract",
+    "billboard", "sign", "awning", "booth", "tent", "shed", "barn", "windmill",
+    "lighthouse", "pyramid", "cathedral"
 )
 
 def building_class(name):
@@ -169,7 +172,8 @@ TREE_EXCLUDE = (
     "surgeon", "worker", "climber", "lumberjack", "arborist", "gardener", "farmer",
     "ranger", "forester", "cutter", "man", "woman", "person", "people", "human",
     "character", "guy", "girl", "boy", "doctor", "nurse", "officer", "guard",
-    "pilot", "driver", "rider", "avatar", "npc"
+    "pilot", "driver", "rider", "avatar", "npc",
+    "lowpoly", "stylized", "cartoon", "leafless", "snow", "winter", "autumn", "bare"
 )
 
 def main():
@@ -281,9 +285,13 @@ def main():
         if any(w in nt for w in TREE_WORDS) or any(w in ct for w in ("tree", "trees")):
             tree_seen.add(url)
             trees.append((name, url, d))
-    palms = [r for r in trees if "palm" in tokens(r[0])]
-    others = [r for r in trees if "palm" not in tokens(r[0])]
-    chosen_trees = sorted(palms, key=lambda r: r[0].lower())[:2] + sorted(others, key=lambda r: r[0].lower())[:4]
+    def tree_score(rec):
+        t = set(tokens(rec[0]))
+        s = sum(2 for kw in ("realistic", "tropical", "palm", "coconut", "royal", "banana", "banyan", "leafy", "green") if kw in t)
+        return -s, rec[0].lower()
+    palms = sorted([r for r in trees if "palm" in tokens(r[0]) or "coconut" in tokens(r[0])], key=tree_score)
+    others = sorted([r for r in trees if r not in palms], key=tree_score)
+    chosen_trees = palms[:4] + others[:8]
 
     buildings, bld_seen = [], set()
     for d in walk(catalog):
@@ -304,7 +312,7 @@ def main():
     def bld_score(rec):
         t = set(tokens(rec[0]))
         s = 0
-        for kw in ("modern", "city", "urban", "house", "villa", "apartment", "office", "tower", "shop", "cafe", "hotel", "townhouse", "building"):
+        for kw in ("realistic", "photoreal", "modern", "city", "urban", "shophouse", "house", "villa", "apartment", "commercial", "office", "tower", "shop", "cafe", "hotel", "townhouse", "building"):
             if kw in t:
                 s += 2
         return -s, rec[0].lower()
@@ -373,11 +381,11 @@ def main():
 
     props, prop_seen = [], set()
     prop_keywords = {
-        "bench", "lamp", "streetlight", "lamppost", "lantern",
-        "fountain", "planter", "flowerbed", "gazebo", "hydrant",
+        "bench", "lamp", "streetlight", "lamppost", "pole", "utility",
+        "busstop", "signpost", "fountain", "planter", "flowerbed", "gazebo", "hydrant",
         "traffic", "stoplight", "boat", "speedboat", "yacht", "ferry", "kayak", "canoe"
     }
-    prop_exclude = {"human", "person", "man", "woman", "character", "anatomy", "toy", "lego", "cartoon", "minecraft", "voxel", "furniture", "bedroom", "sofa"}
+    prop_exclude = {"human", "person", "man", "woman", "character", "anatomy", "toy", "lego", "cartoon", "minecraft", "voxel", "furniture", "bedroom", "sofa", "pumpkin", "jack", "halloween", "lantern", "candle", "bowl", "cup", "mug", "plate", "food", "fruit", "vegetable", "spooky", "skull", "ghost", "cube", "box"}
     for d in walk(catalog):
         name = field(d, "name", "title", "label")
         url = field(d, "glbUrl", "glb_url", "downloadUrl", "download_url")
@@ -395,7 +403,7 @@ def main():
         t = set(tokens(name))
         if t & {"boat", "speedboat", "yacht", "ferry", "kayak", "canoe"}:
             return "boat"
-        if t & {"lamp", "streetlight", "lamppost", "lantern", "traffic", "stoplight"}:
+        if t & {"lamp", "streetlight", "lamppost", "traffic", "stoplight"}:
             return "lamp"
         if "bench" in t:
             return "bench"

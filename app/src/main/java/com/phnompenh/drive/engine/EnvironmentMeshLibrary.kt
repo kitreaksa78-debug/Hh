@@ -147,18 +147,18 @@ class EnvironmentMeshLibrary {
     private fun buildGrassTuftLODs(grp: LODGroup) {
         grp.name = "GrassTuft3D"
         grp.lodDistances[0] = 28f; grp.lodDistances[1] = 60f; grp.lodDistances[2] = 95f
-        val gDark = Materials.foliage(V3(0.13f, 0.38f, 0.11f))
-        val gMid = Materials.foliage(V3(0.18f, 0.49f, 0.15f))
-        val gTip = Materials.foliage(V3(0.25f, 0.58f, 0.18f))
+        val gDark = Materials.foliage(V3(0.11f, 0.23f, 0.08f))
+        val gMid = Materials.foliage(V3(0.17f, 0.33f, 0.10f))
+        val gTip = Materials.foliage(V3(0.27f, 0.40f, 0.14f))
         for (l in 0 until MeshLODLevel.LOD_COUNT) {
             val mb = MeshBuilder(grp.lods[l])
-            val blades = when (l) { 0 -> 12; 1 -> 7; 2 -> 4; else -> 3 }
+            val blades = when (l) { 0 -> 14; 1 -> 8; 2 -> 4; else -> 3 }
             for (i in 0 until blades) {
                 val ang = i * (TWO_PI_F / blades) + (i % 3) * 0.21f
-                val rad = if (i % 3 == 0) 0.04f else if (i % 3 == 1) 0.14f else 0.24f
-                val lean = 0.22f + (i % 4) * 0.12f
-                val bh = 0.28f + (i % 3) * 0.11f
-                val bw = 0.045f
+                val rad = if (i % 3 == 0) 0.05f else if (i % 3 == 1) 0.16f else 0.28f
+                val lean = 0.24f + (i % 4) * 0.13f
+                val bh = 0.32f + (i % 3) * 0.14f
+                val bw = 0.055f
                 val mat = when (i % 3) { 0 -> gDark; 1 -> gMid; else -> gTip }
                 mb.setMaterial(mat)
                 val ox = kotlin.math.cos(ang) * rad
@@ -580,20 +580,20 @@ class EnvironmentMeshLibrary {
                 if (segLen < 8f) continue
                 val nx = -dz / segLen
                 val nz = dx / segLen
-                val grassStep = if (r.cls <= RoadClass.SECONDARY) 10f else 18f
+                val grassStep = if (r.cls <= RoadClass.SECONDARY) 6.5f else 12f
                 val gn = (segLen / grassStep).toInt()
                 for (k in 0 until gn) {
-                    if (rnd() > 0.72f) continue
+                    if (rnd() > 0.84f) continue
                     val t = (k + rnd()) / max(1, gn)
                     val px = lerpf(ax, bx, t)
                     val pz = lerpf(az, bz, t)
                     val side = if (((k + ri) and 1) != 0) 1f else -1f
-                    val off = roadHalfW + 1.15f + rnd() * 1.4f
+                    val off = roadHalfW + 1.85f + rnd() * 2.4f
                     val gx = px + nx * off * side
                     val gz = pz + nz * off * side
-                    if (!insideAnyBuilding(map, gx, gz, 0.9f, tmp) && !map.isOnRoad(gx, gz, 0.45f) && !map.inWater(gx, gz)) {
-                        outProps.add(PropInstance(PropKind.GRASS_TUFT, V3(gx, 0f, gz), rnd() * 6.28f, 0.95f + rnd() * 0.70f))
-                        if (r.cls <= RoadClass.PRIMARY && (k % 3 == 0) && !insideAnyBuilding(map, gx, gz, 1.3f, tmp) && !map.isOnRoad(gx, gz, 1.1f)) {
+                    if (!insideAnyBuilding(map, gx, gz, 0.9f, tmp) && !map.isOnRoad(gx, gz, 1.75f) && !map.inWater(gx, gz)) {
+                        outProps.add(PropInstance(PropKind.GRASS_TUFT, V3(gx, 0f, gz), rnd() * 6.28f, 0.95f + rnd() * 0.80f))
+                        if (r.cls <= RoadClass.PRIMARY && (k % 4 == 0) && !insideAnyBuilding(map, gx, gz, 1.3f, tmp) && !map.isOnRoad(gx, gz, 2.0f)) {
                             outProps.add(PropInstance(PropKind.SHRUB, V3(gx, 0f, gz), rnd() * 6.28f, 0.95f + rnd() * 0.45f))
                         }
                     }
@@ -710,6 +710,13 @@ class EnvironmentMeshLibrary {
             }
         }
 
+        for (i in outProps.indices) {
+            val p = outProps[i]
+            val ty = map.terrainY(p.pos.x, p.pos.z)
+            if (p.pos.y < 0.25f && ty > 0.01f) {
+                outProps[i] = PropInstance(p.kind, V3(p.pos.x, ty + p.pos.y, p.pos.z), p.yaw, p.scale)
+            }
+        }
         outPowerLines.computeBounds()
         outBridges.computeBounds()
     }

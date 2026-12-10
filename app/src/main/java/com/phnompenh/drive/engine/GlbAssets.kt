@@ -212,7 +212,9 @@ object GlbLibraryBuilder {
                     }
                     if (group == "vehicles") {
                         val vTokens = tokens((classHint ?: "") + " " + name)
-                        val badVeh = vTokens.any {
+                        val vLower = ((classHint ?: "") + " " + name).lowercase()
+                        val badVehPhrase = listOf("bel air", "hot rod", "rat rod", "model a", "model t", "tail fin", "tailfin").any { vLower.contains(it) }
+                        val badVeh = badVehPhrase || vTokens.any {
                             (it.length == 4 && (it.startsWith("19") || it.endsWith("0s"))) ||
                             it in setOf(
                                 "mail", "postal", "post", "usps", "ups", "fedex", "gift", "present",
@@ -272,9 +274,20 @@ object GlbLibraryBuilder {
                         }
                         "props" -> {
                             val pt = tokens((classHint ?: "") + " " + name)
+                            val badProp = pt.any {
+                                it in setOf(
+                                    "pumpkin", "jack", "halloween", "lantern", "candle", "bowl",
+                                    "cup", "mug", "plate", "food", "fruit", "spooky", "skull", "ghost",
+                                    "cube", "box", "crate", "furniture", "sofa", "chair", "table"
+                                )
+                            }
+                            if (badProp) {
+                                log.add("$file ($name): skipped non-urban/halloween prop")
+                                continue
+                            }
                             when {
                                 pt.any { it in setOf("boat", "speedboat", "yacht", "ferry", "kayak", "canoe") } -> GlbKind.BOAT
-                                pt.any { it in setOf("lamp", "streetlight", "lamppost", "lantern", "traffic", "stoplight") } -> GlbKind.LAMP
+                                pt.any { it in setOf("lamp", "streetlight", "lamppost", "traffic", "stoplight") } -> GlbKind.LAMP
                                 pt.contains("bench") -> GlbKind.BENCH
                                 else -> GlbKind.PARK_PROP
                             }
@@ -314,6 +327,10 @@ object GlbLibraryBuilder {
                         }
                         var tris = 0
                         for (p in built.parts) tris += p.mesh.idxCount / 3
+                        if ((GlbKind.isBuilding(kind) || GlbKind.isProp(kind)) && tris < 40) {
+                            log.add("$file ($name): skipped low-detail box/cube ($tris tris)")
+                            continue
+                        }
                         log.add(
                             "$file ($name): kind=$kind parts=${built.parts.size} tris=$tris " +
                                 "size=${fmt(built.width)}x${fmt(built.height)}x${fmt(built.length)} m"
