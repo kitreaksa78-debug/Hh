@@ -12,10 +12,12 @@ from scipy.spatial import cKDTree
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / 'app/src/main/assets'
 MANIFEST = ASSETS / 'models/mint/manifest.json'
+PROPS_MANIFEST = ROOT / 'mint_assets/props_manifest.json'
 OVERRIDES = ROOT / 'tools/model_overrides.json'   # {"Model Name": yaw_degrees}
 ATLAS, PAD, MAX_REPEAT = 2048, 8, 4
 PEOPLE_FACES = (9000, 2500, 900)        # player / near / far; rebuilt on the CPU every frame
 VEHICLE_FACES = (16000, 6000, 1800)     # LOD0..2
+PROP_FACES = (3200, 1300, 480)          # street furniture: LOD0..2
 CTYPE = {5120: 'i1', 5121: 'u1', 5122: '<i2', 5123: '<u2', 5125: '<u4', 5126: '<f4'}
 NCOMP = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
 
@@ -173,7 +175,7 @@ def load_parts(path):
     return parts
 
 
-def fit(parts, kind, yaw_deg):
+def fit(parts, kind, yaw_deg, height=None):
     def bounds():
         a = np.concatenate([p['v'][np.unique(p['f'])] for p in parts])
         return a.min(0), a.max(0)
@@ -187,7 +189,12 @@ def fit(parts, kind, yaw_deg):
         p['v'], p['n'] = p['v'] @ r.T, p['n'] @ r.T
     lo, hi = bounds()
     ext = hi - lo
-    scale = 1.72 / max(ext[1], 1e-5) if kind == 'people' else 4.2 / max(ext[2], 1e-5)
+    if kind == 'people':
+        scale = 1.72 / max(ext[1], 1e-5)
+    elif height:          # props carry their real-world height in the manifest
+        scale = float(height) / max(ext[1], 1e-5)
+    else:
+        scale = 4.2 / max(ext[2], 1e-5)
     shift = np.array([(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2])
     for p in parts:
         p['v'] = (p['v'] - shift) * scale
@@ -320,24 +327,49 @@ def write_pack(path, models, human=False):
     path.write_bytes(out)
 
 
+def write_colors(path, models, atlas):
+    """Per-vertex RGB sampled from the baked atlas, so the renderer can shade
+    GLB props with their real material colours and no texture binding."""
+    px = np.asarray(atlas.convert('RGB'), np.uint8)
+    h, w = px.shape[:2]
+    out = bytearray(struct.pack('<I', len(models)))
+    for lods in models:
+        out += struct.pack('<I', len(lods))
+        for v, n, uv, idx in lods:
+            c = np.clip(uv, 0, 1)
+            xs = np.clip((c[:, 0] * (w - 1)).astype(np.int64), 0, w - 1)
+            ys = np.clip((c[:, 1] * (h - 1)).astype(np.int64), 0, h - 1)
+            out += struct.pack('<I', len(v)) + px[ys, xs].tobytes()
+    path.write_bytes(bytes(out))
+
+
 def main():
     manifest = json.loads(MANIFEST.read_text(encoding='utf-8'))
+    props = (json.loads(PROPS_MANIFEST.read_text(encoding='utf-8'))
+             if PROPS_MANIFEST.is_file() else {'props': []})
     yaws = json.loads(OVERRIDES.read_text()) if OVERRIDES.is_file() else {}
     (ASSETS / 'tex').mkdir(parents=True, exist_ok=True)
     for group, budgets, pack, atlas_name in (
             ('people', PEOPLE_FACES, 'human_pack.pppack', 'human_pack_atlas.png'),
-            ('vehicles', VEHICLE_FACES, 'vehicle_pack.pppack', 'vehicle_pack_atlas.png')):
+            ('vehicles', VEHICLE_FACES, 'vehicle_pack.pppack', 'vehicle_pack_atlas.png'),
+            ('props', PROP_FACES, 'prop_pack.pppack', 'prop_pack_atlas.png')):
+        recs = (props if group == 'props' else manifest).get(group, [])
+        if not recs:
+            print(f'{group}: no manifest entries, keeping the committed pack')
+            continue
         models = []
-        for rec in manifest.get(group, []):
+        for rec in recs:
             try:
                 parts = load_parts(ASSETS / rec['file'])
-                fit(parts, group, yaws.get(rec['name']))
+                fit(parts, group, yaws.get(rec['name']), rec.get('height'))
                 models.append((rec, parts))
             except Exception as e:
                 print(f"WARNING: skipped {rec['name']}: {e}")
         if not models:
-            raise SystemExit(f'No usable {group} GLB')
-        bake_atlas([p for _, p in models]).save(ASSETS / 'tex' / atlas_name)
+            print(f'{group}: no usable GLB, keeping the committed pack')
+            continue
+        atlas = bake_atlas([p for _, p in models])
+        atlas.save(ASSETS / 'tex' / atlas_name)
         lods = []
         for rec, parts in models:
             lods.append([build_lod(parts, b) for b in budgets])
@@ -348,6 +380,9 @@ def main():
         if group == 'people':
             (ASSETS / 'human_real.ppmesh').write_bytes(
                 b'PPMESH01' + struct.pack('<I', 1) + write_lod(lods[0][0], True))
+        if group == 'props':
+            write_colors(ASSETS / 'prop_colors.bin', lods, atlas)
+            print(f'props: {len(lods)} models -> {pack} + prop_colors.bin')
     print('Done')
 
 
