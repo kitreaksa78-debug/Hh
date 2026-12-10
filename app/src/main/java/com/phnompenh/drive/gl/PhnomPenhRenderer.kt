@@ -1074,7 +1074,7 @@ class PhnomPenhRenderer(
 
         inputController.consumeInto(inputState, hudState)
         game.update(dt, inputState)
-        hudState.steer = hudState.steerSmooth
+        hudState.steer = game.steerSmooth
         hudState.throttle = inputState.throttle
         hudState.brake = inputState.brake
 
