@@ -10,6 +10,7 @@ import com.phnompenh.drive.engine.clampf
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
@@ -688,6 +689,8 @@ internal object WorldGeometryBuilder {
                 val py = 0.13f
                 roads.tri8(x0i, py, z0i, -1f, -1f, x1i, py, z1i, -1f, -1f, x1o, py, z1o, -1f, -1f, 0.72f, 0.48f, 0.40f)
                 roads.tri8(x0i, py, z0i, -1f, -1f, x1o, py, z1o, -1f, -1f, x0o, py, z0o, -1f, -1f, 0.72f, 0.48f, 0.40f)
+                val ly = 0.09f
+                roads.tri8(cxP, ly, czP, -1f, -1f, x0i, ly, z0i, -1f, -1f, x1i, ly, z1i, -1f, -1f, 0.16f, 0.48f, 0.15f)
             }
         }
         return roads
@@ -852,9 +855,146 @@ internal object WorldGeometryBuilder {
         V3(0.74f, 0.72f, 0.70f)  // Urban concrete taupe
     )
 
-    fun buildChunk(map: MapData, cx: Int, cz: Int, upload: DirectUploadScratch): ChunkGpu {
+    /**
+     * Computes oriented bounding box fit for a GLB building strictly inside [0.88] of its parcel
+     * so adjacent buildings never overlap or protrude onto roads.
+     * outFit: [0]=cx, [1]=cz, [2]=yaw, [3]=fitW, [4]=height, [5]=fitL, [6]=cat (0=house,1=shop,2=tower,3=building)
+     */
+    internal fun computeGlbBuildingFit(
+        map: MapData, index: Int, px: FloatVec, pz: FloatVec, outFit: FloatArray
+    ): Boolean {
+        val b = map.buildings[index]
+        val n = b.ptCount
+        if (n < 3) return false
+        px.clear(); pz.clear()
+        var cxs = 0f; var czs = 0f
+        for (k in 0 until n) {
+            val ptx = map.buildPtsX[b.firstPt + k]
+            val ptz = map.buildPtsZ[b.firstPt + k]
+            px.push(ptx); pz.push(ptz)
+            cxs += ptx; czs += ptz
+        }
+        cxs /= n; czs /= n
+
+        var area2 = 0f
+        var bestLen2 = -1f
+        var ux = 1f; var uz = 0f
+        for (k in 0 until n) {
+            val k2 = (k + 1) % n
+            val x0 = px.data[k]; val z0 = pz.data[k]
+            val x1 = px.data[k2]; val z1 = pz.data[k2]
+            area2 += x0 * z1 - x1 * z0
+            val dx = x1 - x0; val dz = z1 - z0
+            val l2 = dx * dx + dz * dz
+            if (l2 > bestLen2) {
+                bestLen2 = l2
+                val l = kotlin.math.sqrt(max(1e-6f, l2))
+                ux = dx / l; uz = dz / l
+            }
+        }
+        val footprintArea = abs(area2) * 0.5f
+        if (footprintArea < 24f) return false
+
+        val vx = -uz; val vz = ux
+        var minU = Float.MAX_VALUE; var maxU = -Float.MAX_VALUE
+        var minV = Float.MAX_VALUE; var maxV = -Float.MAX_VALUE
+        for (k in 0 until n) {
+            val dx = px.data[k] - cxs
+            val dz = pz.data[k] - czs
+            val pu = dx * ux + dz * uz
+            val pv = dx * vx + dz * vz
+            if (pu < minU) minU = pu; if (pu > maxU) maxU = pu
+            if (pv < minV) minV = pv; if (pv > maxV) maxV = pv
+        }
+        val spanU = maxU - minU
+        val spanV = maxV - minV
+        if (spanU < 4.5f || spanV < 4.5f || spanU > 42f || spanV > 42f) return false
+        val aspect = max(spanU, spanV) / min(spanU, spanV)
+        if (aspect > 2.3f) return false
+        val fillRatio = footprintArea / max(1f, spanU * spanV)
+        if (fillRatio < 0.74f) return false
+
+        val bName = if (b.nameOff >= 0) map.name(b.nameOff).lowercase() else ""
+        val isTemple = b.kind == BuildingKind.TEMPLE ||
+            bName.contains("wat ") || bName.contains("វត្ត") || bName.contains("pagoda") ||
+            bName.contains("ព្រះទីនាំង") || bName.contains("វិហារ") || bName.contains("mondop")
+        if (isTemple) return false
+        val isGovHeritage = b.kind == BuildingKind.GOVERNMENT || b.kind == BuildingKind.SCHOOL ||
+            bName.contains("ក្រសួង") || bName.contains("សាលារាជធានី") || bName.contains("ប្រៃសណីយ៍") ||
+            bName.contains("ស្ថានីយ៍") || bName.contains("embassy") || bName.contains("ស្ថានទូត") ||
+            bName.contains("chaktomuk") || bName.contains("ចតុមុខ")
+        val isNamedHouse = b.kind == BuildingKind.RESIDENTIAL ||
+            bName.contains("house") || bName.contains("villa") || bName.contains("ផ្ទះ")
+        val isNamedTower = bName.contains("vattanac") || bName.contains("canadia") ||
+            bName.contains("exchange") || bName.contains("morgan") || bName.contains("peak")
+
+        var hh = (index.toLong() * 2654435761L) and 0xFFFFFFFFL
+        hh = hh xor (hh ushr 13)
+        hh = (hh * 2246822519L) and 0xFFFFFFFFL
+        hh = hh xor (hh ushr 15)
+        if ((hh and 3L) == 0L) return false // Keep ~25% procedural variety mixed with ~75% GLB buildings
+
+        val cbdDist = hypot(cxs, czs)
+        val inHeritageZone = (cxs in -240f..640f && czs in -1180f..240f) || cbdDist < 340f
+        val inDaunPenhCbd = (cxs in -1550f..-550f && czs in -2150f..-1180f)
+        val inBkkKohPich = (cxs in -450f..1700f && czs in 240f..1450f) ||
+            (cxs in 820f..1720f && czs in -220f..960f)
+        val inHighRiseZone = inDaunPenhCbd || inBkkKohPich
+        val hv = ((hh ushr 9) and 1023L).toInt()
+        var height = b.height
+        val isDefaultPlaceholder = abs(height - 10f) < 0.05f
+        if (isNamedTower) {
+            height = if (!isDefaultPlaceholder && b.height > 20f) b.height else max(48f, b.levels.coerceAtLeast(24) * 3.8f)
+        } else if (isGovHeritage) {
+            height = if (!isDefaultPlaceholder && b.height > 12f) min(b.height, 22f) else 7.2f + (hv % 3) * 2.1f
+        } else if (!isDefaultPlaceholder && b.height > 12f) {
+            height = if (inHeritageZone && b.height > 24f) 14f + (hv % 4) * 2.2f else b.height
+        } else if (b.levels >= 4 && !isNamedHouse) {
+            val lvlH = b.levels * 3.25f
+            height = if (inHeritageZone) min(lvlH, 16f) else if (inHighRiseZone) min(lvlH, 95f) else min(lvlH, 32f)
+        } else {
+            height = when {
+                footprintArea < 95f -> 3.8f + (hv % 4) * 1.05f
+                footprintArea < 260f -> when {
+                    isNamedHouse || inHeritageZone -> 5.8f + (hv % 4) * 1.45f
+                    inHighRiseZone -> 7.2f + (hv % 5) * 1.65f
+                    else -> 6.0f + (hv % 4) * 1.50f
+                }
+                footprintArea < 460f -> when {
+                    inHeritageZone -> 7.4f + (hv % 4) * 1.6f
+                    inHighRiseZone -> 10.8f + (hv % 6) * 2.4f
+                    else -> 8.5f + (hv % 5) * 1.8f
+                }
+                else -> when {
+                    inHeritageZone -> 8.6f + (hv % 4) * 1.8f
+                    inHighRiseZone && (hv % 5) == 0 -> 26.0f + (hv % 12) * 4.5f
+                    inHighRiseZone -> 13.5f + (hv % 6) * 3.0f
+                    else -> 10.5f + (hv % 5) * 2.4f
+                }
+            }
+        }
+        if (height < 3.5f || height > 65f) return false
+
+        val midU = (minU + maxU) * 0.5f
+        val midV = (minV + maxV) * 0.5f
+        outFit[0] = cxs + ux * midU + vx * midV
+        outFit[1] = czs + uz * midU + vz * midV
+        outFit[2] = atan2(ux, uz)
+        outFit[3] = spanU * 0.88f
+        outFit[4] = height
+        outFit[5] = spanV * 0.88f
+        outFit[6] = when {
+            height > 18f || isNamedTower -> 2f // tower
+            b.kind == BuildingKind.SHOP || b.kind == BuildingKind.MARKET -> 1f // shop
+            isNamedHouse || height <= 9.5f -> 0f // house
+            else -> 3f // general building
+        }
+        return true
+    }
+
+    fun buildChunk(map: MapData, cx: Int, cz: Int, upload: DirectUploadScratch, hasGlbBuildings: Boolean = false): ChunkGpu {
         val mesh = FloatVec(16384)
-        val count = buildChunkVertices(map, cx, cz, mesh)
+        val count = buildChunkVertices(map, cx, cz, mesh, hasGlbBuildings)
         val cell = map.grid.cellSize
         val vbo = if (mesh.size > 0) upload.uploadNewVbo(mesh.data, mesh.size, GLES30.GL_STATIC_DRAW) else 0
         val vertCount = mesh.vertCount8
@@ -868,7 +1008,8 @@ internal object WorldGeometryBuilder {
         )
     }
 
-    internal fun buildChunkVertices(map: MapData, cx: Int, cz: Int, mesh: FloatVec): Int {
+    internal fun buildChunkVertices(map: MapData, cx: Int, cz: Int, mesh: FloatVec, hasGlbBuildings: Boolean = false): Int {
+        val glbFitTmp = if (hasGlbBuildings) FloatArray(7) else null
         var count = 0
         val px = FloatVec(64)
         val pz = FloatVec(64)
@@ -900,6 +1041,10 @@ internal object WorldGeometryBuilder {
         val kRoofZinc = 15
 
         map.grid.forEachInCell(cx, cz) { index ->
+            if (glbFitTmp != null && computeGlbBuildingFit(map, index, px, pz, glbFitTmp)) {
+                count++
+                return@forEachInCell
+            }
             val b = map.buildings[index]
             val n = b.ptCount
             if (n < 3) return@forEachInCell
@@ -966,39 +1111,23 @@ internal object WorldGeometryBuilder {
                 val lvlH = b.levels * 3.25f
                 height = if (inHeritageZone) min(lvlH, 16f) else if (inHighRiseZone) min(lvlH, 95f) else min(lvlH, 32f)
             } else {
-                // Realistic Phnom Penh low-and-high skyline variation (1-story homes to multi-story shophouses & towers)
-                val hMix = (hv % 10)
                 height = when {
-                    footprintArea < 95f -> when {
-                        hMix < 4 -> 3.4f + (hv % 3) * 0.55f        // 1-story Khmer house
-                        hMix < 8 -> 6.4f + (hv % 3) * 1.15f        // 2-story shophouse
-                        else -> 9.8f + (hv % 3) * 1.45f            // 3-story narrow townhouse
-                    }
+                    footprintArea < 95f -> 3.8f + (hv % 4) * 1.05f
                     footprintArea < 260f -> when {
-                        isNamedHouse || inHeritageZone ->
-                            if (hMix < 3) 4.2f + (hv % 3) * 0.7f else 7.2f + (hv % 4) * 1.75f
-                        inHighRiseZone -> when {
-                            hMix < 2 -> 4.6f + (hv % 2) * 0.9f
-                            hMix < 7 -> 8.2f + (hv % 5) * 2.1f
-                            else -> 16.5f + (hv % 5) * 3.2f
-                        }
-                        else -> if (hMix < 3) 4.2f + (hv % 3) * 0.8f else 7.4f + (hv % 5) * 1.95f
+                        isNamedHouse || inHeritageZone -> 5.8f + (hv % 4) * 1.45f
+                        inHighRiseZone -> 7.2f + (hv % 5) * 1.65f
+                        else -> 6.0f + (hv % 4) * 1.50f
                     }
                     footprintArea < 460f -> when {
-                        inHeritageZone -> 7.2f + (hv % 5) * 1.85f
-                        inHighRiseZone -> when {
-                            hMix < 2 -> 7.8f + (hv % 3) * 1.5f
-                            hMix < 7 -> 13.5f + (hv % 5) * 2.8f
-                            else -> 26.0f + (hv % 7) * 4.2f
-                        }
-                        else -> if (hMix < 3) 6.8f + (hv % 3) * 1.2f else 10.8f + (hv % 6) * 2.4f
+                        inHeritageZone -> 7.4f + (hv % 4) * 1.6f
+                        inHighRiseZone -> 10.8f + (hv % 6) * 2.4f
+                        else -> 8.5f + (hv % 5) * 1.8f
                     }
                     else -> when {
-                        inHeritageZone -> 8.4f + (hv % 5) * 2.0f
-                        inHighRiseZone && (hv % 4) == 0 -> 28.0f + (hv % 12) * 4.4f
-                        inHighRiseZone -> 15.5f + (hv % 7) * 3.2f
-                        (hv % 6) == 0 -> 20.5f + (hv % 6) * 3.0f
-                        else -> 10.5f + (hv % 6) * 2.6f
+                        inHeritageZone -> 8.6f + (hv % 4) * 1.8f
+                        inHighRiseZone && (hv % 5) == 0 -> 26.0f + (hv % 12) * 4.5f
+                        inHighRiseZone -> 13.5f + (hv % 6) * 3.0f
+                        else -> 10.5f + (hv % 5) * 2.4f
                     }
                 }
             }
@@ -1035,20 +1164,30 @@ internal object WorldGeometryBuilder {
             val tile = when {
                 isTemple -> 5
                 isIndustrial -> 7
-                isHighRise -> if ((bh and 1L) != 0L) 6 else 2
-                isCommercialMid -> when (((bh ushr 2) % 3L).toInt()) {
-                    0 -> 2
-                    1 -> 1
+                isHighRise -> when (((bh ushr 2) % 3L).toInt()) {
+                    0 -> 6
+                    1 -> 2
+                    else -> 1
+                }
+                isCommercialMid -> when (((bh ushr 2) % 5L).toInt()) {
+                    0 -> 1 // Balcony apartment facade
+                    1 -> 4 // Shuttered heritage/urban facade
+                    2 -> 0 // Phnom Penh shophouse grilled windows
+                    3 -> 2 // Office glass grid
                     else -> 6
                 }
-                isGovHeritage || inHeritageZone -> if (((bh ushr 4) and 1L) != 0L) 4 else 0
+                isGovHeritage || inHeritageZone -> when (((bh ushr 4) % 3L).toInt()) {
+                    0 -> 4
+                    1 -> 0
+                    else -> 1
+                }
                 else -> when (archStyle) {
                     0 -> 0 // Classic Phnom Penh shophouse grilled windows + AC unit
                     1 -> 1 // Modern townhouse / apartment balcony
                     2 -> 4 // French-Khmer shuttered villa / house
-                    3 -> 2 // Urban mid-rise window grid
-                    4 -> 3 // Shuttered/commercial ground-style window
-                    else -> if ((bh and 1L) == 0L) 0 else 1
+                    3 -> 3 // Commercial shuttered window
+                    4 -> if ((bh2 and 1L) == 0L) 0 else 4
+                    else -> if ((bh and 1L) == 0L) 1 else 0
                 }
             }
             val altUpperTile = when (tile) {
@@ -1103,7 +1242,7 @@ internal object WorldGeometryBuilder {
                 } else {
                     kKhmerWallPal[((bh ushr 11) % kKhmerWallPal.size.toLong()).toInt()]
                 }
-                wallCol = tintJitter(baseWall, bh, 0.085f, 0.16f)
+                wallCol = tintJitter(baseWall, bh, 0.135f, 0.24f)
                 val hasTwoToneGround = ((bh2 ushr 5) % 3L) != 0L
                 groundWallCol = if (hasTwoToneGround) {
                     val gStyle = ((bh2 ushr 7) % 3L).toInt()
@@ -1215,7 +1354,7 @@ internal object WorldGeometryBuilder {
             val sillFrac = 0.14f + hFrac(bh2, 32) * 0.18f
             val headFrac = 0.08f + hFrac(bh2, 40) * 0.10f
             val mirrorAltBay = ((bh2 ushr 3) and 1L) != 0L
-            val solidCornerBays = !isHighRise && !isTemple && ((bh2 ushr 4) % 3L) == 0L
+            val pierMode = if (isTemple) 0 else ((bh2 ushr 4) % 4L).toInt()
             val topFloorBand = floors >= 3 && ((bh2 ushr 6) and 1L) != 0L
 
             for (k in 0 until n) {
@@ -1255,7 +1394,12 @@ internal object WorldGeometryBuilder {
                     val t1 = (sg + 1).toFloat() / segs
                     val sx0 = wx0 + (wx1 - wx0) * t0; val sz0 = wz0 + (wz1 - wz0) * t0
                     val sx1 = wx0 + (wx1 - wx0) * t1; val sz1 = wz0 + (wz1 - wz0) * t1
-                    val isCornerSolid = solidCornerBays && segs >= 3 && (sg == 0 || sg == segs - 1)
+                    val isCornerSolid = segs >= 3 && when (pierMode) {
+                        1 -> (sg == 0 || sg == segs - 1)
+                        2 -> (sg % 3 == 1)
+                        3 -> (sg % 2 == 1 && !isHighRise)
+                        else -> false
+                    }
                     val flipBayU = mirrorAltBay && ((sg and 1) == 1)
 
                     for (f in 0 until floors) {
@@ -1284,7 +1428,7 @@ internal object WorldGeometryBuilder {
                         face(sx0, sz0, sx1, sz1, winHi, y1, nx, nz, trimOut, kTrim, light * 0.90f)
                         ledge(sx0, sz0, sx1, sz1, y1, nx, nz, trimOut, kTrim, lightTop)
                         ledge(sx0, sz0, sx1, sz1, winHi, nx, nz, trimOut, kTrim, lightDown)
-                        if (isGround && showAwning && (!solidCornerBays || sg != 0 || ((bh ushr 9) and 1L) == 0L)) {
+                        if (isGround && showAwning && (pierMode == 0 || sg != 0 || ((bh ushr 9) and 1L) == 0L)) {
                             faceC(sx0, sz0, sx1, sz1, awningY0, awningY1, nx, nz, awningOut, kTrim, light * 0.94f, awningCol)
                             ledge(sx0, sz0, sx1, sz1, awningY1, nx, nz, awningOut, kTrim, lightTop)
                             ledge(sx0, sz0, sx1, sz1, awningY0, nx, nz, awningOut, kTrim, lightDown)

@@ -430,6 +430,7 @@ class PhnomPenhRenderer(
     private var uPbrNormTex = -1; private var uPbrSurfTex = -1; private var uPbrShadowTex = -1
     private var uPbrPaint = -1; private var uPbrUsePaint = -1
     private var uPbrAlbedoTex = -1; private var uPbrAlbedoMode = -1
+    private var uPbrWindTime = -1; private var uPbrWindAmp = -1
     private var uShadMvp = -1
 
     // Textures
@@ -461,6 +462,17 @@ class PhnomPenhRenderer(
     private val glbPeople = ArrayList<GlbGpuModel>()
     private val glbTrees = ArrayList<GlbGpuModel>()
     private val glbPalms = ArrayList<GlbGpuModel>()
+    private class GlbBuildingPlacement(
+        val modelIdx: Int,
+        val x: Float, val z: Float,
+        val yaw: Float,
+        val sx: Float, val sy: Float, val sz: Float
+    )
+    private val glbBuildings = ArrayList<GlbGpuModel>()
+    private val glbHouseIds = ArrayList<Int>()
+    private val glbShopIds = ArrayList<Int>()
+    private val glbTowerIds = ArrayList<Int>()
+    private val glbBuildingPlacements = ArrayList<GlbBuildingPlacement>()
     private val glbVehicles = Array(VehicleModel.COUNT) { ArrayList<GlbGpuModel>() }
     private var glbVehicleTotal = 0
 
@@ -696,6 +708,7 @@ class PhnomPenhRenderer(
         vehGpu.clear()
         vehPackGpu.clear()
         glbPeople.clear(); glbPeopleSrc.clear(); glbTrees.clear(); glbPalms.clear()
+        glbBuildings.clear(); glbHouseIds.clear(); glbShopIds.clear(); glbTowerIds.clear(); glbBuildingPlacements.clear()
         for (l in glbVehicles) l.clear()
         glbVehicleTotal = 0
         landmarkGpu.clear()
@@ -815,6 +828,8 @@ class PhnomPenhRenderer(
         uPbrUsePaint = GLES30.glGetUniformLocation(pbrProg, "uUsePaint")
         uPbrAlbedoTex = GLES30.glGetUniformLocation(pbrProg, "uAlbedoTex")
         uPbrAlbedoMode = GLES30.glGetUniformLocation(pbrProg, "uAlbedoMode")
+        uPbrWindTime = GLES30.glGetUniformLocation(pbrProg, "uWindTime")
+        uPbrWindAmp = GLES30.glGetUniformLocation(pbrProg, "uWindAmp")
         uShadMvp = GLES30.glGetUniformLocation(shadowProg, "uMVP")
 
         facadeTex = loadTextureAsset("tex/facade_atlas.pptex")
@@ -1506,7 +1521,7 @@ class PhnomPenhRenderer(
                 var c = chunks[key]
                 if (c == null) {
                     if (dist > 130f && builtThisFrame >= 4) continue
-                    c = WorldGeometryBuilder.buildChunk(map, cx, cz, upload)
+                    c = WorldGeometryBuilder.buildChunk(map, cx, cz, upload, glbBuildings.isNotEmpty())
                     chunks[key] = c
                     if (dist > 130f) builtThisFrame++
                 }
@@ -1570,6 +1585,15 @@ class PhnomPenhRenderer(
         for (m in data.people) { glbPeopleSrc.add(m); glbPeople.add(uploadGlbModel(m)) }
         for (m in data.trees) glbTrees.add(uploadGlbModel(m))
         for (m in data.palms) glbPalms.add(uploadGlbModel(m))
+        for (m in data.buildings) {
+            val idx = glbBuildings.size
+            glbBuildings.add(uploadGlbModel(m))
+            when (m.kind) {
+                GlbKind.HOUSE -> glbHouseIds.add(idx)
+                GlbKind.SHOP -> glbShopIds.add(idx)
+                GlbKind.TOWER -> glbTowerIds.add(idx)
+            }
+        }
         for (k in 0 until VehicleModel.COUNT) {
             for (m in data.vehicles[k]) {
                 glbVehicles[k].add(uploadGlbModel(m))
@@ -1578,7 +1602,7 @@ class PhnomPenhRenderer(
         }
         Log.i(
             TAG,
-            "GLB loaded: people=${glbPeople.size} trees=${glbTrees.size} palms=${glbPalms.size} vehicles=$glbVehicleTotal"
+            "GLB loaded: people=${glbPeople.size} trees=${glbTrees.size} palms=${glbPalms.size} buildings=${glbBuildings.size} vehicles=$glbVehicleTotal"
         )
     }
 
@@ -1750,7 +1774,10 @@ class PhnomPenhRenderer(
             }
             val dx = game.px + s * fwdOff - c * sideOff
             val dz = game.pz + c * fwdOff + s * sideOff
-            val rootMat = M4.translate(dx, baseY, dz) * M4.rotY(game.heading)
+            val riderRoll = if (game.model == VehicleModel.MOTO) {
+                -game.steer * clampf(abs(game.speed) / 10f, 0f, 1f) * 0.26f
+            } else 0f
+            val rootMat = M4.translate(dx, baseY, dz) * (M4.rotY(game.heading) * M4.rotZ(riderRoll))
             if (src != null) {
                 drawAnimatedGlbPerson(src, gpu, rootMat, CharAnimState.DRIVE, game.elapsed, vp)
             }
@@ -1768,7 +1795,7 @@ class PhnomPenhRenderer(
             val src = glbPeopleSrc.getOrNull(idx)
             rendered++
             val gy = game.map.roadSurfaceY(p.x, p.z)
-            if (src != null && d2 < 20f * 20f && animPeds < 6) {
+            if (src != null && d2 < 32f * 32f && animPeds < 10) {
                 animPeds++
                 val st = if (p.running || p.speed > 2.4f) CharAnimState.RUN else CharAnimState.WALK
                 val rootMat = M4.translate(p.x, gy, p.z) * M4.rotY(p.heading)
@@ -1797,6 +1824,27 @@ class PhnomPenhRenderer(
         envLib.populateFromMap(game.map, propInstances, powerLines, bridges)
         uploadGpuMesh(powerLines, powerLinesGpu)
         uploadGpuMesh(bridges, bridgesGpu)
+        glbBuildingPlacements.clear()
+        if (glbBuildings.isNotEmpty()) {
+            val pxTmp = FloatVec(64)
+            val pzTmp = FloatVec(64)
+            val fit = FloatArray(7)
+            for (bi in game.map.buildings.indices) {
+                if (!WorldGeometryBuilder.computeGlbBuildingFit(game.map, bi, pxTmp, pzTmp, fit)) continue
+                val cat = fit[6].toInt()
+                val pool = when (cat) {
+                    0 -> if (glbHouseIds.isNotEmpty()) glbHouseIds else null
+                    1 -> if (glbShopIds.isNotEmpty()) glbShopIds else null
+                    2 -> if (glbTowerIds.isNotEmpty()) glbTowerIds else null
+                    else -> null
+                }
+                val hIdx = ((bi * 2654435761L) and 0x7FFFFFFFL).toInt()
+                val mIdx = if (pool != null) pool[hIdx % pool.size] else (hIdx % glbBuildings.size)
+                glbBuildingPlacements.add(
+                    GlbBuildingPlacement(mIdx, fit[0], fit[1], fit[2], fit[3], fit[4], fit[5])
+                )
+            }
+        }
         envPopulated = true
     }
 
@@ -1916,6 +1964,19 @@ class PhnomPenhRenderer(
             if (dx * dx + dz * dz > 115f * 115f) continue
             drawDepth(landmarkGpu[i][MeshLODLevel.LOD1], M4.translate(lm.worldPos) * M4.rotY(lm.yaw))
         }
+        if (glbBuildings.isNotEmpty() && glbBuildingPlacements.isNotEmpty()) {
+            GLES30.glUniform1f(uPbrWindAmp, 0f)
+            var drawnBld = 0
+            for (i in glbBuildingPlacements.indices) {
+                if (drawnBld >= 90) break
+                val bp = glbBuildingPlacements[i]
+                val dx = bp.x - game.camX; val dz = bp.z - game.camZ
+                if (dx * dx + dz * dz > 220f * 220f) continue
+                val bm = M4.translate(bp.x, 0f, bp.z) * (M4.rotY(bp.yaw) * M4.scale(bp.sx, bp.sy, bp.sz))
+                drawGlbModel(glbBuildings[bp.modelIdx], bm, vp)
+                drawnBld++
+            }
+        }
         for (i in propInstances.indices) {
             val p = propInstances[i]
             if (p.kind == PropKind.GRASS_TUFT || p.kind == PropKind.SHRUB) continue
@@ -2028,6 +2089,8 @@ class PhnomPenhRenderer(
         GLES30.glUniform3f(uPbrFogColor, fogColor.x, fogColor.y, fogColor.z)
         GLES30.glUniform1f(uPbrFog, FOG_DENSITY)
         GLES30.glUniform1f(uPbrNight, night)
+        GLES30.glUniform1f(uPbrWindTime, timeSeconds)
+        GLES30.glUniform1f(uPbrWindAmp, 0f)
 
         GLES30.glUniform1f(uPbrAlbedoMode, 0f)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
@@ -2065,10 +2128,16 @@ class PhnomPenhRenderer(
             val p = propInstances[i]
             val dx = p.pos.x - game.camX; val dz = p.pos.z - game.camZ
             val dist2 = dx * dx + dz * dz
-            if (p.kind == PropKind.GRASS_TUFT && dist2 > 55f * 55f) continue
-            if (p.kind == PropKind.SHRUB && dist2 > 85f * 85f) continue
+            if (p.kind == PropKind.GRASS_TUFT && dist2 > 75f * 75f) continue
+            if (p.kind == PropKind.SHRUB && dist2 > 125f * 125f) continue
             if (dist2 > 170f * 170f) continue
             val dist = sqrt(dist2)
+            val windAmp = when (p.kind) {
+                PropKind.TREE, PropKind.PALM_TREE -> if (dist2 < 120f * 120f) 0.075f else 0f
+                PropKind.SHRUB, PropKind.GRASS_TUFT -> if (dist2 < 75f * 75f) 0.045f else 0f
+                else -> 0f
+            }
+            GLES30.glUniform1f(uPbrWindAmp, windAmp)
             if (p.kind == PropKind.TREE || p.kind == PropKind.PALM_TREE) {
                 val tg = if (p.kind == PropKind.TREE) pickGlb(glbTrees, i) else pickGlb(glbPalms, i)
                 if (tg != null) {
@@ -2091,17 +2160,24 @@ class PhnomPenhRenderer(
             }
             drawGpuMesh(propGpu[p.kind][lod], model, vp)
         }
+        GLES30.glUniform1f(uPbrWindAmp, 0f)
         GLES30.glUniform1f(uPbrAlbedoMode, 0f)
 
-        fun drawVehicle(arch: Int, packVariant: Int, x: Float, z: Float, heading: Float, steerAng: Float, spinAng: Float, vehModel: Int) {
+        fun drawVehicle(
+            arch: Int, packVariant: Int, x: Float, z: Float, heading: Float,
+            steerAng: Float, spinAng: Float, vehModel: Int,
+            bodyRoll: Float = 0f, bodyPitch: Float = 0f, bodyBob: Float = 0f
+        ) {
             val dx = x - game.camX; val dz = z - game.camZ
             val dist = sqrt(dx * dx + dz * dz)
             if (dist > 160f) return
+            val dynRot = M4.rotY(heading) * (M4.rotZ(bodyRoll) * M4.rotX(bodyPitch))
             if (glbVehicleTotal > 0) {
                 val vg = pickGlbVehicle(vehModel, packVariant)
                 if (vg != null) {
                     val fit = glbFit(vg, vehModel)
-                    val gm = M4.translate(x, game.map.roadSurfaceY(x, z), z) * (M4.rotY(heading) * M4.scale(fit, fit, fit))
+                    val baseY = if (isWatercraft(vehModel)) 0.02f + sin(timeSeconds * 2.3f) * 0.05f else game.map.roadSurfaceY(x, z) + bodyBob
+                    val gm = M4.translate(x, baseY, z) * (dynRot * M4.scale(fit, fit, fit))
                     drawGlbModel(vg, gm, vp)
                     return
                 }
@@ -2123,8 +2199,8 @@ class PhnomPenhRenderer(
             val mIdx = if (arch in vehGpu.indices) arch else 0
             val va = vehLib.getByArch(mIdx)
             val lod = va.body.selectLOD(dist)
-            val vy = if (isWatercraft(vehModel)) 0.02f + sin(timeSeconds * 2.3f) * 0.05f else game.map.roadSurfaceY(x, z)
-            val carMat = M4.translate(x, vy, z) * M4.rotY(heading)
+            val vy = if (isWatercraft(vehModel)) 0.02f + sin(timeSeconds * 2.3f) * 0.05f else game.map.roadSurfaceY(x, z) + bodyBob
+            val carMat = M4.translate(x, vy, z) * dynRot
             drawGpuMesh(vehGpu[mIdx].body[lod], carMat, vp)
 
             val wLod = min(lod, MeshLODLevel.LOD2)
@@ -2146,7 +2222,15 @@ class PhnomPenhRenderer(
         if (game.onFoot) {
             drawVehicle(pArch, game.playerVariant, game.carX, game.carZ, game.carHeading, 0f, playerSpin, game.model)
         } else {
-            drawVehicle(pArch, game.playerVariant, game.px, game.pz, game.heading, hudState.steer * 0.45f, playerSpin, game.model)
+            val spdNorm = clampf(abs(game.speed) / 12f, 0f, 1f)
+            val pRoll = if (game.model == VehicleModel.MOTO) {
+                -game.steer * spdNorm * 0.26f
+            } else {
+                game.steer * spdNorm * 0.045f
+            }
+            val pPitch = -clampf(game.throttle - game.brake, -1f, 1f) * 0.028f
+            val pBob = sin(timeSeconds * 20f) * 0.0035f + sin(game.distanceDriven * 1.4f) * 0.006f * spdNorm
+            drawVehicle(pArch, game.playerVariant, game.px, game.pz, game.heading, hudState.steer * 0.45f, playerSpin, game.model, pRoll, pPitch, pBob)
         }
         for (i in game.traffic.indices) {
             val c = game.traffic[i]
@@ -2167,7 +2251,8 @@ class PhnomPenhRenderer(
             val lod = vehLib.getByArch(bArch).body.selectLOD(dist)
             val by = 0.02f + sin(b.bobPhase) * 0.055f
             val roll = cos(b.bobPhase * 0.8f) * 0.035f
-            val bMat = M4.translate(b.x, by, b.z) * (M4.rotY(b.heading) * M4.rotZ(roll))
+            val pitch = sin(b.bobPhase * 1.15f) * 0.025f
+            val bMat = M4.translate(b.x, by, b.z) * (M4.rotY(b.heading) * (M4.rotZ(roll) * M4.rotX(pitch)))
             drawGpuMesh(vehGpu[bArch].body[lod], bMat, vp)
         }
 

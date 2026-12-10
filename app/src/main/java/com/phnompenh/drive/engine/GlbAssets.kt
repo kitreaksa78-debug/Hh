@@ -8,6 +8,11 @@ object GlbKind {
     const val PERSON = 100
     const val TREE = 101
     const val PALM = 102
+    const val BUILDING = 103
+    const val HOUSE = 104
+    const val TOWER = 105
+    const val SHOP = 106
+    fun isBuilding(k: Int): Boolean = k in BUILDING..SHOP
 }
 
 /**
@@ -25,7 +30,7 @@ object GlbConfig {
     const val EMISSIVE_STRENGTH = 1.6f
 
     /** Largest side of a decoded texture on the GPU (larger images are subsampled while decoding). */
-    const val MAX_TEXTURE_DIM = 512
+    const val MAX_TEXTURE_DIM = 384
 
     /**
      * Vehicle files (for example "vehicle_03.glb") whose front points to -Z after the length axis has been
@@ -57,7 +62,8 @@ class GlbLibraryData(
     @JvmField val trees: List<GlbBuiltModel>,
     @JvmField val palms: List<GlbBuiltModel>,
     @JvmField val vehicles: Array<List<GlbBuiltModel>>,   // indexed by VehicleModel
-    @JvmField val log: List<String>
+    @JvmField val log: List<String>,
+    @JvmField val buildings: List<GlbBuiltModel> = emptyList()
 ) {
     fun vehicleCount(): Int {
         var n = 0
@@ -102,6 +108,7 @@ object GlbLibraryBuilder {
         val people = ArrayList<GlbBuiltModel>()
         val trees = ArrayList<GlbBuiltModel>()
         val palms = ArrayList<GlbBuiltModel>()
+        val buildings = ArrayList<GlbBuiltModel>()
         val vehicles = Array(VehicleModel.COUNT) { ArrayList<GlbBuiltModel>() }
 
         val root: Map<String, Any?>? = try {
@@ -111,7 +118,7 @@ object GlbLibraryBuilder {
             null
         }
         if (root != null) {
-            for (group in listOf("people", "vehicles", "trees")) {
+            for (group in listOf("people", "vehicles", "trees", "buildings")) {
                 val records = root[group].asArr() ?: continue
                 for (r in records) {
                     val rec = r.asObj() ?: continue
@@ -136,7 +143,8 @@ object GlbLibraryBuilder {
                                 "mask", "helmet", "shoe", "shoes", "boot", "boots", "glove", "gloves", "hat",
                                 "chibi", "cartoon", "stylized", "lowpoly", "voxel", "blocky", "minecraft", "pixel",
                                 "anime", "toy", "lego", "cute", "kid", "child", "baby", "robot", "cyborg",
-                                "zombie", "skeleton", "mummy", "ghost", "monster", "alien", "mascot", "plush"
+                                "zombie", "skeleton", "mummy", "ghost", "monster", "alien", "mascot", "plush",
+                                "dress", "gown", "skirt", "robe", "trench", "cape", "cloak", "bridal", "wedding"
                             )
                         }
                         if (badPerson) {
@@ -164,9 +172,47 @@ object GlbLibraryBuilder {
                             continue
                         }
                     }
+                    if (group == "vehicles") {
+                        val vTokens = tokens((classHint ?: "") + " " + name)
+                        val badVeh = vTokens.any {
+                            it in setOf(
+                                "mail", "postal", "post", "usps", "ups", "fedex", "gift", "present",
+                                "santa", "christmas", "icecream", "hotdog", "cartoon", "stylized",
+                                "lowpoly", "chibi", "retro", "classic", "vintage", "antique",
+                                "old", "rusty", "wreck", "1920", "1930", "1940", "1950", "1960", "1970", "1980"
+                            )
+                        }
+                        if (badVeh) {
+                            log.add("$file ($name): skipped retro/cartoon/non-street vehicle")
+                            continue
+                        }
+                    }
+                    if (group == "buildings") {
+                        val bTokens = tokens((classHint ?: "") + " " + name)
+                        val badBld = bTokens.any {
+                            it in setOf(
+                                "ruin", "ruins", "castle", "fortress", "dungeon", "medieval", "fantasy",
+                                "scifi", "cyberpunk", "futuristic", "space", "alien", "interior", "room",
+                                "furniture", "chair", "table", "bed", "sofa", "dollhouse", "birdhouse", "doghouse", "treehouse"
+                            )
+                        }
+                        if (badBld) {
+                            log.add("$file ($name): skipped non-urban building")
+                            continue
+                        }
+                    }
                     val kind: Int = when (group) {
                         "people" -> GlbKind.PERSON
                         "vehicles" -> classifyVehicle(classHint, name)
+                        "buildings" -> {
+                            val bt = tokens((classHint ?: "") + " " + name)
+                            when {
+                                bt.any { it in setOf("tower", "skyscraper", "office", "apartment", "condo", "hotel", "bank") } -> GlbKind.TOWER
+                                bt.any { it in setOf("shop", "store", "cafe", "restaurant", "market", "shophouse") } -> GlbKind.SHOP
+                                bt.any { it in setOf("house", "villa", "cottage", "townhouse", "mansion", "residence") } -> GlbKind.HOUSE
+                                else -> GlbKind.BUILDING
+                            }
+                        }
                         else -> if (tokens((classHint ?: "") + " " + name).contains("palm")) GlbKind.PALM else GlbKind.TREE
                     }
                     if (kind < 0) {
@@ -206,13 +252,14 @@ object GlbLibraryBuilder {
                         kind == GlbKind.PERSON -> people.add(built)
                         kind == GlbKind.TREE -> trees.add(built)
                         kind == GlbKind.PALM -> palms.add(built)
+                        GlbKind.isBuilding(kind) -> buildings.add(built)
                         else -> vehicles[kind].add(built)
                     }
                 }
             }
         }
         val veh: Array<List<GlbBuiltModel>> = Array(VehicleModel.COUNT) { vehicles[it] }
-        return GlbLibraryData(people, trees, palms, veh, log)
+        return GlbLibraryData(people, trees, palms, veh, log, buildings)
     }
 
     private fun fmt(v: Float): String = ((v * 100f).toInt() / 100f).toString()
@@ -269,16 +316,21 @@ object GlbLibraryBuilder {
         val bx0 = min(cx0, cx1); val bx1 = max(cx0, cx1)
         val bz0 = min(cz0, cz1); val bz1 = max(cz0, cz1)
 
+        val isBld = GlbKind.isBuilding(kind)
         val scale: Float = when {
             isVehicle -> {
                 val ext = bz1 - bz0
                 if (ext < 1e-5f) return null
                 vehicleDims(kind).length / ext
             }
+            isBld -> 1f / dy
             kind == GlbKind.PERSON -> GlbConfig.PERSON_HEIGHT / dy
             kind == GlbKind.PALM -> GlbConfig.PALM_HEIGHT / dy
             else -> GlbConfig.TREE_HEIGHT / dy
         }
+        val scaleX = if (isBld) 1f / max(1e-4f, bx1 - bx0) else scale
+        val scaleY = scale
+        val scaleZ = if (isBld) 1f / max(1e-4f, bz1 - bz0) else scale
 
         var ox = -(bx0 + bx1) * 0.5f
         var oz = -(bz0 + bz1) * 0.5f
@@ -305,6 +357,9 @@ object GlbLibraryBuilder {
             var rough = max(mat.roughness, GlbConfig.MIN_ROUGHNESS)
             if (rough > 1f) rough = 1f
             var metal = if (isVehicle) min(mat.metallic, GlbConfig.VEHICLE_MAX_METAL) else 0f
+            if (isVehicle && rough < 0.58f && metal < 0.85f && (mat.baseColor[0] + mat.baseColor[1] + mat.baseColor[2]) > 0.24f) {
+                rough = min(rough, 0.20f)
+            }
             var tint = 1f
             if (!textured && mat.alphaMode == "BLEND" && mat.baseColor[3] < 0.95f) {
                 // Opaque pass only: show transparent materials (windows) as dark tinted glass.
@@ -332,7 +387,7 @@ object GlbLibraryBuilder {
                     r *= col[i * 4]; g *= col[i * 4 + 1]; b *= col[i * 4 + 2]
                 }
                 mesh.addVertex(
-                    (rx(px, pz) + ox) * scale, (py + oy) * scale, (rz(px, pz) + oz) * scale,
+                    (rx(px, pz) + ox) * scaleX, (py + oy) * scaleY, (rz(px, pz) + oz) * scaleZ,
                     rx(nx, nz), ny, rz(nx, nz),
                     part.uvs[i * 2], part.uvs[i * 2 + 1],
                     r, g, b, rough, metal, 1f, emissive

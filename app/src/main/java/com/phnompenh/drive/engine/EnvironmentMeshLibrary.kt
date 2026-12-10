@@ -548,6 +548,12 @@ class EnvironmentMeshLibrary {
             if (!map.isOnRoad(pxp, pzp, 2.2f)) {
                 val pKind = if (i % 2 == 0) PropKind.PALM_TREE else PropKind.TREE
                 outProps.add(PropInstance(pKind, V3(pxp, 0f, pzp), ang + 1.1f, if (pKind == PropKind.PALM_TREE) 1.05f else 0.95f))
+                val sr = 26.0f
+                val sxp = kotlin.math.cos(ang) * sr
+                val szp = kotlin.math.sin(ang) * sr
+                if (!map.isOnRoad(sxp, szp, 1.2f)) {
+                    outProps.add(PropInstance(PropKind.SHRUB, V3(sxp, 0f, szp), ang, 1.25f))
+                }
             }
             if (i % 3 == 0) {
                 val br = 28.5f
@@ -586,7 +592,10 @@ class EnvironmentMeshLibrary {
                     val gx = px + nx * off * side
                     val gz = pz + nz * off * side
                     if (!insideAnyBuilding(map, gx, gz, 0.9f, tmp) && !map.isOnRoad(gx, gz, 0.45f) && !map.inWater(gx, gz)) {
-                        outProps.add(PropInstance(PropKind.GRASS_TUFT, V3(gx, 0f, gz), rnd() * 6.28f, 0.85f + rnd() * 0.65f))
+                        outProps.add(PropInstance(PropKind.GRASS_TUFT, V3(gx, 0f, gz), rnd() * 6.28f, 0.95f + rnd() * 0.70f))
+                        if (r.cls <= RoadClass.PRIMARY && (k % 3 == 0) && !insideAnyBuilding(map, gx, gz, 1.3f, tmp) && !map.isOnRoad(gx, gz, 1.1f)) {
+                            outProps.add(PropInstance(PropKind.SHRUB, V3(gx, 0f, gz), rnd() * 6.28f, 0.95f + rnd() * 0.45f))
+                        }
                     }
                 }
             }
@@ -636,15 +645,15 @@ class EnvironmentMeshLibrary {
                     }
                 }
             }
-            // Ring of manicured flowering shrubs around park lawn perimeter
-            val shrubRing = max(10, treeCount)
+            // Dense manicured flowering shrubs in inner & outer park rings
+            val shrubRing = max(24, treeCount * 2)
             for (i in 0 until shrubRing) {
                 val ang = i * (TWO_PI_F / shrubRing) + 0.15f
-                val sDist = rad * (0.48f + (i % 2) * 0.16f)
+                val sDist = rad * (if (i % 2 == 0) 0.30f else 0.54f)
                 val sx = parkXZ[0] + kotlin.math.cos(ang) * sDist
                 val sz = parkXZ[1] + kotlin.math.sin(ang) * sDist
                 if (!insideAnyBuilding(map, sx, sz, 1.2f, tmp) && !map.isOnRoad(sx, sz, 0.9f) && !map.inWater(sx, sz)) {
-                    outProps.add(PropInstance(PropKind.SHRUB, V3(sx, 0f, sz), rnd() * 6.28f, 0.90f + rnd() * 0.50f))
+                    outProps.add(PropInstance(PropKind.SHRUB, V3(sx, 0f, sz), rnd() * 6.28f, 1.05f + rnd() * 0.50f))
                 }
             }
         }

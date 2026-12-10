@@ -80,6 +80,7 @@ PEOPLE_EXCLUDE = {
     "chibi", "cartoon", "stylized", "lowpoly", "voxel", "blocky", "minecraft", "pixel",
     "anime", "toy", "lego", "cute", "kid", "child", "baby", "robot", "cyborg",
     "zombie", "skeleton", "mummy", "ghost", "monster", "alien", "mascot", "plush",
+    "dress", "gown", "skirt", "robe", "trench", "cape", "cloak", "bridal", "wedding",
 }
 
 PEOPLE_FULL_BODY_WORDS = {
@@ -102,6 +103,9 @@ VEHICLE_EXCLUDE = {
     "toy", "rc", "lego", "antique", "vintage", "1900", "1910", "1920", "1930",
     "steampunk", "boat", "ship", "yacht", "submarine", "plane", "airplane", "jet",
     "helicopter", "drone", "bicycle", "bmx", "tricycle", "unicycle",
+    "mail", "postal", "post", "usps", "ups", "fedex", "gift", "present", "santa", "christmas",
+    "icecream", "hotdog", "cartoon", "stylized", "lowpoly", "chibi", "retro", "classic",
+    "vintage", "old", "rusty", "wreck", "1920", "1930", "1940", "1950", "1960", "1970", "1980",
 }
 
 def vehicle_class(name, hint=""):
@@ -131,6 +135,30 @@ def vehicle_class(name, hint=""):
         if has("sedan", "car", "hatchback", "coupe", "taxi", "police", "limousine"):
             return "sedan"
     return "unknown"
+
+BUILDING_WORDS = (
+    "building", "house", "villa", "apartment", "shophouse", "shop", "store",
+    "cafe", "office", "tower", "skyscraper", "hotel", "restaurant", "market",
+    "pavilion", "cottage", "townhouse", "condo", "residence", "mansion", "bank"
+)
+BUILDING_EXCLUDE = (
+    "ruin", "ruins", "castle", "fortress", "dungeon", "medieval", "fantasy",
+    "scifi", "cyberpunk", "futuristic", "space", "alien", "interior", "room",
+    "furniture", "chair", "table", "bed", "sofa", "door", "window", "wall",
+    "kit", "modular", "pack", "city", "block", "street", "bridge", "statue",
+    "toy", "lego", "minecraft", "voxel", "pixel", "dollhouse", "birdhouse",
+    "doghouse", "treehouse", "greenhouse", "warehouse_kit", "destroyed", "burned"
+)
+
+def building_class(name):
+    t = set(tokens(name))
+    if t & {"tower", "skyscraper", "office", "apartment", "condo", "hotel", "bank"}:
+        return "tower"
+    if t & {"shop", "store", "cafe", "restaurant", "market", "shophouse"}:
+        return "shop"
+    if t & {"house", "villa", "cottage", "townhouse", "mansion", "residence"}:
+        return "house"
+    return "building"
 
 TREE_WORDS = ("tree", "palm", "pine", "oak", "birch", "maple", "willow", "bamboo", "coconut", "banyan", "cypress", "spruce", "cedar")
 TREE_EXCLUDE = (
@@ -196,20 +224,45 @@ def main():
             if not vehicles and not (nt & VEHICLE_EXCLUDE) and any(x in nt for x in ("car", "sedan", "suv", "pickup", "tuktuk", "motorcycle", "scooter", "bus", "truck")):
                 vehicles.append(rec)
 
-    def choose(items, keywords, limit):
-        ranked = []
-        for rec in items:
-            n = normalized(rec[0])
-            score = sum(2 for k in keywords if k in n)
-            ranked.append((score, rec))
-        ranked.sort(key=lambda x: (-x[0], x[1][0].lower()))
-        return [r for _, r in ranked[:limit]]
+    def is_woman_rec(rec):
+        t = set(tokens(rec[0]))
+        return bool(t & {"woman", "women", "female", "lady", "girl", "businesswoman", "waitress"})
 
-    chosen_people = choose(
-        people,
-        ["realistic", "photoreal", "human", "asian", "casual", "street", "jeans", "jacket", "tshirt", "delivery", "driver", "worker", "man", "woman"],
-        10
-    )
+    def is_man_rec(rec):
+        t = set(tokens(rec[0]))
+        return not is_woman_rec(rec) and bool(
+            t & {"man", "men", "male", "gentleman", "guy", "boy", "businessman", "policeman", "worker", "farmer", "officer", "guard", "chef", "driver", "mechanic", "engineer", "courier"}
+        )
+
+    def score_person(rec):
+        t = set(tokens(rec[0]))
+        kws = {"realistic", "photoreal", "human", "asian", "casual", "street", "jeans", "jacket", "tshirt", "shirt", "pants", "sneakers", "driver", "worker", "business", "sport", "modern"}
+        return sum(2 for k in kws if k in t)
+
+    men_pool = sorted([r for r in people if is_man_rec(r)], key=lambda r: (-score_person(r), r[0].lower()))
+    women_pool = sorted([r for r in people if is_woman_rec(r)], key=lambda r: (-score_person(r), r[0].lower()))
+    other_pool = sorted([r for r in people if not is_man_rec(r) and not is_woman_rec(r)], key=lambda r: (-score_person(r), r[0].lower()))
+
+    chosen_people = []
+    seen_p = set()
+    # Balance 50 men + 50 women (total 100) so pedestrians are not all women
+    for pool, quota in ((men_pool, 50), (women_pool, 50)):
+        for rec in pool:
+            if len([x for x in chosen_people if x[1] != ""]) >= 100:
+                break
+            if rec[1] not in seen_p:
+                chosen_people.append(rec)
+                seen_p.add(rec[1])
+                quota -= 1
+                if quota <= 0:
+                    break
+    for pool in (men_pool, women_pool, other_pool):
+        for rec in pool:
+            if len(chosen_people) >= 100:
+                break
+            if rec[1] not in seen_p:
+                chosen_people.append(rec)
+                seen_p.add(rec[1])
 
     trees, tree_seen = [], set()
     for d in walk(catalog):
@@ -232,20 +285,75 @@ def main():
     others = [r for r in trees if "palm" not in tokens(r[0])]
     chosen_trees = sorted(palms, key=lambda r: r[0].lower())[:2] + sorted(others, key=lambda r: r[0].lower())[:4]
 
-    # Rank modern street vehicles first within each class
-    def veh_score(rec):
-        n = normalized(rec[0])
+    buildings, bld_seen = [], set()
+    for d in walk(catalog):
+        name = field(d, "name", "title", "label")
+        url = field(d, "glbUrl", "glb_url", "downloadUrl", "download_url")
+        cat = field(d, "category", "categoryName", "collection", "type")
+        page = field(d, "url", "pageUrl", "modelUrl")
+        if not name or not url or url in bld_seen:
+            continue
+        nt = set(tokens(name))
+        ct = set(tokens(cat + " " + page))
+        if (nt & set(BUILDING_EXCLUDE)) or (ct & {"people", "person", "character", "human", "vehicle", "car", "anatomy", "furniture", "scifi", "fantasy"}):
+            continue
+        if (nt & set(BUILDING_WORDS)) or (ct & {"building", "buildings", "architecture", "house", "houses"}):
+            bld_seen.add(url)
+            buildings.append((name, url, d))
+
+    def bld_score(rec):
+        t = set(tokens(rec[0]))
         s = 0
-        for kw in ("modern", "city", "street", "sedan", "suv", "hatchback", "coupe", "taxi", "police", "pickup", "van", "bus", "coach", "motorcycle", "scooter", "sport", "tuktuk", "delivery"):
-            if kw in n:
+        for kw in ("modern", "city", "urban", "house", "villa", "apartment", "office", "tower", "shop", "cafe", "hotel", "townhouse", "building"):
+            if kw in t:
                 s += 2
         return -s, rec[0].lower()
 
+    bld_caps = {"house": 14, "shop": 10, "tower": 10, "building": 6}
+    bld_by_cls = {k: [] for k in bld_caps}
+    ranked_blds = sorted(buildings, key=bld_score)
+    for rec in ranked_blds:
+        bc = building_class(rec[0])
+        if len(bld_by_cls[bc]) < bld_caps[bc]:
+            bld_by_cls[bc].append(rec)
+    chosen_buildings = [r for k in ("house", "shop", "tower", "building") for r in bld_by_cls[k]]
+    if len(chosen_buildings) < 40:
+        picked_b = {r[1] for r in chosen_buildings}
+        for rec in ranked_blds:
+            if len(chosen_buildings) >= 40:
+                break
+            if rec[1] not in picked_b:
+                chosen_buildings.append(rec)
+                picked_b.add(rec[1])
+
+    # Rank sleek modern GTA-style street vehicles & motos first (total up to 100)
+    def veh_score(rec):
+        t = set(tokens(rec[0]))
+        s = 0
+        for kw in ("modern", "city", "street", "sedan", "suv", "hatchback", "coupe", "sport", "supercar", "hypercar", "muscle", "luxury", "gt", "taxi", "police", "pickup", "motorcycle", "sportbike", "scooter", "moped", "tuktuk", "bus", "coach"):
+            if kw in t:
+                s += 2
+        return -s, rec[0].lower()
+
+    class_caps = {"sedan": 24, "suv": 20, "pickup": 15, "moto": 22, "tuktuk": 7, "bus": 6, "truck": 6}
     by_class = {c: [] for c in VEHICLE_CLASS_ORDER}
-    for rec in sorted(vehicles, key=veh_score):
+    ranked_vehicles = sorted(vehicles, key=veh_score)
+    for rec in ranked_vehicles:
         cls = vehicle_class(rec[0])
-        if cls in by_class and len(by_class[cls]) < 2:
+        if cls in by_class and len(by_class[cls]) < class_caps.get(cls, 12):
             by_class[cls].append((rec, cls))
+    # Fill up to 100 total if any class had fewer models in catalog
+    total_v = sum(len(v) for v in by_class.values())
+    if total_v < 100:
+        picked_urls = {rec[1] for lst in by_class.values() for rec, _ in lst}
+        for rec in ranked_vehicles:
+            if total_v >= 100:
+                break
+            cls = vehicle_class(rec[0])
+            if cls in by_class and rec[1] not in picked_urls:
+                by_class[cls].append((rec, cls))
+                picked_urls.add(rec[1])
+                total_v += 1
     chosen_vehicles = []
     vehicle_classes = {}
     for cls in VEHICLE_CLASS_ORDER:
@@ -264,8 +372,8 @@ def main():
         )
 
     manifest = {"source": "Mint public CC0 catalog", "license": "Check each model page/license before redistribution",
-                "people": [], "vehicles": [], "trees": []}
-    for group, records in (("people", chosen_people), ("vehicles", chosen_vehicles), ("trees", chosen_trees)):
+                "people": [], "vehicles": [], "trees": [], "buildings": []}
+    for group, records in (("people", chosen_people), ("vehicles", chosen_vehicles), ("trees", chosen_trees), ("buildings", chosen_buildings)):
         for i, (name, url, raw) in enumerate(records, 1):
             filename = f"{group[:-1] if group != 'people' else 'person'}_{i:02d}.glb"
             target = OUT / filename
@@ -284,6 +392,8 @@ def main():
                 rec_out["class"] = vehicle_classes.get(url, "sedan")
             elif group == "trees":
                 rec_out["class"] = "palm" if "palm" in tokens(name) else "tree"
+            elif group == "buildings":
+                rec_out["class"] = building_class(name)
             manifest[group].append(rec_out)
             print(f"Downloaded {group}: {name} -> {filename} ({len(data):,} bytes)")
     (OUT / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -292,14 +402,14 @@ def main():
             raise SystemExit(f"ERROR: no {group} GLB models downloaded")
     if not manifest["trees"]:
         print("WARNING: no tree GLBs found in the catalog; the game keeps its built-in trees", file=sys.stderr)
-    for group in ("people", "vehicles", "trees"):
+    for group in ("people", "vehicles", "trees", "buildings"):
         for item in manifest[group]:
             local = ROOT / "app/src/main/assets" / item["file"]
             if not local.is_file() or local.stat().st_size != item["bytes"]:
                 raise SystemExit(f"ERROR: downloaded asset missing or size mismatch: {local}")
     classes = sorted({v.get("class", "?") for v in manifest["vehicles"]})
     print(f"SUCCESS: {len(manifest['people'])} people GLBs + {len(manifest['vehicles'])} vehicle GLBs "
-          f"(classes: {', '.join(classes)}) + {len(manifest['trees'])} tree GLBs")
+          f"(classes: {', '.join(classes)}) + {len(manifest['trees'])} tree GLBs + {len(manifest['buildings'])} building GLBs")
 
 if __name__ == "__main__":
     main()

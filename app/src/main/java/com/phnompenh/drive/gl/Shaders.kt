@@ -395,6 +395,8 @@ in vec4 aPbr;
 uniform mat4 uMVP;
 uniform mat4 uModel;
 uniform mat4 uLightVP;
+uniform float uWindTime;
+uniform float uWindAmp;
 out vec3 vWorld;
 out vec3 vNormal;
 out vec2 vUV;
@@ -402,7 +404,15 @@ out vec3 vColor;
 out vec4 vPbr;
 out vec4 vShadowCoord;
 void main() {
-  vec4 wp = uModel * vec4(aPos, 1.0);
+  vec3 lp = aPos;
+  if (uWindAmp > 0.001 && lp.y > 0.12) {
+    float hFactor = clamp((lp.y - 0.12) * 0.45, 0.0, 1.5);
+    float phase = uWindTime * 1.85 + lp.x * 0.70 + lp.z * 0.90 + uModel[3][0] * 0.21 + uModel[3][2] * 0.17;
+    float gust = sin(phase) * 0.70 + sin(phase * 2.13 + 1.3) * 0.30;
+    lp.x += gust * uWindAmp * hFactor;
+    lp.z += cos(phase * 0.87) * uWindAmp * 0.65 * hFactor;
+  }
+  vec4 wp = uModel * vec4(lp, 1.0);
   vWorld = wp.xyz;
   vNormal = normalize(mat3(uModel) * aNormal);
   vUV = aUV;
@@ -554,7 +564,7 @@ void main() {
   vec3 env = mix(gndCol, skyCol, smoothstep(-0.12, 0.60, R.y));
   env = mix(env, horCol, clamp(horBand * 0.62 + cloudRefl * 0.20 * (1.0 - uNight), 0.0, 1.0));
   env += uDayColor * pow(max(dot(R, L), 0.0), 84.0) * (1.0 - rough) * 1.15 * shadow;
-  bool isCarPaint = (metal > 0.10 && metal < 0.48 && rough < 0.25);
+  bool isCarPaint = (rough < 0.25 && ((metal > 0.10 && metal < 0.48) || (uAlbedoMode > 3.5 && metal < 0.85)));
   float clearcoat = isCarPaint ? (0.04 + 0.42 * pow(1.0 - NdotV, 5.0)) : 0.0;
   float coatSpec = isCarPaint ? (D_GGX(NdotH, 0.06) * 0.22 * NdotL * shadow) : 0.0;
   float wallContact = (abs(N.y) < 0.45 && vWorld.y > 0.02) ? mix(0.68, 1.0, smoothstep(0.0, 1.8, vWorld.y)) : 1.0;
