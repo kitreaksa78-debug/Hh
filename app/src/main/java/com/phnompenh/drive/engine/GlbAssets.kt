@@ -343,7 +343,7 @@ fun emitAnimatedGlbPart(
     src: MeshData,
     out: MeshData,
     rootMat: M4,
-    state: Int,
+    state: CharAnimState,
     phase: Float
 ) {
     if (src.empty()) return
@@ -469,9 +469,15 @@ fun emitAnimatedGlbPart(
             ly += bob
         }
 
-        val wp = rootMat.transformPoint(V3(lx, ly, lz))
-        val wn = normalize(rootMat.transformVector(V3(nx, ny, nz)))
-        out.addVertex(wp.x, wp.y, wp.z, wn.x, wn.y, wn.z, u, v, cr, cg, cb, rough, metal, ao, emissive)
+        val rm = rootMat.m
+        val wx = rm[0] * lx + rm[4] * ly + rm[8] * lz + rm[12]
+        val wy = rm[1] * lx + rm[5] * ly + rm[9] * lz + rm[13]
+        val wz = rm[2] * lx + rm[6] * ly + rm[10] * lz + rm[14]
+        val wnx = rm[0] * nx + rm[4] * ny + rm[8] * nz
+        val wny = rm[1] * nx + rm[5] * ny + rm[9] * nz
+        val wnz = rm[2] * nx + rm[6] * ny + rm[10] * nz
+        val wn = normalize(V3(wnx, wny, wnz))
+        out.addVertex(wx, wy, wz, wn.x, wn.y, wn.z, u, v, cr, cg, cb, rough, metal, ao, emissive)
     }
 
     val si = src.indices

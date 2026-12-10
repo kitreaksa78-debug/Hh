@@ -1668,7 +1668,7 @@ class PhnomPenhRenderer(
         src: GlbBuiltModel,
         gpu: GlbGpuModel,
         rootMat: M4,
-        state: Int,
+        state: CharAnimState,
         phase: Float,
         vp: M4
     ) {
