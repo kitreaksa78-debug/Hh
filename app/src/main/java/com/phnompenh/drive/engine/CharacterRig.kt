@@ -558,27 +558,45 @@ class CharacterRig {
 
         when (state) {
             CharAnimState.WALK -> {
-                pelvisOffY = abs(s) * 0.035f
-                ry[BoneId.SPINE] = s * 0.08f
+                // Human gait: vertical bob, pelvis rotation, counter-rotating shoulders,
+                // weight shift and a stabilised head so the walk reads as a real person.
+                pelvisOffY = abs(s) * 0.032f - 0.006f
+                ry[BoneId.PELVIS] = -s * 0.07f
+                rz[BoneId.PELVIS] = c * 0.025f
+                ry[BoneId.SPINE] = s * 0.10f
+                rx[BoneId.SPINE] = 0.035f
+                ry[BoneId.CHEST] = -s * 0.055f
+                ry[BoneId.HEAD] = s * 0.03f
+                rx[BoneId.HEAD] = -0.03f
                 rx[BoneId.L_THIGH] = s * 0.52f
                 rx[BoneId.R_THIGH] = -s * 0.52f
-                rx[BoneId.L_SHIN] = max(0f, -c) * 0.55f
-                rx[BoneId.R_SHIN] = max(0f, c) * 0.55f
-                rx[BoneId.L_UPPER_ARM] = -s * 0.44f
-                rx[BoneId.R_UPPER_ARM] = s * 0.44f
-                rx[BoneId.L_FOREARM] = -0.25f - max(0f, -s) * 0.25f
-                rx[BoneId.R_FOREARM] = -0.25f - max(0f, s) * 0.25f
+                rz[BoneId.L_THIGH] = -0.035f
+                rz[BoneId.R_THIGH] = 0.035f
+                rx[BoneId.L_SHIN] = max(0f, -c) * 0.58f
+                rx[BoneId.R_SHIN] = max(0f, c) * 0.58f
+                rx[BoneId.L_UPPER_ARM] = -s * 0.46f
+                rx[BoneId.R_UPPER_ARM] = s * 0.46f
+                rz[BoneId.L_UPPER_ARM] = -0.09f
+                rz[BoneId.R_UPPER_ARM] = 0.09f
+                rx[BoneId.L_FOREARM] = -0.28f - max(0f, -s) * 0.28f
+                rx[BoneId.R_FOREARM] = -0.28f - max(0f, s) * 0.28f
             }
             CharAnimState.RUN -> {
-                pelvisOffY = abs(s) * 0.07f
-                rx[BoneId.SPINE] = 0.16f
+                pelvisOffY = abs(s) * 0.062f
+                ry[BoneId.PELVIS] = -s * 0.11f
+                rx[BoneId.SPINE] = 0.17f
+                ry[BoneId.SPINE] = s * 0.15f
                 rx[BoneId.CHEST] = 0.10f
+                ry[BoneId.CHEST] = -s * 0.10f
+                rx[BoneId.HEAD] = -0.14f
                 rx[BoneId.L_THIGH] = s * 0.92f
                 rx[BoneId.R_THIGH] = -s * 0.92f
                 rx[BoneId.L_SHIN] = 0.25f + max(0f, -c) * 0.95f
                 rx[BoneId.R_SHIN] = 0.25f + max(0f, c) * 0.95f
                 rx[BoneId.L_UPPER_ARM] = -s * 0.85f
                 rx[BoneId.R_UPPER_ARM] = s * 0.85f
+                rz[BoneId.L_UPPER_ARM] = -0.12f
+                rz[BoneId.R_UPPER_ARM] = 0.12f
                 rx[BoneId.L_FOREARM] = -0.95f
                 rx[BoneId.R_FOREARM] = -0.95f
             }
@@ -613,9 +631,19 @@ class CharacterRig {
                 rx[BoneId.R_UPPER_ARM] = -1.4f - s * 0.7f; rz[BoneId.R_UPPER_ARM] = 0.4f
             }
             CharAnimState.IDLE -> {
-                rx[BoneId.CHEST] = sin(phase) * 0.02f
-                rz[BoneId.L_UPPER_ARM] = -0.06f
-                rz[BoneId.R_UPPER_ARM] = 0.06f
+                // Standing people are never perfectly still: breathe, shift weight, glance around.
+                val breathe = sin(phase * 0.9f)
+                val shift = sin(phase * 0.35f)
+                pelvisOffY = breathe * 0.004f
+                rz[BoneId.PELVIS] = shift * 0.028f
+                ry[BoneId.PELVIS] = shift * 0.02f
+                rx[BoneId.CHEST] = breathe * 0.022f
+                ry[BoneId.HEAD] = sin(phase * 0.21f) * 0.16f
+                rx[BoneId.HEAD] = -0.02f + sin(phase * 0.17f) * 0.03f
+                rz[BoneId.L_UPPER_ARM] = -0.07f + breathe * 0.012f
+                rz[BoneId.R_UPPER_ARM] = 0.07f - breathe * 0.012f
+                rx[BoneId.L_FOREARM] = -0.12f
+                rx[BoneId.R_FOREARM] = -0.12f
             }
         }
 
@@ -664,8 +692,10 @@ class CharacterRig {
 
             when (state) {
                 CharAnimState.IDLE -> {
-                    lArmZ = -0.14f + sin(phase * 0.5f) * 0.02f
-                    rArmZ = 0.14f - sin(phase * 0.5f) * 0.02f
+                    lArmZ = -0.14f + sin(phase * 0.5f) * 0.025f
+                    rArmZ = 0.14f - sin(phase * 0.5f) * 0.025f
+                    bobY = sin(phase * 0.9f) * 0.006f
+                    torsoLeanX = sin(phase * 0.35f) * 0.012f
                 }
                 CharAnimState.WALK -> {
                     lArmX = sw * 0.42f; rArmX = -sw * 0.42f
