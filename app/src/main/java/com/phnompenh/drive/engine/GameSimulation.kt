@@ -17,8 +17,12 @@ object VehicleModel {
     const val PICKUP = 4
     const val BUS = 5
     const val TRUCK = 6
-    const val COUNT = 7
+    const val BOAT = 7
+    const val CANOE = 8
+    const val COUNT = 9
 }
+
+fun isWatercraft(model: Int): Boolean = model == VehicleModel.BOAT || model == VehicleModel.CANOE
 
 data class VehicleDims(val length: Float, val width: Float, val height: Float)
 
@@ -29,6 +33,8 @@ fun vehicleDims(model: Int): VehicleDims = when (model) {
     VehicleModel.PICKUP -> VehicleDims(5.35f, 1.92f, 1.86f)
     VehicleModel.BUS -> VehicleDims(10.60f, 2.48f, 3.20f)
     VehicleModel.TRUCK -> VehicleDims(7.80f, 2.42f, 3.30f)
+    VehicleModel.BOAT -> VehicleDims(6.40f, 2.25f, 1.40f)
+    VehicleModel.CANOE -> VehicleDims(5.20f, 1.10f, 0.75f)
     else -> VehicleDims(4.90f, 1.90f, 1.72f)
 }
 
@@ -86,6 +92,16 @@ class Airplane(
     @JvmField var centerZ: Float = 0f
 )
 
+class WaterCraft(
+    @JvmField var x: Float = 0f,
+    @JvmField var z: Float = 0f,
+    @JvmField var heading: Float = 0f,
+    @JvmField var model: Int = VehicleModel.CANOE,
+    @JvmField var speed: Float = 0f,
+    @JvmField var docked: Boolean = true,
+    @JvmField var bobPhase: Float = 0f
+)
+
 class Game {
     val map = MapData()
 
@@ -127,6 +143,7 @@ class Game {
     val traffic = ArrayList<TrafficCar>()
     val peds = ArrayList<Pedestrian>()
     val planes = ArrayList<Airplane>()
+    val boats = ArrayList<WaterCraft>()
 
     val roadGraph = RoadGraph(map)
     @Volatile @JvmField var activeRoute: ActiveRoute? = null
@@ -230,6 +247,7 @@ class Game {
         planes.add(Airplane(0f, 142f, 0f, 0f, 0.14f, 820f, 2.3f, -0.042f, 220f, -150f))
         planes.add(Airplane(0f, 178f, 0f, 0f, -0.12f, 1080f, 4.4f, 0.036f, -220f, 180f))
         spawnPeds(96)
+        spawnBoats()
         return true
     }
 
@@ -823,6 +841,12 @@ class Game {
             val dz = pz - traffic[i].z
             if (dx * dx + dz * dz <= maxD2) return true
         }
+        val boatD2 = (maxDist + 2.5f) * (maxDist + 2.5f)
+        for (i in boats.indices) {
+            val dx = px - boats[i].x
+            val dz = pz - boats[i].z
+            if (dx * dx + dz * dz <= boatD2) return true
+        }
         return false
     }
 
@@ -861,6 +885,62 @@ class Game {
         }
         px = clampf(px, map.minX - 650f, map.maxX + 120f)
         pz = clampf(pz, map.minZ - 650f, map.maxZ + 120f)
+    }
+
+    private fun spawnBoats() {
+        boats.clear()
+        val xz = FloatArray(2)
+        val dockSpots = arrayOf(
+            doubleArrayOf(11.5652, 104.9347, 0.35, 1.0), // Sisowath Quay pier - Canoe
+            doubleArrayOf(11.5648, 104.9349, 0.25, 0.0), // Sisowath Quay pier - Speedboat
+            doubleArrayOf(11.5625, 104.9362, 0.45, 1.0), // Chaktomuk riverfront - Canoe
+            doubleArrayOf(11.5621, 104.9365, 0.45, 0.0), // Chaktomuk riverfront - Speedboat
+            doubleArrayOf(11.5562, 104.9395, 0.10, 1.0), // Koh Pich channel - Canoe
+            doubleArrayOf(11.5558, 104.9397, 0.10, 0.0)  // Koh Pich channel - Speedboat
+        )
+        for (d in dockSpots) {
+            map.worldFromLatLon(d[0], d[1], xz)
+            var bx = xz[0]
+            var bz = xz[1]
+            for (step in 0..8) {
+                if (map.inWater(bx, bz)) break
+                bx += 4.5f
+            }
+            if (map.inWater(bx, bz)) {
+                val mdl = if (d[3] > 0.5) VehicleModel.CANOE else VehicleModel.BOAT
+                boats.add(WaterCraft(bx, bz, d[2].toFloat(), mdl, 0f, true, rndRange(0f, TWO_PI_F)))
+            }
+        }
+        if (map.inWater(56f, -842f)) {
+            boats.add(WaterCraft(52f, -842f, 0.6f, VehicleModel.CANOE, 0f, true, 0.4f))
+            boats.add(WaterCraft(62f, -838f, -1.2f, VehicleModel.BOAT, 0f, true, 1.8f))
+        }
+        for (i in 0 until 14) {
+            val rx = rndRange(880f, 1850f)
+            val rz = rndRange(-2200f, 1800f)
+            if (map.inWater(rx, rz)) {
+                val mdl = if (i % 2 == 0) VehicleModel.CANOE else VehicleModel.BOAT
+                val h = if (rnd01() < 0.5f) rndRange(-0.25f, 0.25f) else rndRange(PI_F - 0.25f, PI_F + 0.25f)
+                val spd = if (mdl == VehicleModel.BOAT) rndRange(5.5f, 9.5f) else rndRange(2.4f, 4.2f)
+                boats.add(WaterCraft(rx, rz, h, mdl, spd, false, rndRange(0f, TWO_PI_F)))
+            }
+        }
+    }
+
+    private fun updateBoats(dt: Float) {
+        for (i in boats.indices) {
+            val b = boats[i]
+            b.bobPhase += dt * (if (b.docked) 1.8f else 3.2f)
+            if (b.docked || b.speed <= 0.05f) continue
+            val nx = b.x + sin(b.heading) * b.speed * dt
+            val nz = b.z + cos(b.heading) * b.speed * dt
+            if (map.inWater(nx, nz) && nx > map.minX && nx < map.maxX && nz > map.minZ && nz < map.maxZ) {
+                b.x = nx
+                b.z = nz
+            } else {
+                b.heading = wrapAngle(b.heading + PI_F * 0.85f)
+            }
+        }
     }
 
     private fun updatePlanes(dt: Float) {
@@ -935,17 +1015,39 @@ class Game {
 
         if (rawIn.enterExit) {
             if (!onFoot) {
-                carX = px
-                carZ = pz
-                carHeading = heading
-                px = carX - cos(carHeading) * 2.2f
-                pz = carZ + sin(carHeading) * 2.2f
-                py = 0f
-                speed = 0f
-                onFoot = true
+                if (isWatercraft(model)) {
+                    boats.add(WaterCraft(px, pz, heading, model, 0f, true, elapsed))
+                    var exitX = px - cos(heading) * 2.4f
+                    var exitZ = pz + sin(heading) * 2.4f
+                    for (angStep in 0 until 8) {
+                        val a = angStep * (PI_F * 0.25f)
+                        val tx = px + cos(a) * 3.2f
+                        val tz = pz + sin(a) * 3.2f
+                        if (!map.inWater(tx, tz)) {
+                            exitX = tx; exitZ = tz; break
+                        }
+                    }
+                    px = exitX
+                    pz = exitZ
+                    swimming = map.inWater(px, pz)
+                    py = if (swimming) -0.32f else map.roadSurfaceY(px, pz)
+                    speed = 0f
+                    model = VehicleModel.TUKTUK
+                    onFoot = true
+                } else {
+                    carX = px
+                    carZ = pz
+                    carHeading = heading
+                    px = carX - cos(carHeading) * 2.2f
+                    pz = carZ + sin(carHeading) * 2.2f
+                    py = map.roadSurfaceY(px, pz)
+                    speed = 0f
+                    onFoot = true
+                }
             } else {
                 var bestD2 = 36f
                 var hijackIdx = -1
+                var boatIdx = -1
                 val dCar2 = (px - carX) * (px - carX) + (pz - carZ) * (pz - carZ)
                 if (dCar2 < bestD2) {
                     bestD2 = dCar2
@@ -958,11 +1060,29 @@ class Game {
                         hijackIdx = i
                     }
                 }
-                if (hijackIdx == -2) {
+                var bestBoatD2 = 64f
+                for (i in boats.indices) {
+                    val d2 = (px - boats[i].x) * (px - boats[i].x) + (pz - boats[i].z) * (pz - boats[i].z)
+                    if (d2 < bestBoatD2) {
+                        bestBoatD2 = d2
+                        boatIdx = i
+                    }
+                }
+                if (boatIdx >= 0 && bestBoatD2 <= bestD2 + 12f) {
+                    val b = boats.removeAt(boatIdx)
+                    model = b.model
+                    px = b.x
+                    pz = b.z
+                    heading = b.heading
+                    py = 0f
+                    speed = 0f
+                    swimming = false
+                    onFoot = false
+                } else if (hijackIdx == -2) {
                     px = carX
                     pz = carZ
                     heading = carHeading
-                    py = 0f
+                    py = map.roadSurfaceY(px, pz)
                     onFoot = false
                 } else if (hijackIdx >= 0) {
                     val t = traffic[hijackIdx]
@@ -973,7 +1093,7 @@ class Game {
                     carX = px
                     carZ = pz
                     carHeading = heading
-                    py = 0f
+                    py = map.roadSurfaceY(px, pz)
                     onFoot = false
                     relocateTraffic(t, 50f, 240f)
                 }
@@ -1031,7 +1151,7 @@ class Game {
 
             val surfY = map.roadSurfaceY(px, pz)
             if (swimming) {
-                py = approach(py, -0.78f, dt * 6f)
+                py = approach(py, -0.32f + sin(walkPhase * 1.4f) * 0.04f, dt * 6f)
                 jumpVel = 0f
             } else {
                 if (rawIn.jump && py <= surfY + 0.05f) jumpVel = 5.6f
@@ -1066,6 +1186,7 @@ class Game {
             if (timeOfDay >= 24f) timeOfDay -= 24f
             updateTraffic(dt)
             updatePeds(dt)
+            updateBoats(dt)
             updatePlanes(dt)
 
             val back = 2.75f
@@ -1133,16 +1254,25 @@ class Game {
         if (timeOfDay >= 24f) timeOfDay -= 24f
         collidePlayer()
         collideTraffic()
-        if (map.inWater(px, pz)) {
-            px = prevPx
-            pz = prevPz
-            speed *= -0.25f
+        if (isWatercraft(model)) {
+            if (!map.inWater(px, pz)) {
+                px = prevPx
+                pz = prevPz
+                speed *= -0.25f
+            }
+        } else {
+            if (map.inWater(px, pz)) {
+                px = prevPx
+                pz = prevPz
+                speed *= -0.25f
+            }
+            carX = px
+            carZ = pz
+            carHeading = heading
         }
-        carX = px
-        carZ = pz
-        carHeading = heading
         updateTraffic(dt)
         updatePeds(dt)
+        updateBoats(dt)
         updatePlanes(dt)
 
         if (!px.isFinite() || !pz.isFinite() || !heading.isFinite() || !speed.isFinite()) {

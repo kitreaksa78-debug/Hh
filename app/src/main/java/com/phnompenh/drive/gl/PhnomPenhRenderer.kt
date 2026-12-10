@@ -12,6 +12,8 @@ import com.phnompenh.drive.engine.EnvironmentMeshLibrary
 import com.phnompenh.drive.engine.Game
 import com.phnompenh.drive.engine.GlbBuiltModel
 import com.phnompenh.drive.engine.GlbConfig
+import com.phnompenh.drive.engine.emitAnimatedGlbPart
+import com.phnompenh.drive.engine.isWatercraft
 import com.phnompenh.drive.engine.GlbLibraryBuilder
 import com.phnompenh.drive.engine.InputState
 import com.phnompenh.drive.engine.LandmarkLibrary
@@ -475,6 +477,10 @@ class PhnomPenhRenderer(
     // Per-frame scratch buffers
     private val hudVerts = FloatVec(8192)
     private val charBatch = MeshData()
+    private val glbPeopleSrc = ArrayList<GlbBuiltModel>()
+    private val glbAnimMesh = MeshData()
+    private var glbAnimVbo = 0
+    private var glbAnimIbo = 0
     private val tmpXZ = FloatArray(2)
     private val bgQuadBuf = ByteBuffer.allocateDirect(6 * 6 * 4).order(ByteOrder.nativeOrder())
     private val bgDiscBuf = ByteBuffer.allocateDirect(36 * 3 * 6 * 4).order(ByteOrder.nativeOrder())
@@ -677,6 +683,8 @@ class PhnomPenhRenderer(
         routeVbo = 0
         charVbo = 0
         charIbo = 0
+        glbAnimVbo = 0
+        glbAnimIbo = 0
         roadVerts = 0
         waterVerts = 0
         minimapVerts = 0
@@ -687,7 +695,7 @@ class PhnomPenhRenderer(
         propInstances.clear()
         vehGpu.clear()
         vehPackGpu.clear()
-        glbPeople.clear(); glbTrees.clear(); glbPalms.clear()
+        glbPeople.clear(); glbPeopleSrc.clear(); glbTrees.clear(); glbPalms.clear()
         for (l in glbVehicles) l.clear()
         glbVehicleTotal = 0
         landmarkGpu.clear()
@@ -831,14 +839,16 @@ class PhnomPenhRenderer(
         vehPackTex = loadTextureAsset("tex/vehicle_pack_atlas.png", true)
         readAssetOrNull("vehicle_pack.pppack")?.let { loadVehiclePack(it) }
 
-        val bufs = IntArray(6)
-        GLES30.glGenBuffers(6, bufs, 0)
+        val bufs = IntArray(8)
+        GLES30.glGenBuffers(8, bufs, 0)
         groundVbo = bufs[0]
         fullVbo = bufs[1]
         hudVbo = bufs[2]
         minimapVbo = bufs[3]
         charVbo = bufs[4]
         charIbo = bufs[5]
+        glbAnimVbo = bufs[6]
+        glbAnimIbo = bufs[7]
 
         val pbrMaps = generateProceduralPbrMaps(256)
         pbrNormTex = TextureLoader.uploadRgbaBytes(pbrMaps.normalRGBA, pbrMaps.size, pbrMaps.size, true)
@@ -854,6 +864,9 @@ class PhnomPenhRenderer(
         uploadPbrLibraries()
         try {
             loadGlbModels()
+            if (glbVehicleTotal > 0) {
+                game.model = VehicleModel.SEDAN
+            }
         } catch (t: Throwable) {
             Log.e(TAG, "GLB loading failed, falling back to built-in models", t)
         }
@@ -1554,7 +1567,7 @@ class PhnomPenhRenderer(
         }
         val data = GlbLibraryBuilder.build(String(manifest, Charsets.UTF_8)) { path -> readAssetOrNull(path) }
         for (line in data.log) Log.i(TAG, "GLB: $line")
-        for (m in data.people) glbPeople.add(uploadGlbModel(m))
+        for (m in data.people) { glbPeopleSrc.add(m); glbPeople.add(uploadGlbModel(m)) }
         for (m in data.trees) glbTrees.add(uploadGlbModel(m))
         for (m in data.palms) glbPalms.add(uploadGlbModel(m))
         for (k in 0 until VehicleModel.COUNT) {
@@ -1601,6 +1614,7 @@ class PhnomPenhRenderer(
     }
 
     private fun pickGlbVehicle(vehModel: Int, variant: Int): GlbGpuModel? {
+        if (isWatercraft(vehModel)) return null
         if (vehModel in 0 until VehicleModel.COUNT) {
             val direct = pickGlb(glbVehicles[vehModel], variant)
             if (direct != null) return direct
@@ -1650,17 +1664,72 @@ class PhnomPenhRenderer(
         GLES30.glUniform1f(uPbrAlbedoMode, 0f)
     }
 
+    private fun drawAnimatedGlbPerson(
+        src: GlbBuiltModel,
+        gpu: GlbGpuModel,
+        rootMat: M4,
+        state: Int,
+        phase: Float,
+        vp: M4
+    ) {
+        if (glbAnimVbo == 0 || glbAnimIbo == 0) {
+            drawGlbModel(gpu, rootMat, vp)
+            return
+        }
+        val ident = M4.identity()
+        val count = min(src.parts.size, gpu.parts.size)
+        for (pi in 0 until count) {
+            val sPart = src.parts[pi]
+            val gPart = gpu.parts[pi]
+            if (sPart.mesh.empty()) continue
+            glbAnimMesh.clear()
+            emitAnimatedGlbPart(sPart.mesh, glbAnimMesh, rootMat, state, phase)
+            if (glbAnimMesh.empty()) continue
+            upload.uploadExistingVbo(glbAnimVbo, glbAnimMesh.verts, glbAnimMesh.vertCount * 15, GLES30.GL_DYNAMIC_DRAW)
+            upload.uploadExistingIbo(glbAnimIbo, glbAnimMesh.indices, glbAnimMesh.idxCount, GLES30.GL_DYNAMIC_DRAW)
+            if (gPart.albedoMode > 0.5f && gPart.tex != 0) {
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, gPart.tex)
+                GLES30.glUniform1i(uPbrAlbedoTex, 3)
+            }
+            GLES30.glUniform1f(uPbrAlbedoMode, gPart.albedoMode)
+            GLES30.glUniformMatrix4fv(uPbrMvp, 1, false, vp.m, 0)
+            GLES30.glUniformMatrix4fv(uPbrModel, 1, false, ident.m, 0)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, glbAnimVbo)
+            GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, glbAnimIbo)
+            GLES30.glEnableVertexAttribArray(0)
+            GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, VERTEX_PBR_BYTES, 0)
+            GLES30.glEnableVertexAttribArray(1)
+            GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, VERTEX_PBR_BYTES, 12)
+            GLES30.glEnableVertexAttribArray(2)
+            GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, VERTEX_PBR_BYTES, 24)
+            GLES30.glEnableVertexAttribArray(3)
+            GLES30.glVertexAttribPointer(3, 3, GLES30.GL_FLOAT, false, VERTEX_PBR_BYTES, 32)
+            GLES30.glEnableVertexAttribArray(4)
+            GLES30.glVertexAttribPointer(4, 4, GLES30.GL_FLOAT, false, VERTEX_PBR_BYTES, 44)
+            GLES30.glDrawElements(GLES30.GL_TRIANGLES, glbAnimMesh.idxCount, GLES30.GL_UNSIGNED_INT, 0)
+        }
+        GLES30.glUniform1f(uPbrAlbedoMode, 0f)
+    }
+
     private fun drawGlbPeople(vp: M4) {
+        if (glbPeople.isEmpty()) return
         if (game.onFoot) {
-            val g = pickGlb(glbPeople, game.playerVariant)
-            if (g != null) {
-                val moving = abs(game.speed) > 0.25f
-                val y = if (game.swimming) game.py - 0.5f else game.py
-                val mm = glbPersonMatrix(
-                    game.px, y, game.pz, game.heading, game.walkPhase,
-                    moving, abs(game.speed) > 4.2f, game.playerVariant
-                )
-                drawGlbModel(g, mm, vp)
+            val idx = ((game.playerVariant % glbPeople.size) + glbPeople.size) % glbPeople.size
+            val gpu = glbPeople[idx]
+            val src = glbPeopleSrc.getOrNull(idx)
+            val pState = when {
+                game.swimming -> CharAnimState.SWIM
+                game.py > game.map.roadSurfaceY(game.px, game.pz) + 0.12f -> CharAnimState.JUMP
+                abs(game.speed) > 4.2f -> CharAnimState.RUN
+                abs(game.speed) > 0.25f -> CharAnimState.WALK
+                else -> CharAnimState.IDLE
+            }
+            val rootMat = M4.translate(game.px, game.py, game.pz) * M4.rotY(game.heading)
+            if (src != null) {
+                drawAnimatedGlbPerson(src, gpu, rootMat, pState, game.walkPhase, vp)
+            } else {
+                drawGlbModel(gpu, rootMat, vp)
             }
         }
         var rendered = 0
@@ -1668,14 +1737,23 @@ class PhnomPenhRenderer(
             if (rendered >= 40) break
             val p = game.peds[i]
             val dx = p.x - game.camX; val dz = p.z - game.camZ
-            if (dx * dx + dz * dz > 78f * 78f) continue
-            val g = pickGlb(glbPeople, p.variant) ?: continue
+            val d2 = dx * dx + dz * dz
+            if (d2 > 78f * 78f) continue
+            val idx = ((p.variant % glbPeople.size) + glbPeople.size) % glbPeople.size
+            val gpu = glbPeople[idx]
+            val src = glbPeopleSrc.getOrNull(idx)
             rendered++
             val gy = game.map.roadSurfaceY(p.x, p.z)
-            val mm = glbPersonMatrix(
-                p.x, gy, p.z, p.heading, p.phase, true, p.running || p.speed > 2.4f, p.variant
-            )
-            drawGlbModel(g, mm, vp)
+            if (src != null && d2 < 32f * 32f) {
+                val st = if (p.running || p.speed > 2.4f) CharAnimState.RUN else CharAnimState.WALK
+                val rootMat = M4.translate(p.x, gy, p.z) * M4.rotY(p.heading)
+                drawAnimatedGlbPerson(src, gpu, rootMat, st, p.phase, vp)
+            } else {
+                val mm = glbPersonMatrix(
+                    p.x, gy, p.z, p.heading, p.phase, true, p.running || p.speed > 2.4f, p.variant
+                )
+                drawGlbModel(gpu, mm, vp)
+            }
         }
     }
 
@@ -1699,7 +1777,8 @@ class PhnomPenhRenderer(
 
     private fun buildCharacterBatch(timeSeconds: Float) {
         charBatch.clear()
-        if (game.onFoot) {
+        val hasGlbPpl = glbPeople.isNotEmpty()
+        if (game.onFoot && !hasGlbPpl) {
             val pState = when {
                 game.swimming -> CharAnimState.SWIM
                 game.py > 0.05f -> CharAnimState.JUMP
@@ -1742,7 +1821,7 @@ class PhnomPenhRenderer(
         }
 
         var renderedPeds = 0
-        for (i in game.peds.indices) {
+        if (!hasGlbPpl) for (i in game.peds.indices) {
             if (renderedPeds >= 40) break
             val p = game.peds[i]
             val dx = p.x - game.camX; val dz = p.z - game.camZ
@@ -2018,7 +2097,7 @@ class PhnomPenhRenderer(
             val mIdx = if (arch in vehGpu.indices) arch else 0
             val va = vehLib.getByArch(mIdx)
             val lod = va.body.selectLOD(dist)
-            val vy = game.map.roadSurfaceY(x, z)
+            val vy = if (isWatercraft(vehModel)) 0.02f + sin(timeSeconds * 2.3f) * 0.05f else game.map.roadSurfaceY(x, z)
             val carMat = M4.translate(x, vy, z) * M4.rotY(heading)
             drawGpuMesh(vehGpu[mIdx].body[lod], carMat, vp)
 
@@ -2054,6 +2133,18 @@ class PhnomPenhRenderer(
         }
         GLES30.glUniform1f(uPbrUsePaint, 0f)
 
+        for (b in game.boats) {
+            val dx = b.x - game.camX; val dz = b.z - game.camZ
+            val dist = sqrt(dx * dx + dz * dz)
+            if (dist > 280f) continue
+            val bArch = vehLib.archForModel(b.model)
+            val lod = vehLib.getByArch(bArch).body.selectLOD(dist)
+            val by = 0.02f + sin(b.bobPhase) * 0.055f
+            val roll = cos(b.bobPhase * 0.8f) * 0.035f
+            val bMat = M4.translate(b.x, by, b.z) * (M4.rotY(b.heading) * M4.rotZ(roll))
+            drawGpuMesh(vehGpu[bArch].body[lod], bMat, vp)
+        }
+
         for (a in game.planes) {
             val dx = a.x - game.camX; val dz = a.z - game.camZ
             val dist = sqrt(dx * dx + dz * dz)
@@ -2063,7 +2154,7 @@ class PhnomPenhRenderer(
             drawGpuMesh(airplaneGpu[lod], planeMat, vp)
         }
 
-        // Articulated 17-bone CharacterRig renders realistic walking/running/driving people in charBatch.
+        drawGlbPeople(vp)
 
         if (!charBatch.empty()) {
             if (charRig.hasRealPack() && humanPackTex != 0) {

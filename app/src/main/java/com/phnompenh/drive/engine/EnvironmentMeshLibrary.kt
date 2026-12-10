@@ -402,22 +402,28 @@ class EnvironmentMeshLibrary {
                         val px = lerpf(ax, bx, t)
                         val pz = lerpf(az, bz, t)
                         val side = if (((k + ri) and 1) != 0) 1f else -1f
-                        val curbOff = roadHalfW + 0.85f
+                        val curbOff = roadHalfW + 0.95f
                         val cx = px + nx * curbOff * side
                         val cz = pz + nz * curbOff * side
+                        val treeOff = roadHalfW + 2.55f
+                        val tx = px + nx * treeOff * side
+                        val tz = pz + nz * treeOff * side
 
-                        if (!insideAnyBuilding(map, cx, cz, 1.8f, tmp) && !map.isOnRoad(cx, cz, 0.55f)) {
+                        if (!insideAnyBuilding(map, cx, cz, 1.6f, tmp) && !map.isOnRoad(cx, cz, 0.55f)) {
                             if (isMajor && ((k + ri) % 2 == 0)) {
                                 outProps.add(PropInstance(PropKind.STREET_LAMP, V3(cx, 0f, cz), yaw + (if (side > 0f) PI_F else 0f), 1f))
-                            } else if (isMajor && ((k + ri) % 3 == 1)) {
-                                outProps.add(PropInstance(PropKind.PALM_TREE, V3(cx, 0f, cz), rnd() * 6.28f, 0.90f + rnd() * 0.35f))
-                            } else if (rnd() < 0.92f) {
-                                val kind = if (rnd() < 0.25f) PropKind.PALM_TREE else PropKind.TREE
-                                outProps.add(PropInstance(kind, V3(cx, 0f, cz), rnd() * 6.28f, 0.85f + rnd() * 0.45f))
                             }
                             if ((k + ri) % 4 == 0) {
                                 val dp = V3(px + nx * (roadHalfW - 0.45f) * side, 0f, pz + nz * (roadHalfW - 0.45f) * side)
                                 outProps.add(PropInstance(PropKind.DRAIN_COVER, dp, yaw, 1f))
+                            }
+                        }
+                        if (!insideAnyBuilding(map, tx, tz, 2.2f, tmp) && !map.isOnRoad(tx, tz, 1.95f) && !map.inWater(tx, tz)) {
+                            if (isMajor && ((k + ri) % 3 == 1)) {
+                                outProps.add(PropInstance(PropKind.PALM_TREE, V3(tx, 0f, tz), rnd() * 6.28f, 0.88f + rnd() * 0.30f))
+                            } else if (!(isMajor && ((k + ri) % 2 == 0)) && rnd() < 0.85f) {
+                                val kind = if (rnd() < 0.25f) PropKind.PALM_TREE else PropKind.TREE
+                                outProps.add(PropInstance(kind, V3(tx, 0f, tz), rnd() * 6.28f, 0.85f + rnd() * 0.35f))
                             }
                         }
 

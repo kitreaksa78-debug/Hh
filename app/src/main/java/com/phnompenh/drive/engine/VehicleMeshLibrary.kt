@@ -15,7 +15,9 @@ object VehicleBodyArch {
     const val UNDERBONE = 11
     const val SPORTBIKE = 12
     const val TOURING_MOTO = 13
-    const val COUNT = 14
+    const val BOAT = 14
+    const val CANOE = 15
+    const val COUNT = 16
 }
 
 data class VehicleVariant(
@@ -96,6 +98,8 @@ class VehicleMeshLibrary {
         VehicleModel.PICKUP -> VehicleBodyArch.PICKUP
         VehicleModel.BUS -> VehicleBodyArch.BUS
         VehicleModel.TRUCK -> VehicleBodyArch.TRUCK
+        VehicleModel.BOAT -> VehicleBodyArch.BOAT
+        VehicleModel.CANOE -> VehicleBodyArch.CANOE
         else -> VehicleBodyArch.SPORTS_COUPE
     }
 
@@ -923,5 +927,85 @@ class VehicleMeshLibrary {
                 collision = CollisionBox(V3(0f, 0.72f, 0f), V3(0.39f, 0.72f, 1.00f))
             }
         }
+
+        assets[VehicleBodyArch.BOAT].apply {
+            body.name = "Speedboat"
+            for (l in 0 until MeshLODLevel.LOD_COUNT) {
+                buildSpeedboatBody(body.lods[l], l)
+                body.lods[l].computeBounds()
+            }
+            wheels = emptyList()
+            collision = CollisionBox(V3(0f, 0.60f, 0f), V3(1.10f, 0.60f, 3.10f))
+        }
+
+        assets[VehicleBodyArch.CANOE].apply {
+            body.name = "Canoe"
+            for (l in 0 until MeshLODLevel.LOD_COUNT) {
+                buildCanoeBody(body.lods[l], l)
+                body.lods[l].computeBounds()
+            }
+            wheels = emptyList()
+            collision = CollisionBox(V3(0f, 0.35f, 0f), V3(0.55f, 0.35f, 2.60f))
+        }
     }
+    private fun buildSpeedboatBody(out: MeshData, lod: Int) {
+        val mb = MeshBuilder(out)
+        // Sleek white & deep-blue hull
+        mb.setMaterial(Materials.concrete(V3(0.94f, 0.96f, 0.99f)))
+        mb.addBeveledBox(V3(0f, 0.34f, -0.35f), V3(2.15f, 0.52f, 4.40f), 0.12f)
+        // Tapered bow
+        val bowRot = M4.translate(0f, 0.42f, 2.35f) * M4.rotY(0.785f)
+        mb.addBeveledBox(V3(), V3(1.50f, 0.48f, 1.50f), 0.08f, bowRot)
+        // Blue accent stripe
+        mb.setMaterial(Materials.carPaint(V3(0.08f, 0.36f, 0.78f)))
+        mb.addBox(V3(0f, 0.56f, -0.20f), V3(2.20f, 0.14f, 4.20f))
+        // Deck & cockpit floor
+        mb.setMaterial(Materials.wood(V3(0.58f, 0.42f, 0.24f)))
+        mb.addBox(V3(0f, 0.62f, -0.35f), V3(1.75f, 0.06f, 3.60f))
+        if (lod <= MeshLODLevel.LOD1) {
+            // Tinted wrap-around windshield
+            mb.setMaterial(Materials.glass())
+            val wsRot = M4.translate(0f, 0.94f, 0.95f) * M4.rotX(0.45f)
+            mb.addBox(V3(), V3(1.82f, 0.48f, 0.08f), wsRot)
+            // Seats & console
+            mb.setMaterial(Materials.interiorSeat())
+            mb.addBeveledBox(V3(-0.46f, 0.76f, 0.25f), V3(0.52f, 0.36f, 0.52f), 0.04f)
+            mb.addBeveledBox(V3(0.46f, 0.76f, 0.25f), V3(0.52f, 0.36f, 0.52f), 0.04f)
+            mb.addBeveledBox(V3(0f, 0.76f, -1.35f), V3(1.56f, 0.38f, 0.56f), 0.04f)
+            addSteeringWheel(mb, V3(-0.46f, 0.88f, 0.78f), 0.16f, lod)
+        }
+        // Outboard engine at stern
+        mb.setMaterial(Materials.darkTrim())
+        mb.addBeveledBox(V3(0f, 0.62f, -2.75f), V3(0.44f, 0.68f, 0.52f), 0.05f)
+        mb.addBox(V3(0f, 0.18f, -2.82f), V3(0.14f, 0.65f, 0.26f))
+    }
+
+    private fun buildCanoeBody(out: MeshData, lod: Int) {
+        val mb = MeshBuilder(out)
+        // Traditional Cambodian wooden longtail canoe (ទូកកានូត)
+        mb.setMaterial(Materials.wood(V3(0.46f, 0.26f, 0.12f)))
+        mb.addBeveledBox(V3(0f, 0.22f, 0f), V3(0.96f, 0.30f, 3.40f), 0.08f)
+        // Curved bow and stern tips
+        val bowRot = M4.translate(0f, 0.32f, 2.05f) * M4.rotX(-0.22f)
+        mb.addBeveledBox(V3(), V3(0.56f, 0.24f, 1.35f), 0.06f, bowRot)
+        val sternRot = M4.translate(0f, 0.30f, -2.00f) * M4.rotX(0.18f)
+        mb.addBeveledBox(V3(), V3(0.62f, 0.24f, 1.25f), 0.06f, sternRot)
+        // Gunwales & painted Khmer trim
+        mb.setMaterial(Materials.gold())
+        mb.addBox(V3(-0.47f, 0.39f, 0f), V3(0.06f, 0.06f, 3.45f))
+        mb.addBox(V3(0.47f, 0.39f, 0f), V3(0.06f, 0.06f, 3.45f))
+        if (lod <= MeshLODLevel.LOD1) {
+            // Wooden cross-bench seats
+            mb.setMaterial(Materials.wood(V3(0.64f, 0.44f, 0.22f)))
+            mb.addBox(V3(0f, 0.34f, 0.95f), V3(0.84f, 0.06f, 0.26f))
+            mb.addBox(V3(0f, 0.34f, 0.0f), V3(0.90f, 0.06f, 0.26f))
+            mb.addBox(V3(0f, 0.34f, -0.95f), V3(0.84f, 0.06f, 0.26f))
+            // Wooden paddle resting across the canoe
+            mb.setMaterial(Materials.wood(V3(0.76f, 0.58f, 0.32f)))
+            val padRot = M4.translate(0.18f, 0.42f, -0.25f) * M4.rotY(0.14f)
+            mb.addBox(V3(), V3(0.05f, 0.04f, 1.85f), padRot)
+            mb.addBox(V3(0f, 0f, -0.95f), V3(0.16f, 0.02f, 0.42f), padRot)
+        }
+    }
+
 }

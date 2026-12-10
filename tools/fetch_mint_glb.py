@@ -100,7 +100,11 @@ TREE_EXCLUDE = (
     "crystal", "gem", "agave", "aloe", "cactus", "succulent", "mushroom", "fungus",
     "rock", "stone", "coral", "lily", "flower", "pot", "potted", "planter", "vase",
     "stump", "log", "logs", "christmas", "dead", "burnt", "firewood", "house", "treehouse",
-    "sapling", "seedling", "bonsai", "bush", "shrub", "grass", "fern"
+    "sapling", "seedling", "bonsai", "bush", "shrub", "grass", "fern",
+    "surgeon", "worker", "climber", "lumberjack", "arborist", "gardener", "farmer",
+    "ranger", "forester", "cutter", "man", "woman", "person", "people", "human",
+    "character", "guy", "girl", "boy", "doctor", "nurse", "officer", "guard",
+    "pilot", "driver", "rider", "avatar", "npc"
 )
 
 def main():
@@ -173,7 +177,9 @@ def main():
             continue
         nt = tokens(name)
         ct = tokens(cat + " " + page)
-        if any(x in nt for x in TREE_EXCLUDE) or any(x in ct for x in ("crystal", "rock", "mushroom", "cactus")):
+        if any(x in nt for x in TREE_EXCLUDE) or any(x in ct for x in (
+            "crystal", "rock", "mushroom", "cactus", "people", "person", "character", "human", "avatar", "npc", "man", "woman"
+        )):
             continue
         if any(w in nt for w in TREE_WORDS) or any(w in ct for w in ("tree", "trees")):
             tree_seen.add(url)

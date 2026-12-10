@@ -82,7 +82,10 @@ private val kLandmarkSpecs = listOf(
     LandmarkSpec(11.55580, 104.93580, 0.04f, ::buildHunSenParkPromenade, 14f, 38f, false),// Samdech Hun Sen Park Promenade & Fountain
     LandmarkSpec(11.55420, 104.93550, 0.04f, ::buildNationalAssembly, 28f, 18f, false),   // National Assembly of Cambodia
     LandmarkSpec(11.57505, 104.92310, 0.00f, ::buildWatPhnomClock, 12f, 12f, true),        // Wat Phnom Giant Lawn Clock (20m)
-    LandmarkSpec(11.57180, 104.91460, 0.02f, ::buildTwoDeerPark, 12f, 12f, true)           // Two Deer Park (Kdan Pi)
+    LandmarkSpec(11.57180, 104.91460, 0.02f, ::buildTwoDeerPark, 12f, 12f, true),          // Two Deer Park (Kdan Pi)
+    LandmarkSpec(11.54100, 104.90700, 0.00f, ::buildPhnomPenhAirport, 210f, 120f, false),  // Phnom Penh International Airport
+    LandmarkSpec(11.57600, 104.90650, 0.00f, ::buildPhnomMountain, 225f, 225f, true),      // High Mountain with Drivable Summit Road
+    LandmarkSpec(11.56510, 104.93440, 0.12f, ::buildRiversidePier, 10f, 18f, false)        // Sisowath Quay Boat Pier
 )
 
 private fun buildWatTemple(grp: LODGroup) {
@@ -1147,6 +1150,138 @@ private fun pointInLandmarkFootprint(
     val rx = dx * c - dz * s
     val rz = dx * s + dz * c
     return abs(rx) <= hx && abs(rz) <= hz
+}
+
+
+private fun buildPhnomPenhAirport(grp: LODGroup) {
+    grp.name = "PhnomPenhAirport"
+    grp.lodDistances[0] = 280f; grp.lodDistances[1] = 650f; grp.lodDistances[2] = 1400f
+    for (l in 0 until MeshLODLevel.LOD_COUNT) {
+        val mb = MeshBuilder(grp.lods[l])
+        // Main asphalt runway (380m x 40m)
+        mb.setMaterial(Materials.concrete(V3(0.18f, 0.19f, 0.21f)))
+        mb.addBox(V3(0f, 0.09f, -38f), V3(380f, 0.14f, 40f))
+        // Apron & taxiway
+        mb.addBox(V3(0f, 0.08f, 26f), V3(240f, 0.12f, 62f))
+        // White runway centerline & threshold markings
+        if (l <= MeshLODLevel.LOD1) {
+            mb.setMaterial(Materials.concrete(V3(0.96f, 0.96f, 0.96f)))
+            var dx = -172f
+            while (dx <= 172f) {
+                mb.addBox(V3(dx, 0.18f, -38f), V3(12f, 0.04f, 1.2f))
+                dx += 24f
+            }
+            for (k in -3..3) {
+                mb.addBox(V3(-182f, 0.18f, -38f + k * 4.5f), V3(10f, 0.04f, 1.8f))
+                mb.addBox(V3(182f, 0.18f, -38f + k * 4.5f), V3(10f, 0.04f, 1.8f))
+            }
+        }
+        // Modern Terminal Building with Khmer golden roof trim
+        mb.setMaterial(Materials.concrete(V3(0.88f, 0.89f, 0.92f)))
+        mb.addBox(V3(0f, 4.5f, 74f), V3(140f, 9f, 28f))
+        mb.setMaterial(Materials.glass())
+        mb.addBox(V3(0f, 5.2f, 60f), V3(132f, 6.2f, 1.2f))
+        mb.setMaterial(Materials.gold())
+        mb.addBeveledBox(V3(0f, 9.5f, 74f), V3(146f, 1.1f, 32f), 0.25f)
+        // Air Traffic Control Tower (38m)
+        mb.setMaterial(Materials.concrete(V3(0.90f, 0.91f, 0.93f)))
+        mb.addCylinder(V3(-88f, 0f, 62f), 4.2f, 3.4f, 28f, 10)
+        mb.setMaterial(Materials.glass())
+        mb.addCylinder(V3(-88f, 28f, 62f), 6.2f, 7.2f, 5.5f, 10)
+        mb.setMaterial(Materials.steel())
+        mb.addCylinder(V3(-88f, 33.5f, 62f), 7.5f, 1.2f, 2.2f, 10)
+        mb.addCylinder(V3(-88f, 35.7f, 62f), 0.25f, 0.12f, 5.5f, 6)
+        // Parked Airliners on apron
+        for (px in floatArrayOf(-44f, 44f)) {
+            mb.setMaterial(Materials.concrete(V3(0.95f, 0.96f, 0.98f)))
+            mb.addCylinder(V3(0f, 0f, 0f), 2.1f, 2.1f, 26f, 10, true, true, M4.translate(px, 3.2f, 11f) * M4.rotX(1.5708f))
+            mb.setMaterial(Materials.fabric(V3(0.12f, 0.34f, 0.72f)))
+            mb.addBox(V3(px, 3.0f, 22f), V3(28f, 0.45f, 4.8f))
+            mb.addBox(V3(px, 6.8f, 11f), V3(0.55f, 5.6f, 4.2f))
+        }
+        grp.lods[l].computeBounds()
+    }
+}
+
+private fun buildPhnomMountain(grp: LODGroup) {
+    grp.name = "PhnomMountain"
+    grp.lodDistances[0] = 350f; grp.lodDistances[1] = 850f; grp.lodDistances[2] = 1800f
+    val baseR = MapData.MOUNTAIN_BASE_R
+    val summitR = MapData.MOUNTAIN_SUMMIT_R
+    val maxH = MapData.MOUNTAIN_HEIGHT
+    for (l in 0 until MeshLODLevel.LOD_COUNT) {
+        val mb = MeshBuilder(grp.lods[l])
+        // Terraced tropical mountain body matching MapData.mountainSurfaceY(x, z)
+        val rings = if (l == MeshLODLevel.LOD0) 14 else if (l == MeshLODLevel.LOD1) 9 else 5
+        val segs = if (l == MeshLODLevel.LOD0) 24 else 14
+        for (i in 0 until rings) {
+            val t0 = i.toFloat() / rings
+            val t1 = (i + 1).toFloat() / rings
+            val r0 = baseR - (baseR - summitR) * t0
+            val r1 = baseR - (baseR - summitR) * t1
+            val y0 = maxH * t0
+            val y1 = maxH * t1
+            mb.setMaterial(if (i % 3 == 1) Materials.stone(V3(0.42f, 0.40f, 0.36f)) else Materials.foliage(V3(0.20f, 0.48f, 0.18f)))
+            mb.addCylinder(V3(0f, y0, 0f), r0, r1, (y1 - y0).coerceAtLeast(0.5f), segs, true, true)
+        }
+        // Scenic flat summit plateau
+        mb.setMaterial(Materials.concrete(V3(0.80f, 0.78f, 0.72f)))
+        mb.addCylinder(V3(0f, maxH - 0.6f, 0f), summitR, summitR, 0.65f, segs)
+        // Golden Khmer hilltop pavilion at summit
+        mb.setMaterial(Materials.stone(V3(0.84f, 0.80f, 0.72f)))
+        mb.addBox(V3(0f, maxH + 0.6f, 0f), V3(12f, 1.2f, 12f))
+        mb.setMaterial(Materials.gold())
+        mb.addCylinder(V3(-4.5f, maxH + 1.2f, -4.5f), 0.28f, 0.25f, 4.5f, 6)
+        mb.addCylinder(V3(4.5f, maxH + 1.2f, -4.5f), 0.28f, 0.25f, 4.5f, 6)
+        mb.addCylinder(V3(-4.5f, maxH + 1.2f, 4.5f), 0.28f, 0.25f, 4.5f, 6)
+        mb.addCylinder(V3(4.5f, maxH + 1.2f, 4.5f), 0.28f, 0.25f, 4.5f, 6)
+        mb.addCylinder(V3(0f, maxH + 5.7f, 0f), 8.5f, 0.25f, 5.2f, 4)
+
+        // Spiral drivable asphalt road climbing from base (r=214m, y=0.1m) to summit (r=36m, y=62m)
+        val roadSteps = if (l == MeshLODLevel.LOD0) 96 else if (l == MeshLODLevel.LOD1) 56 else 28
+        val totalAngle = PI_F * 3.0f
+        for (s in 0 until roadSteps) {
+            val f0 = s.toFloat() / roadSteps
+            val f1 = (s + 1).toFloat() / roadSteps
+            val r0 = baseR - (baseR - summitR) * f0
+            val r1 = baseR - (baseR - summitR) * f1
+            val a0 = f0 * totalAngle
+            val a1 = f1 * totalAngle
+            val x0 = cos(a0) * r0; val z0 = sin(a0) * r0; val y0 = maxH * f0 + 0.18f
+            val x1 = cos(a1) * r1; val z1 = sin(a1) * r1; val y1 = maxH * f1 + 0.18f
+            val mx = (x0 + x1) * 0.5f; val mz = (z0 + z1) * 0.5f; val my = (y0 + y1) * 0.5f
+            val dx = x1 - x0; val dz = z1 - z0; val dy = y1 - y0
+            val hLen = sqrt(dx * dx + dz * dz).coerceAtLeast(0.2f)
+            val segLen = sqrt(hLen * hLen + dy * dy)
+            val yaw = kotlin.math.atan2(dx, dz)
+            val pitch = -kotlin.math.atan2(dy, hLen)
+            val rMat = M4.translate(mx, my, mz) * (M4.rotY(yaw) * M4.rotX(pitch))
+            mb.setMaterial(Materials.concrete(V3(0.18f, 0.19f, 0.21f)))
+            mb.addBox(V3(0f, 0f, 0f), V3(10.5f, 0.35f, segLen + 1.2f), rMat)
+            if (l <= MeshLODLevel.LOD1 && (s % 2 == 0)) {
+                mb.setMaterial(Materials.concrete(V3(0.95f, 0.82f, 0.18f)))
+                mb.addBox(V3(0f, 0.20f, 0f), V3(0.32f, 0.08f, segLen * 0.7f), rMat)
+            }
+        }
+        grp.lods[l].computeBounds()
+    }
+}
+
+private fun buildRiversidePier(grp: LODGroup) {
+    grp.name = "RiversidePier"
+    grp.lodDistances[0] = 90f; grp.lodDistances[1] = 220f; grp.lodDistances[2] = 450f
+    for (l in 0 until MeshLODLevel.LOD_COUNT) {
+        val mb = MeshBuilder(grp.lods[l])
+        mb.setMaterial(Materials.wood(V3(0.52f, 0.34f, 0.18f)))
+        mb.addBox(V3(0f, 0.55f, 0f), V3(5.6f, 0.32f, 24f))
+        mb.addBox(V3(5.0f, 0.55f, 9f), V3(12f, 0.32f, 4.2f))
+        mb.setMaterial(Materials.darkTrim())
+        for (zOff in floatArrayOf(-10f, -3f, 4f, 11f)) {
+            mb.addCylinder(V3(-2.4f, -1.2f, zOff), 0.22f, 0.22f, 2.5f, 6)
+            mb.addCylinder(V3(2.4f, -1.2f, zOff), 0.22f, 0.22f, 2.5f, 6)
+        }
+        grp.lods[l].computeBounds()
+    }
 }
 
 fun removeLandmarkOverlappingBuildings(game: Game, map: MapData): Int {

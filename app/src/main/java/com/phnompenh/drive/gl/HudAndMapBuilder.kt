@@ -532,30 +532,6 @@ internal object HudAndMapBuilder {
             val clockStr = String.format(Locale.US, "%02d:%02d", hh, mm)
             text(clockStr, pxc + 0.082f, pyc + 0.032f, 0.0090f, 1f, 1f, 1f, 0.98f)
         }
-        run {
-            val money = game.money + (game.distanceDriven * 3f).toInt()
-            val moneyStr = String.format(Locale.US, "$%07d", money % 10000000)
-            val pxm = 0.0132f
-            val wm = textWidth(moneyStr, pxm)
-            text(moneyStr, ax - 0.055f - wm, 0.818f, pxm, 0.34f, 0.90f, 0.42f, 1f)
-
-            val bw2 = 0.265f; val bx2 = ax - 0.05f - bw2
-            quad(bx2 - 0.004f, 0.762f, bw2 + 0.008f, 0.028f, 0.02f, 0.02f, 0.03f, 0.85f)
-            quad(bx2, 0.766f, bw2 * clampf(game.health, 0f, 1f), 0.020f, 0.26f, 0.80f, 0.34f, 0.98f)
-            quad(bx2 - 0.004f, 0.720f, bw2 + 0.008f, 0.028f, 0.02f, 0.02f, 0.03f, 0.85f)
-            quad(bx2, 0.724f, bw2 * clampf(game.armor, 0f, 1f), 0.020f, 0.24f, 0.64f, 0.94f, 0.98f)
-        }
-        run {
-            val sxp = ax - 0.075f - 4 * 0.062f; val syp = 0.656f; val srad = 0.028f
-            for (i in 0 until 5) {
-                val lit = i < game.wantedStars
-                star(
-                    sxp + i * 0.062f, syp, srad,
-                    if (lit) 1f else 0.16f,
-                    if (lit) 0.82f else 0.17f,
-                    if (lit) 0.16f else 0.19f, 0.96f
-                )
-            }
-        }
+        // Clean HUD: clock only (health, armor, money, wanted stars removed).
     }
 }

@@ -255,12 +255,12 @@ void main() {
 
   vec3 L = normalize(vec3(uSun.x, max(uSun.y, 0.12), uSun.z));
   float sss = pow(max(dot(V, -L + N * 0.45), 0.0), 3.0) * clamp(w.z * 3.5 + 0.4, 0.0, 1.0);
-  vec3 deepWater = vec3(0.03, 0.14, 0.18) * day;
-  vec3 shallowScatter = vec3(0.07, 0.34, 0.32) * day;
-  vec3 body = mix(deepWater, shallowScatter, clamp(sss * 0.75 + 0.22, 0.0, 1.0));
+  vec3 deepWater = vec3(0.02, 0.20, 0.38) * day;
+  vec3 shallowScatter = vec3(0.06, 0.52, 0.64) * day;
+  vec3 body = mix(deepWater, shallowScatter, clamp(sss * 0.75 + 0.30, 0.0, 1.0));
 
-  float turb = wFbm(p * 0.035 + vec2(uTime * 0.01, 0.0));
-  body = mix(body, vec3(0.16, 0.22, 0.14) * day, turb * 0.35);
+  float turb = wFbm(p * 0.035 + vec2(uTime * 0.015, 0.0));
+  body = mix(body, vec3(0.08, 0.42, 0.54) * day, turb * 0.28);
   vec3 col = mix(body, skyRefl, F);
 
   vec3 H = normalize(V + L);

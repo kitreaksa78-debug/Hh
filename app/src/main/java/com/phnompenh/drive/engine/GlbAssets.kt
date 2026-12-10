@@ -16,8 +16,8 @@ object GlbKind {
  */
 object GlbConfig {
     const val PERSON_HEIGHT = 1.70f
-    const val TREE_HEIGHT = 6.5f
-    const val PALM_HEIGHT = 8.5f
+    const val TREE_HEIGHT = 5.4f
+    const val PALM_HEIGHT = 7.4f
 
     /** The PBR shader has no image-based lighting, so fully metallic paint renders near-black. */
     const val VEHICLE_MAX_METAL = 0.6f
@@ -126,7 +126,12 @@ object GlbLibraryBuilder {
                                 "crystal", "gem", "agave", "aloe", "cactus", "succulent",
                                 "mushroom", "fungus", "rock", "stone", "coral", "flower",
                                 "pot", "potted", "planter", "vase", "stump", "log", "dead",
-                                "bush", "shrub", "grass", "fern"
+                                "bush", "shrub", "grass", "fern",
+                                "surgeon", "worker", "climber", "lumberjack", "arborist",
+                                "gardener", "farmer", "ranger", "forester", "cutter",
+                                "man", "woman", "person", "people", "human", "character",
+                                "guy", "girl", "boy", "doctor", "nurse", "officer", "guard",
+                                "pilot", "driver", "rider", "avatar", "npc"
                             )
                         }
                         if (badPlant) {
@@ -327,5 +332,150 @@ object GlbLibraryBuilder {
             kind, file, name, outParts, glb.images,
             (bx1 - bx0) * scale, dy * scale, (bz1 - bz0) * scale
         )
+    }
+}
+
+/**
+ * Emits a posed/animated copy of a [GlbBuiltPart] (normalized to 0..1.70m height) into [out]
+ * using lightweight CPU limb-zone deformation for realistic walking, running, jumping, and swimming.
+ */
+fun emitAnimatedGlbPart(
+    src: MeshData,
+    out: MeshData,
+    rootMat: M4,
+    state: Int,
+    phase: Float
+) {
+    if (src.empty()) return
+    val baseVert = out.vertCount
+    val vCount = src.vertCount
+    val iCount = src.idxCount
+    val sv = src.verts
+
+    val isSwim = (state == CharAnimState.SWIM)
+    val isRun = (state == CharAnimState.RUN)
+    val isWalk = (state == CharAnimState.WALK)
+    val isJump = (state == CharAnimState.JUMP)
+
+    val amp = when {
+        isRun -> 0.68f
+        isWalk -> 0.44f
+        isSwim -> 0.52f
+        isJump -> 0.30f
+        else -> 0.03f
+    }
+    val swing = kotlin.math.sin(phase) * amp
+    val bob = when {
+        isWalk || isRun -> kotlin.math.abs(kotlin.math.sin(phase)) * (if (isRun) 0.055f else 0.028f)
+        isSwim -> kotlin.math.sin(phase * 1.5f) * 0.045f
+        else -> kotlin.math.sin(phase * 0.8f) * 0.008f
+    }
+    val torsoLean = when {
+        isRun -> 0.16f
+        isWalk -> 0.06f
+        else -> 0f
+    }
+
+    for (vi in 0 until vCount) {
+        val o = vi * 15
+        var lx = sv[o]
+        var ly = sv[o + 1]
+        var lz = sv[o + 2]
+        var nx = sv[o + 3]
+        var ny = sv[o + 4]
+        var nz = sv[o + 5]
+        val u = sv[o + 6]
+        val v = sv[o + 7]
+        val cr = sv[o + 8]
+        val cg = sv[o + 9]
+        val cb = sv[o + 10]
+        val rough = sv[o + 11]
+        val metal = sv[o + 12]
+        val ao = sv[o + 13]
+        val emissive = sv[o + 14]
+
+        if (isSwim) {
+            // Horizontal freestyle swimming pose
+            if (ly < 0.84f) {
+                val kick = kotlin.math.sin(phase * 2.2f + (if (lx >= 0f) 0f else PI_F)) * 0.34f
+                val dy = ly - 0.84f
+                val c = kotlin.math.cos(kick); val s = kotlin.math.sin(kick)
+                val nz2 = lz * c - dy * s
+                val ny2 = lz * s + dy * c
+                lz = nz2; ly = 0.84f + ny2
+            } else if (ly in 0.88f..1.44f && kotlin.math.abs(lx) > 0.15f) {
+                val strokePhase = phase * 1.4f + (if (lx >= 0f) 0f else PI_F)
+                val ang = kotlin.math.sin(strokePhase) * 1.15f
+                val dy = ly - 1.36f
+                val c = kotlin.math.cos(ang); val s = kotlin.math.sin(ang)
+                val nz2 = lz * c - dy * s
+                val ny2 = lz * s + dy * c
+                lz = nz2; ly = 1.36f + ny2
+            }
+            // Pitch body horizontal around center (0, 0.85, 0)
+            val py = ly - 0.85f
+            val pitch = 1.38f
+            val cp = kotlin.math.cos(pitch); val sp = kotlin.math.sin(pitch)
+            val ry = py * cp - lz * sp
+            val rz = py * sp + lz * cp
+            ly = 0.25f + ry + bob
+            lz = rz
+            val rny = ny * cp - nz * sp
+            val rnz = ny * sp + nz * cp
+            ny = rny; nz = rnz
+        } else {
+            // Upright walk / run / jump / idle
+            if (ly < 0.84f) {
+                // Legs: left (lx >= 0) vs right (lx < 0)
+                val legSign = if (lx >= 0f) 1f else -1f
+                val hipAng = swing * legSign
+                val hipW = kotlin.math.min(1f, (0.84f - ly) / 0.18f)
+                val ang = hipAng * hipW
+                val dy = ly - 0.84f
+                val c = kotlin.math.cos(ang); val s = kotlin.math.sin(ang)
+                val nz2 = lz * c - dy * s
+                val ny2 = lz * s + dy * c
+                lz = nz2; ly = 0.84f + ny2
+                val nnz = nz * c - ny * s
+                val nny = nz * s + ny * c
+                nz = nnz; ny = nny
+                // Subtle knee bend on trailing/lifted leg
+                if (ly < 0.44f && (isWalk || isRun)) {
+                    val kneeBend = kotlin.math.max(0f, -hipAng) * 0.55f
+                    val kdy = ly - 0.44f
+                    val kc = kotlin.math.cos(kneeBend); val ks = kotlin.math.sin(kneeBend)
+                    val knz = lz * kc - kdy * ks
+                    val kny = lz * ks + kdy * kc
+                    lz = knz; ly = 0.44f + kny
+                }
+            } else if (ly in 0.86f..1.44f && kotlin.math.abs(lx) > 0.16f) {
+                // Arms: swing opposite to legs
+                val armSign = if (lx >= 0f) -1f else 1f
+                val armW = kotlin.math.min(1f, (kotlin.math.abs(lx) - 0.16f) / 0.10f)
+                val ang = swing * 0.85f * armSign * armW
+                val dy = ly - 1.38f
+                val c = kotlin.math.cos(ang); val s = kotlin.math.sin(ang)
+                val nz2 = lz * c - dy * s
+                val ny2 = lz * s + dy * c
+                lz = nz2; ly = 1.38f + ny2
+            }
+            if (torsoLean > 0.001f && ly > 0.84f) {
+                val dy = ly - 0.84f
+                val c = kotlin.math.cos(torsoLean); val s = kotlin.math.sin(torsoLean)
+                val nz2 = lz * c - dy * s
+                val ny2 = lz * s + dy * c
+                lz = nz2; ly = 0.84f + ny2
+            }
+            ly += bob
+        }
+
+        val wp = rootMat.transformPoint(V3(lx, ly, lz))
+        val wn = normalize(rootMat.transformVector(V3(nx, ny, nz)))
+        out.addVertex(wp.x, wp.y, wp.z, wn.x, wn.y, wn.z, u, v, cr, cg, cb, rough, metal, ao, emissive)
+    }
+
+    val si = src.indices
+    for (ii in 0 until iCount) {
+        out.addIndex(baseVert + si[ii])
     }
 }

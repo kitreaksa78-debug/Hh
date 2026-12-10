@@ -739,8 +739,26 @@ class MapData {
         return false
     }
 
+    companion object {
+        const val MOUNTAIN_CX = -2366.7f
+        const val MOUNTAIN_CZ = -2167.2f
+        const val MOUNTAIN_BASE_R = 215f
+        const val MOUNTAIN_SUMMIT_R = 36f
+        const val MOUNTAIN_HEIGHT = 62f
+
+        fun mountainSurfaceY(x: Float, z: Float): Float {
+            val dx = x - MOUNTAIN_CX
+            val dz = z - MOUNTAIN_CZ
+            val d2 = dx * dx + dz * dz
+            if (d2 >= MOUNTAIN_BASE_R * MOUNTAIN_BASE_R) return 0.06f
+            val r = sqrt(d2)
+            val t = clampf((MOUNTAIN_BASE_R - r) / (MOUNTAIN_BASE_R - MOUNTAIN_SUMMIT_R), 0f, 1f)
+            return 0.06f + (MOUNTAIN_HEIGHT - 0.06f) * t
+        }
+    }
+
     fun roadSurfaceY(x: Float, z: Float): Float {
-        var bestY = 0.06f
+        var bestY = mountainSurfaceY(x, z)
         var bestD2 = 1e30f
         for (i in bridgeSegs.indices) {
             val seg = bridgeSegs[i]
