@@ -360,7 +360,7 @@ private fun buildWatPhnom(grp: LODGroup) {
         grp.lods[l].computeBounds()
     }
     // No giant blocking box so player can walk freely up the grand staircase & around summit plaza
-    grp.collision = null
+    grp.collision = CollisionBox(V3(), V3())
 }
 
 private fun buildCentralMarket(grp: LODGroup) {
