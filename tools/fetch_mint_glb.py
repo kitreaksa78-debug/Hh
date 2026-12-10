@@ -150,7 +150,7 @@ BUILDING_EXCLUDE = (
     "doghouse", "treehouse", "greenhouse", "warehouse_kit", "destroyed", "burned",
     "lowpoly", "stylized", "cartoon", "isometric", "diorama", "abstract",
     "billboard", "sign", "awning", "booth", "tent", "shed", "barn", "windmill",
-    "lighthouse", "pyramid", "cathedral"
+    "lighthouse", "pyramid", "cathedral", "helicopter", "helipad", "chopper", "aircraft", "airplane", "plane"
 )
 
 def building_class(name):
@@ -381,11 +381,18 @@ def main():
 
     props, prop_seen = [], set()
     prop_keywords = {
-        "bench", "lamp", "streetlight", "lamppost", "pole", "utility",
+        "bench", "streetlight", "lamppost", "pole", "utility",
         "busstop", "signpost", "fountain", "planter", "flowerbed", "gazebo", "hydrant",
-        "traffic", "stoplight", "boat", "speedboat", "yacht", "ferry", "kayak", "canoe"
+        "stoplight", "boat", "speedboat", "yacht", "ferry", "kayak", "canoe"
     }
-    prop_exclude = {"human", "person", "man", "woman", "character", "anatomy", "toy", "lego", "cartoon", "minecraft", "voxel", "furniture", "bedroom", "sofa", "pumpkin", "jack", "halloween", "lantern", "candle", "bowl", "cup", "mug", "plate", "food", "fruit", "vegetable", "spooky", "skull", "ghost", "cube", "box"}
+    prop_exclude = {
+        "human", "person", "man", "woman", "character", "anatomy", "toy", "lego", "cartoon",
+        "minecraft", "voxel", "furniture", "bedroom", "sofa", "desk", "table", "chair",
+        "pumpkin", "jack", "halloween", "lantern", "candle", "bowl", "cup", "mug", "plate",
+        "food", "fruit", "vegetable", "spooky", "skull", "ghost", "cube", "box",
+        "cone", "pylon", "oil", "genie", "aladdin", "teapot", "magic",
+        "helicopter", "helipad", "chopper", "aircraft", "airplane", "plane"
+    }
     for d in walk(catalog):
         name = field(d, "name", "title", "label")
         url = field(d, "glbUrl", "glb_url", "downloadUrl", "download_url")

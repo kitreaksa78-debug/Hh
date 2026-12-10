@@ -1143,7 +1143,7 @@ class PhnomPenhRenderer(
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, fullVbo)
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 0, 0)
-        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, groundVertCount)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_FAN, 0, 4)
         GLES30.glDisableVertexAttribArray(0)
         GLES30.glDepthMask(true)
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
@@ -1160,7 +1160,7 @@ class PhnomPenhRenderer(
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, groundVbo)
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 0, 0)
-        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_FAN, 0, 4)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, groundVertCount)
         GLES30.glDisableVertexAttribArray(0)
 
         // Water
@@ -1812,6 +1812,30 @@ class PhnomPenhRenderer(
                 drawAnimatedGlbPerson(src, gpu, rootMat, CharAnimState.DRIVE, game.elapsed, vp)
             }
         }
+        var trafficRiders = 0
+        for (ti in game.traffic.indices) {
+            if (trafficRiders >= 16) break
+            val c = game.traffic[ti]
+            if (c.model != VehicleModel.MOTO && c.model != VehicleModel.TUKTUK) continue
+            val tdx = c.x - game.camX; val tdz = c.z - game.camZ
+            val td2 = tdx * tdx + tdz * tdz
+            if (td2 > 80f * 80f) continue
+            val idx = (((c.variant + 3) % glbPeople.size) + glbPeople.size) % glbPeople.size
+            val gpu = glbPeople[idx]
+            val src = glbPeopleSrc.getOrNull(idx)
+            val s = sin(c.heading); val cs = cos(c.heading)
+            val fwdOff = if (c.model == VehicleModel.TUKTUK) 0.28f else -0.14f
+            val baseY = game.map.roadSurfaceY(c.x, c.z) + if (c.model == VehicleModel.TUKTUK) 0.50f else 0.56f
+            val rx = c.x + s * fwdOff
+            val rz = c.z + cs * fwdOff
+            val rootMat = M4.translate(rx, baseY, rz) * M4.rotY(c.heading)
+            trafficRiders++
+            if (src != null && td2 < 38f * 38f) {
+                drawAnimatedGlbPerson(src, gpu, rootMat, CharAnimState.DRIVE, timeSeconds + ti * 0.4f, vp)
+            } else {
+                drawGlbModel(gpu, rootMat, vp)
+            }
+        }
         var rendered = 0
         var animPeds = 0
         for (i in game.peds.indices) {
@@ -2118,14 +2142,7 @@ class PhnomPenhRenderer(
                     continue
                 }
             }
-            if (p.kind == PropKind.SHRUB && glbParkProps.isNotEmpty() && (i % 7 == 0) && dist2 <= 95f * 95f) {
-                val pg = pickGlb(glbParkProps, i)
-                if (pg != null) {
-                    val pm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
-                    drawGlbModel(pg, pm, vp)
-                    continue
-                }
-            }
+            // Keep roadside shrubs clean; only use verified planter/fountain park props in parks (never giant cones/helicopters)
             val lod = envLib.getProp(p.kind).selectLOD(dist)
             val model = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
             if (p.kind == PropKind.TREE && foliageTex != 0) {

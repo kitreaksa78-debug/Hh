@@ -252,7 +252,9 @@ object GlbLibraryBuilder {
                                 "booth", "kiosk", "billboard", "sign", "signboard",
                                 "hoarding", "banner", "poster", "wall", "fence",
                                 "gate", "chimney", "container", "crate", "box",
-                                "bench", "lamp", "balcony", "terrace", "facade"
+                                "bench", "lamp", "balcony", "terrace", "facade",
+                                "helicopter", "helipad", "chopper", "aircraft", "airplane", "plane",
+                                "abstract", "diorama", "isometric", "lowpoly", "stylized", "cartoon"
                             )
                         }
                         if (badBld) {
@@ -278,16 +280,18 @@ object GlbLibraryBuilder {
                                 it in setOf(
                                     "pumpkin", "jack", "halloween", "lantern", "candle", "bowl",
                                     "cup", "mug", "plate", "food", "fruit", "spooky", "skull", "ghost",
-                                    "cube", "box", "crate", "furniture", "sofa", "chair", "table"
+                                    "cube", "box", "crate", "furniture", "sofa", "chair", "table", "desk",
+                                    "cone", "pylon", "oil", "genie", "aladdin", "teapot", "magic",
+                                    "helicopter", "helipad", "chopper", "aircraft", "airplane", "plane"
                                 )
                             }
-                            if (badProp) {
+                            if (badProp || (pt.contains("traffic") && !pt.contains("stoplight") && !pt.contains("light"))) {
                                 log.add("$file ($name): skipped non-urban/halloween prop")
                                 continue
                             }
                             when {
                                 pt.any { it in setOf("boat", "speedboat", "yacht", "ferry", "kayak", "canoe") } -> GlbKind.BOAT
-                                pt.any { it in setOf("lamp", "streetlight", "lamppost", "traffic", "stoplight") } -> GlbKind.LAMP
+                                pt.any { it in setOf("streetlight", "lamppost", "stoplight") } || (pt.contains("street") && pt.contains("lamp")) -> GlbKind.LAMP
                                 pt.contains("bench") -> GlbKind.BENCH
                                 else -> GlbKind.PARK_PROP
                             }
