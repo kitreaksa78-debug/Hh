@@ -378,6 +378,7 @@ class PhnomPenhRenderer(
     private val vehGpu = ArrayList<VehicleGpuLODs>()
     private val vehPackGpu = ArrayList<Array<GpuMesh>>()
     private val propGpu = Array(PropKind.COUNT) { Array(MeshLODLevel.LOD_COUNT) { GpuMesh() } }
+    private var propPackData = ArrayList<Array<MeshData>>()
     private val airplaneGpu = Array(MeshLODLevel.LOD_COUNT) { GpuMesh() }
     private val landmarkGpu = ArrayList<Array<GpuMesh>>()
     private val powerLinesGpu = GpuMesh()
@@ -744,6 +745,8 @@ class PhnomPenhRenderer(
         vehPackTex = loadTextureAsset("tex/vehicle_pack_atlas.png", true)
         if (vehPackTex == 0) vehPackTex = carTex
         readAssetOrNull("vehicle_pack.pppack")?.let { loadVehiclePack(it) }
+        val propColors = readAssetOrNull("prop_colors.bin")
+        readAssetOrNull("prop_pack.pppack")?.let { if (propColors != null) loadPropPack(it, propColors) }
 
         val bufs = IntArray(6)
         GLES30.glGenBuffers(6, bufs, 0)
@@ -866,7 +869,6 @@ class PhnomPenhRenderer(
     }
 
     private fun uploadPbrLibraries() {
-        for (i in 0 until vehLib.count()) {
             val a = vehLib.getByArch(i)
             val gpu = VehicleGpuLODs()
             for (l in 0 until MeshLODLevel.LOD_COUNT) {
@@ -878,6 +880,14 @@ class PhnomPenhRenderer(
         for (p in 0 until PropKind.COUNT) {
             for (l in 0 until MeshLODLevel.LOD_COUNT) {
                 uploadGpuMesh(envLib.getProp(p).lods[l], propGpu[p][l])
+            }
+        }
+        // Real GLB geometry (prop_pack.pppack) replaces the procedural stand-ins.
+        for (p in propPackData.indices) {
+            if (p >= PropKind.COUNT) break
+            val arr = propPackData[p]
+            for (l in 0 until MeshLODLevel.LOD_COUNT) {
+                if (arr[l].vertexCount > 0) uploadGpuMesh(arr[l], propGpu[p][l])
             }
         }
         for (l in 0 until MeshLODLevel.LOD_COUNT) {
