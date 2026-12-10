@@ -29,13 +29,13 @@ jobs:
 
       - name: Create release signing key for CI
         run: |
+          rm -f "$GITHUB_WORKSPACE/debug.keystore"
           keytool -genkeypair -v \
             -keystore "$GITHUB_WORKSPACE/debug.keystore" \
             -storepass android -keypass android \
             -alias androiddebugkey \
             -dname "CN=Android Debug,O=Android,C=US" \
             -keyalg RSA -keysize 2048 -validity 10000
-
 
       - name: Download Mint CC0 GLB models into APK assets
         run: |
@@ -47,11 +47,57 @@ jobs:
 
       - name: Run unit tests (GLB parser and asset builder)
         continue-on-error: true
-        run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest --tests "com.phnompenh.drive.GlbModelTest"
+        run: ./gradlew --no-daemon --console=plain :app:testDebugUnitTest --tests "com.phnompenh.drive.GlbModelTest"
 
       - name: Build release APK
-        run: ./gradlew --no-daemon --stacktrace assembleRelease
+        shell: bash
+        run: |
+          set -o pipefail
+          LOG_FILE="$RUNNER_TEMP/gradle_build.log"
+          if ! ./gradlew --no-daemon --console=plain assembleRelease 2>&1 | tee "$LOG_FILE"; then
+            echo ""
+            echo "================ CLEAR BUILD ERROR SUMMARY ================"
+            python3 - "$LOG_FILE" <<'PY'
+          import re, sys
+          from pathlib import Path
 
+          lines = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace").splitlines()
+          hits = []
+          for i, line in enumerate(lines):
+              if re.match(r"^(e:\s|FAILURE:|\\*\s*What went wrong:|Execution failed for task|Caused by:|ERROR:|error:)", line.strip()):
+                  start = max(0, i - 1)
+                  end = min(len(lines), i + 6)
+                  hits.extend(lines[start:end])
+                  hits.append("---")
+          if hits:
+              out = "\n".join(hits[-120:])
+          else:
+              out = "\n".join(lines[-80:])
+          print(out)
+          for line in lines:
+              s = line.strip()
+              if s.startswith("e: ") or s.startswith("Execution failed for task") or s.startswith("Caused by:"):
+                  print(f"::error::{s[:300]}")
+          PY
+            echo "==========================================================="
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### Build Release APK Failed"
+                echo '```text'
+                tail -n 80 "$LOG_FILE"
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 1
+          fi
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-build-failure-log
+          path: ${{ runner.temp }}/gradle_build.log
+          if-no-files-found: ignore
 
       - name: Verify APK contains downloaded GLB assets
         shell: bash

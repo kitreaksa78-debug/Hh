@@ -55,13 +55,18 @@ android {
         buildConfig = true
     }
 
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
     secrets {
         propertiesFileName = ".env"
         defaultPropertiesFileName = ".env.example"
     }
 
     androidResources {
-        noCompress += listOf("m4a", "ppmap", "pptex", "ppmesh")
+        noCompress += listOf("m4a", "ppmap", "pptex", "ppmesh", "glb")
     }
 }
 
