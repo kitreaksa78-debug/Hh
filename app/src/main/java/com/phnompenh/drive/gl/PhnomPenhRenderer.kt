@@ -891,6 +891,7 @@ class PhnomPenhRenderer(
             val filled = BooleanArray(3)
             for (l in 0 until lc) {
                 if (off + 8 > bytes.size) return
+                val vc = bb.getInt(off)
                 val ic = bb.getInt(off + 4)
                 off += 8
                 val vbytes = vc * 36
