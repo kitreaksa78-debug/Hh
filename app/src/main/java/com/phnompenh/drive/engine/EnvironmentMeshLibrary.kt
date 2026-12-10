@@ -16,7 +16,12 @@ object PropKind {
     const val BENCH = 7
     const val SHOP_SIGN = 8
     const val PALM_TREE = 9
-    const val COUNT = 10
+    const val PEDESTRIAN = 10
+    const val TRASH_BIN = 11
+    const val BUS_STOP = 12
+    const val PLANTER = 13
+    const val STREET_NAME = 14
+    const val COUNT = 15
 }
 
 class PropInstance(
@@ -314,7 +319,159 @@ class EnvironmentMeshLibrary {
         buildBenchLODs(props[PropKind.BENCH])
         buildShopSignLODs(props[PropKind.SHOP_SIGN])
         buildPalmTreeLODs(props[PropKind.PALM_TREE])
+        buildPedestrianLODs(props[PropKind.PEDESTRIAN])
+        buildTrashBinLODs(props[PropKind.TRASH_BIN])
+        buildBusStopLODs(props[PropKind.BUS_STOP])
+        buildPlanterLODs(props[PropKind.PLANTER])
+        buildStreetNameSignLODs(props[PropKind.STREET_NAME])
         buildAirplaneLODs(airplane)
+    }
+
+    /** City life: a standing pedestrian (~1.72 m) with real body proportions, clothes and hair. */
+    private fun buildPedestrianLODs(grp: LODGroup) {
+        grp.name = "Pedestrian3D"
+        grp.lodDistances[0] = 45f; grp.lodDistances[1] = 110f; grp.lodDistances[2] = 240f
+        for (l in 0 until MeshLODLevel.LOD_COUNT) {
+            val mb = MeshBuilder(grp.lods[l])
+            val seg = when (l) { 0 -> 10; 1 -> 7; else -> 5 }
+            val sph = when (l) { 0 -> 9; 1 -> 6; else -> 5 }
+
+            // Shoes
+            mb.setMaterial(Materials.darkTrim())
+            mb.addBox(V3(-0.078f, 0.045f, 0.025f), V3(0.055f, 0.045f, 0.115f))
+            mb.addBox(V3(0.078f, 0.045f, 0.025f), V3(0.055f, 0.045f, 0.115f))
+
+            // Legs (trousers)
+            mb.setMaterial(Materials.foliage(V3(0.19f, 0.24f, 0.34f)))
+            mb.addCylinder(V3(-0.078f, 0.09f, 0f), 0.058f, 0.082f, 0.80f, seg)
+            mb.addCylinder(V3(0.078f, 0.09f, 0f), 0.058f, 0.082f, 0.80f, seg)
+
+            // Hips + torso (shirt)
+            mb.setMaterial(Materials.foliage(V3(0.24f, 0.36f, 0.52f)))
+            mb.addCylinder(V3(0f, 0.86f, 0f), 0.135f, 0.155f, 0.30f, seg)
+            mb.addCylinder(V3(0f, 1.14f, 0f), 0.168f, 0.145f, 0.34f, seg)
+            mb.addEllipsoid(V3(0f, 1.46f, 0f), V3(0.198f, 0.075f, 0.113f), sph, sph)
+
+            // Arms
+            mb.setMaterial(Materials.foliage(V3(0.22f, 0.33f, 0.47f)))
+            mb.addCylinder(V3(-0.205f, 0.99f, 0f), 0.045f, 0.062f, 0.44f, seg)
+            mb.addCylinder(V3(0.205f, 0.99f, 0f), 0.045f, 0.062f, 0.44f, seg)
+
+            // Hands
+            mb.setMaterial(Materials.concrete(V3(0.80f, 0.63f, 0.50f)))
+            mb.addEllipsoid(V3(-0.205f, 0.965f, 0f), V3(0.046f, 0.056f, 0.046f), sph, sph)
+            mb.addEllipsoid(V3(0.205f, 0.965f, 0f), V3(0.046f, 0.056f, 0.046f), sph, sph)
+
+            // Neck + head
+            mb.addCylinder(V3(0f, 1.45f, 0f), 0.052f, 0.048f, 0.10f, seg)
+            mb.setMaterial(Materials.concrete(V3(0.82f, 0.65f, 0.52f)))
+            mb.addEllipsoid(V3(0f, 1.605f, 0.006f), V3(0.093f, 0.112f, 0.101f), sph, sph)
+            if (l <= MeshLODLevel.LOD1) {
+                mb.addBox(V3(0f, 1.590f, 0.098f), V3(0.017f, 0.027f, 0.021f))
+                mb.addBox(V3(-0.036f, 1.632f, 0.088f), V3(0.021f, 0.012f, 0.014f))
+                mb.addBox(V3(0.036f, 1.632f, 0.088f), V3(0.021f, 0.012f, 0.014f))
+                mb.addEllipsoid(V3(-0.094f, 1.605f, 0f), V3(0.016f, 0.027f, 0.020f), 6, 5)
+                mb.addEllipsoid(V3(0.094f, 1.605f, 0f), V3(0.016f, 0.027f, 0.020f), 6, 5)
+            }
+
+            // Hair
+            mb.setMaterial(Materials.darkTrim())
+            mb.addEllipsoid(V3(0f, 1.658f, -0.006f), V3(0.098f, 0.073f, 0.105f), sph, sph)
+            grp.lods[l].computeBounds()
+        }
+        grp.collision = CollisionBox(V3(0f, 0.9f, 0f), V3(0.28f, 0.9f, 0.28f))
+    }
+
+    /** Street furniture: metal public litter bin. */
+    private fun buildTrashBinLODs(grp: LODGroup) {
+        grp.name = "TrashBin3D"
+        grp.lodDistances[0] = 30f; grp.lodDistances[1] = 70f; grp.lodDistances[2] = 150f
+        for (l in 0 until MeshLODLevel.LOD_COUNT) {
+            val mb = MeshBuilder(grp.lods[l])
+            val seg = when (l) { 0 -> 10; 1 -> 8; else -> 6 }
+            mb.setMaterial(Materials.steel())
+            mb.addCylinder(V3(), 0.24f, 0.27f, 0.78f, seg)
+            mb.setMaterial(Materials.darkTrim())
+            mb.addCylinder(V3(0f, 0.78f, 0f), 0.29f, 0.28f, 0.10f, seg)
+            if (l <= MeshLODLevel.LOD1) {
+                mb.addBox(V3(0f, 0.83f, 0f), V3(0.10f, 0.02f, 0.10f))
+            }
+            grp.lods[l].computeBounds()
+        }
+        grp.collision = CollisionBox(V3(0f, 0.45f, 0f), V3(0.30f, 0.45f, 0.30f))
+    }
+
+    /** City bus shelter with glass back panel, roof and bench. */
+    private fun buildBusStopLODs(grp: LODGroup) {
+        grp.name = "BusStop3D"
+        grp.lodDistances[0] = 55f; grp.lodDistances[1] = 120f; grp.lodDistances[2] = 250f
+        for (l in 0 until MeshLODLevel.LOD_COUNT) {
+            val mb = MeshBuilder(grp.lods[l])
+            val seg = when (l) { 0 -> 8; 1 -> 6; else -> 5 }
+            mb.setMaterial(Materials.steel())
+            for (sx in -1..1 step 2) {
+                mb.addCylinder(V3(sx * 1.35f, 0f, 0f), 0.055f, 0.050f, 2.45f, seg)
+                mb.addCylinder(V3(sx * 1.35f, 0f, -0.95f), 0.055f, 0.050f, 2.45f, seg)
+            }
+            mb.setMaterial(Materials.concrete(V3(0.36f, 0.40f, 0.44f)))
+            mb.addBox(V3(0f, 2.52f, -0.48f), V3(1.45f, 0.07f, 0.62f))
+            if (l <= MeshLODLevel.LOD1) {
+                mb.setMaterial(Materials.concrete(V3(0.72f, 0.78f, 0.84f)))
+                mb.addBox(V3(0f, 1.55f, -0.98f), V3(1.30f, 0.85f, 0.035f))
+                mb.setMaterial(Materials.steel())
+                mb.addBox(V3(0f, 0.52f, -0.80f), V3(1.20f, 0.035f, 0.18f))
+                mb.setMaterial(Materials.darkTrim())
+                mb.addBox(V3(0f, 0.42f, -0.80f), V3(1.10f, 0.045f, 0.16f))
+            }
+            grp.lods[l].computeBounds()
+        }
+        grp.collision = CollisionBox(V3(0f, 1.2f, -0.4f), V3(1.45f, 1.2f, 0.75f))
+    }
+
+    /** Concrete sidewalk planter with shrubs. */
+    private fun buildPlanterLODs(grp: LODGroup) {
+        grp.name = "Planter3D"
+        grp.lodDistances[0] = 30f; grp.lodDistances[1] = 75f; grp.lodDistances[2] = 160f
+        for (l in 0 until MeshLODLevel.LOD_COUNT) {
+            val mb = MeshBuilder(grp.lods[l])
+            val seg = when (l) { 0 -> 10; 1 -> 8; else -> 6 }
+            mb.setMaterial(Materials.concrete(V3(0.86f, 0.84f, 0.79f)))
+            mb.addCylinder(V3(), 0.30f, 0.34f, 0.52f, seg)
+            mb.setMaterial(Materials.foliage(V3(0.20f, 0.44f, 0.18f)))
+            if (l <= MeshLODLevel.LOD1) {
+                for (b in 0 until 5) {
+                    val a = b * 1.2566f
+                    mb.addEllipsoid(
+                        V3(kotlin.math.cos(a) * 0.13f, 0.70f, kotlin.math.sin(a) * 0.13f),
+                        V3(0.20f, 0.26f, 0.20f), 7, 5
+                    )
+                }
+            } else {
+                mb.addEllipsoid(V3(0f, 0.72f, 0f), V3(0.30f, 0.30f, 0.30f), 6, 5)
+            }
+            grp.lods[l].computeBounds()
+        }
+        grp.collision = CollisionBox(V3(0f, 0.30f, 0f), V3(0.35f, 0.30f, 0.35f))
+    }
+
+    /** Green street-name plate on a slim post, as found on Phnom Penh corners. */
+    private fun buildStreetNameSignLODs(grp: LODGroup) {
+        grp.name = "StreetNameSign3D"
+        grp.lodDistances[0] = 40f; grp.lodDistances[1] = 90f; grp.lodDistances[2] = 200f
+        for (l in 0 until MeshLODLevel.LOD_COUNT) {
+            val mb = MeshBuilder(grp.lods[l])
+            val seg = when (l) { 0 -> 8; 1 -> 6; else -> 5 }
+            mb.setMaterial(Materials.steel())
+            mb.addCylinder(V3(), 0.045f, 0.042f, 2.30f, seg)
+            mb.setMaterial(Materials.concrete(V3(0.14f, 0.36f, 0.22f)))
+            mb.addBox(V3(0f, 2.22f, 0f), V3(0.46f, 0.11f, 0.018f))
+            if (l <= MeshLODLevel.LOD1) {
+                mb.setMaterial(Materials.concrete(V3(0.92f, 0.92f, 0.88f)))
+                mb.addBox(V3(0f, 2.22f, 0.022f), V3(0.40f, 0.075f, 0.006f))
+            }
+            grp.lods[l].computeBounds()
+        }
+        grp.collision = CollisionBox(V3(0f, 1.15f, 0f), V3(0.15f, 1.15f, 0.15f))
     }
 
     private fun insideAnyBuilding(map: MapData, x: Float, z: Float, radius: Float, tmp: FloatArray): Boolean {
@@ -390,6 +547,62 @@ class EnvironmentMeshLibrary {
                             if ((k + ri) % 4 == 0) {
                                 val dp = V3(px + nx * (roadHalfW - 0.45f) * side, 0f, pz + nz * (roadHalfW - 0.45f) * side)
                                 outProps.add(PropInstance(PropKind.DRAIN_COVER, dp, yaw, 1f))
+                            }
+
+                            // People walking and standing along the sidewalk
+                            val walkOff = roadHalfW + 0.42f
+                            val wxp = px + nx * walkOff * side
+                            val wzp = pz + nz * walkOff * side
+                            if (rnd() < 0.62f && !insideAnyBuilding(map, wxp, wzp, 1.0f, tmp)) {
+                                val face = if (side > 0f) yaw + PI_F * 0.5f else yaw - PI_F * 0.5f
+                                outProps.add(
+                                    PropInstance(
+                                        PropKind.PEDESTRIAN,
+                                        V3(wxp, 0f, wzp),
+                                        face + (rnd() - 0.5f) * 1.4f,
+                                        0.92f + rnd() * 0.20f
+                                    )
+                                )
+                            }
+
+                            // Street furniture on the curb strip
+                            if ((k + ri) % 7 == 3) {
+                                val tx = px + nx * (roadHalfW + 0.75f) * side
+                                val tz = pz + nz * (roadHalfW + 0.75f) * side
+                                if (!insideAnyBuilding(map, tx, tz, 0.9f, tmp)) {
+                                    outProps.add(PropInstance(PropKind.TRASH_BIN, V3(tx, 0f, tz), yaw, 1f))
+                                }
+                            }
+                            if ((k + ri) % 5 == 2) {
+                                val plx = px + nx * (roadHalfW + 0.55f) * side
+                                val plz = pz + nz * (roadHalfW + 0.55f) * side
+                                if (!insideAnyBuilding(map, plx, plz, 0.9f, tmp)) {
+                                    outProps.add(PropInstance(PropKind.PLANTER, V3(plx, 0f, plz), yaw, 0.90f + rnd() * 0.25f))
+                                }
+                            }
+                            if ((k + ri) % 11 == 6) {
+                                val snx = px + nx * (roadHalfW + 0.70f) * side
+                                val snz = pz + nz * (roadHalfW + 0.70f) * side
+                                if (!insideAnyBuilding(map, snx, snz, 0.9f, tmp)) {
+                                    val face = if (side > 0f) yaw + PI_F * 0.5f else yaw - PI_F * 0.5f
+                                    outProps.add(PropInstance(PropKind.STREET_NAME, V3(snx, 0f, snz), face, 1f))
+                                }
+                            }
+                        }
+
+                        // Bus shelters sit further back on the sidewalk of major roads
+                        if (isMajor && (k + ri) % 9 == 4) {
+                            val bspx = px + nx * (roadHalfW + 1.95f) * side
+                            val bspz = pz + nz * (roadHalfW + 1.95f) * side
+                            if (!insideAnyBuilding(map, bspx, bspz, 2.6f, tmp) && !map.isOnRoad(bspx, bspz, 1.0f)) {
+                                outProps.add(
+                                    PropInstance(
+                                        PropKind.BUS_STOP,
+                                        V3(bspx, 0f, bspz),
+                                        yaw + (if (side > 0f) PI_F else 0f),
+                                        1f
+                                    )
+                                )
                             }
                         }
 
