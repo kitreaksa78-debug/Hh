@@ -940,6 +940,7 @@ class PhnomPenhRenderer(
     }
 
     private fun uploadPbrLibraries() {
+        for (i in 0 until vehLib.count()) {
             val a = vehLib.getByArch(i)
             val gpu = VehicleGpuLODs()
             for (l in 0 until MeshLODLevel.LOD_COUNT) {
