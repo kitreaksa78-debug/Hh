@@ -10,7 +10,6 @@ Trees are optional: if the catalog has none, the game keeps its built-in trees.
 import json, re, sys, time
 from pathlib import Path
 from urllib.request import Request, urlopen
-from urllib.error import URLError, HTTPError
 
 CATALOG_URLS = [
     "https://raw.githubusercontent.com/mintdotgg/free-3d-models/main/catalog.json",
@@ -63,12 +62,50 @@ VEHICLE_CLASS_ORDER = ["sedan", "suv", "pickup", "tuktuk", "moto", "bus", "truck
 def tokens(s):
     return [t for t in re.split(r"[^a-z0-9]+", s.lower()) if t]
 
-def vehicle_class(name, hint=""):
-    """Mirror of GlbLibraryBuilder.classifyVehicle in GlbAssets.kt.
+PEOPLE_EXCLUDE = {
+    # Anatomy, organs, and isolated body parts
+    "anatomy", "anatomical", "organ", "organs", "eye", "eyeball", "eyes", "iris", "pupil",
+    "heart", "cardiac", "mouth", "teeth", "tooth", "jaw", "tongue", "lip", "lips",
+    "hand", "hands", "finger", "fingers", "thumb", "palm", "fist", "wrist",
+    "foot", "feet", "toe", "toes", "ankle", "arm", "arms", "leg", "legs", "knee",
+    "head", "heads", "face", "faces", "skull", "cranium", "brain", "ear", "ears", "nose",
+    "lung", "lungs", "liver", "kidney", "kidneys", "stomach", "intestine", "colon",
+    "pancreas", "spleen", "bladder", "thyroid", "spine", "vertebra", "rib", "ribcage",
+    "pelvis", "femur", "bone", "bones", "muscle", "muscles", "vein", "veins",
+    "artery", "arteries", "nerve", "nerves", "blood", "cell", "dna", "embryo", "fetus",
+    "bust", "torso", "mannequin", "statue", "sculpture", "corpse",
+    # Standalone clothing / props
+    "mask", "helmet", "shoe", "shoes", "boot", "boots", "glove", "gloves", "hat",
+    # Non-realistic / non-adult / fantasy
+    "chibi", "cartoon", "stylized", "lowpoly", "voxel", "blocky", "minecraft", "pixel",
+    "anime", "toy", "lego", "cute", "kid", "child", "baby", "robot", "cyborg",
+    "zombie", "skeleton", "mummy", "ghost", "monster", "alien", "mascot", "plush",
+}
 
-    Returns "bicycle" for models to skip and "unknown" when no keyword matches
-    (the game treats unknown as a sedan).
-    """
+PEOPLE_FULL_BODY_WORDS = {
+    "man", "woman", "person", "people", "human", "pedestrian", "worker", "driver",
+    "rider", "student", "doctor", "nurse", "officer", "guard", "chef", "farmer",
+    "businessman", "businesswoman", "girl", "boy", "guy", "lady", "gentleman",
+    "athlete", "runner", "walker", "tourist", "citizen", "soldier", "police",
+    "firefighter", "delivery", "courier", "mechanic", "engineer", "waiter",
+    "waitress", "bartender", "security", "passenger", "commuter",
+}
+
+VEHICLE_EXCLUDE = {
+    "airport", "catering", "airstair", "pushback", "tug", "baggage", "runway",
+    "tank", "armored", "apc", "military", "cannon", "turret", "missile", "humvee",
+    "tractor", "harvester", "combine", "excavator", "bulldozer", "crane", "forklift",
+    "loader", "grader", "roller", "steamroller", "backhoe",
+    "train", "locomotive", "tram", "subway", "carriage", "stagecoach", "chariot",
+    "wagon", "cart", "wheelbarrow",
+    "spaceship", "spacecraft", "rocket", "ufo", "hover", "scifi", "futuristic", "mech",
+    "toy", "rc", "lego", "antique", "vintage", "1900", "1910", "1920", "1930",
+    "steampunk", "boat", "ship", "yacht", "submarine", "plane", "airplane", "jet",
+    "helicopter", "drone", "bicycle", "bmx", "tricycle", "unicycle",
+}
+
+def vehicle_class(name, hint=""):
+    """Mirror of GlbLibraryBuilder.classifyVehicle in GlbAssets.kt."""
     for text in (hint, name):
         t = tokens(text)
         def has(*w):
@@ -91,7 +128,7 @@ def vehicle_class(name, hint=""):
             return "truck"
         if has("suv", "jeep", "van", "minivan", "crossover", "offroad", "4x4"):
             return "suv"
-        if has("sedan", "car", "hatchback", "coupe", "taxi", "police", "wagon", "limousine"):
+        if has("sedan", "car", "hatchback", "coupe", "taxi", "police", "limousine"):
             return "sedan"
     return "unknown"
 
@@ -131,27 +168,32 @@ def main():
             continue
         seen.add(url)
         n, c = normalized(name), normalized(cat + " " + page)
-        # Avoid obvious non-game and couple/group entries.
+        nt = set(tokens(name))
+        ct = set(tokens(cat + " " + page))
         if any(x in n for x in ("couple", "group", "crowd", "kitbash", "bundle")):
             continue
         rec = (name, url, d)
-        if any(x in c for x in ("people", "person", "character", "human")):
-            people.append(rec)
+        if any(x in c for x in ("people", "person", "character", "human")) and "anatomy" not in ct:
+            if not (nt & PEOPLE_EXCLUDE) and (nt & PEOPLE_FULL_BODY_WORDS or "human" in nt or "person" in nt):
+                people.append(rec)
         elif any(x in c for x in ("vehicle", "car", "transport", "motorcycle", "truck", "bus")):
-            vehicles.append(rec)
+            if not (nt & VEHICLE_EXCLUDE):
+                vehicles.append(rec)
 
-    # If category labels are absent, infer from names as a conservative fallback.
+    # Fallback scan if category labels were sparse
     if not people or not vehicles:
         for d in walk(catalog):
             name = field(d, "name", "title", "label")
             url = field(d, "glbUrl", "glb_url", "downloadUrl", "download_url")
+            cat = field(d, "category", "categoryName", "collection", "type")
             if not name or not url:
                 continue
-            n = normalized(name)
+            nt = set(tokens(name))
+            ct = set(tokens(cat))
             rec = (name, url, d)
-            if not people and any(x in n for x in ("man", "woman", "person", "character", "rider", "worker", "driver")):
+            if not people and "anatomy" not in ct and not (nt & PEOPLE_EXCLUDE) and (nt & PEOPLE_FULL_BODY_WORDS):
                 people.append(rec)
-            if not vehicles and any(x in n for x in ("car", "sedan", "suv", "pickup", "tuk tuk", "tuk-tuk", "motorcycle", "scooter", "bus", "truck")):
+            if not vehicles and not (nt & VEHICLE_EXCLUDE) and any(x in nt for x in ("car", "sedan", "suv", "pickup", "tuktuk", "motorcycle", "scooter", "bus", "truck")):
                 vehicles.append(rec)
 
     def choose(items, keywords, limit):
@@ -163,22 +205,12 @@ def main():
         ranked.sort(key=lambda x: (-x[0], x[1][0].lower()))
         return [r for _, r in ranked[:limit]]
 
-    # Prefer broadly useful city traffic and pedestrian models.
-    realistic_people = [
-        r for r in people
-        if not any(x in tokens(r[0]) for x in (
-            "chibi", "cartoon", "stylized", "lowpoly", "low", "poly", "voxel", "blocky", "minecraft", "pixel",
-            "anime", "toy", "lego", "cute", "kid", "child", "baby", "robot", "zombie", "skeleton",
-            "monster", "alien", "mascot", "plush"
-        ))
-    ]
     chosen_people = choose(
-        realistic_people or people,
-        ["realistic", "photoreal", "human", "asian", "casual", "street", "jeans", "jacket", "tshirt", "delivery", "driver", "worker"],
-        24
+        people,
+        ["realistic", "photoreal", "human", "asian", "casual", "street", "jeans", "jacket", "tshirt", "delivery", "driver", "worker", "man", "woman"],
+        10
     )
 
-    # Optional trees (plants/palms). Any record whose category or name says tree/palm/plant.
     trees, tree_seen = [], set()
     for d in walk(catalog):
         name = field(d, "name", "title", "label")
@@ -190,7 +222,7 @@ def main():
         nt = tokens(name)
         ct = tokens(cat + " " + page)
         if any(x in nt for x in TREE_EXCLUDE) or any(x in ct for x in (
-            "crystal", "rock", "mushroom", "cactus", "people", "person", "character", "human", "avatar", "npc", "man", "woman"
+            "crystal", "rock", "mushroom", "cactus", "people", "person", "character", "human", "avatar", "npc", "man", "woman", "anatomy"
         )):
             continue
         if any(w in nt for w in TREE_WORDS) or any(w in ct for w in ("tree", "trees")):
@@ -199,11 +231,20 @@ def main():
     palms = [r for r in trees if "palm" in tokens(r[0])]
     others = [r for r in trees if "palm" not in tokens(r[0])]
     chosen_trees = sorted(palms, key=lambda r: r[0].lower())[:2] + sorted(others, key=lambda r: r[0].lower())[:4]
-    # Up to 2 models per simulated vehicle class so traffic, motorbikes, tuk-tuks and buses all have a model.
+
+    # Rank modern street vehicles first within each class
+    def veh_score(rec):
+        n = normalized(rec[0])
+        s = 0
+        for kw in ("modern", "city", "street", "sedan", "suv", "hatchback", "coupe", "taxi", "police", "pickup", "van", "bus", "coach", "motorcycle", "scooter", "sport", "tuktuk", "delivery"):
+            if kw in n:
+                s += 2
+        return -s, rec[0].lower()
+
     by_class = {c: [] for c in VEHICLE_CLASS_ORDER}
-    for rec in sorted(vehicles, key=lambda r: r[0].lower()):
+    for rec in sorted(vehicles, key=veh_score):
         cls = vehicle_class(rec[0])
-        if cls in by_class and len(by_class[cls]) < 4:
+        if cls in by_class and len(by_class[cls]) < 2:
             by_class[cls].append((rec, cls))
     chosen_vehicles = []
     vehicle_classes = {}

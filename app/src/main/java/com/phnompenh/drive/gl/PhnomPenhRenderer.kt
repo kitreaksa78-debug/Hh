@@ -51,10 +51,10 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-private const val FOG_DENSITY = 0.00075f
-private const val VIEW_DISTANCE = 540.0f
+private const val FOG_DENSITY = 0.00105f
+private const val VIEW_DISTANCE = 380.0f
 private const val VERTEX_PBR_BYTES = 60
-private const val GLB_TREE_DRAW_DISTANCE = 260f
+private const val GLB_TREE_DRAW_DISTANCE = 130f
 
 private class GpuMesh(
     var vbo: Int = 0,
@@ -1505,10 +1505,10 @@ class PhnomPenhRenderer(
                 val key = (cx.toLong() shl 32) or (cz.toLong() and 0xFFFFFFFFL)
                 var c = chunks[key]
                 if (c == null) {
-                    if (dist > 160f && builtThisFrame >= 8) continue
+                    if (dist > 130f && builtThisFrame >= 4) continue
                     c = WorldGeometryBuilder.buildChunk(map, cx, cz, upload)
                     chunks[key] = c
-                    if (dist > 160f) builtThisFrame++
+                    if (dist > 130f) builtThisFrame++
                 }
                 c.lastSeen = frame
                 if (c.vbo == 0 || c.vertices <= 0) continue
@@ -1524,12 +1524,12 @@ class PhnomPenhRenderer(
             }
         }
 
-        if (chunks.size > 700) {
+        if (chunks.size > 320) {
             val delIds = IntArray(1)
             val iter = chunks.entries.iterator()
             while (iter.hasNext()) {
                 val entry = iter.next()
-                if (frame - entry.value.lastSeen > 240L) {
+                if (frame - entry.value.lastSeen > 180L) {
                     if (entry.value.vbo != 0) {
                         delIds[0] = entry.value.vbo
                         GLES30.glDeleteBuffers(1, delIds, 0)
@@ -1756,18 +1756,20 @@ class PhnomPenhRenderer(
             }
         }
         var rendered = 0
+        var animPeds = 0
         for (i in game.peds.indices) {
-            if (rendered >= 100) break
+            if (rendered >= 32) break
             val p = game.peds[i]
             val dx = p.x - game.camX; val dz = p.z - game.camZ
             val d2 = dx * dx + dz * dz
-            if (d2 > 145f * 145f) continue
+            if (d2 > 95f * 95f) continue
             val idx = ((p.variant % glbPeople.size) + glbPeople.size) % glbPeople.size
             val gpu = glbPeople[idx]
             val src = glbPeopleSrc.getOrNull(idx)
             rendered++
             val gy = game.map.roadSurfaceY(p.x, p.z)
-            if (src != null && d2 < 32f * 32f) {
+            if (src != null && d2 < 20f * 20f && animPeds < 6) {
+                animPeds++
                 val st = if (p.running || p.speed > 2.4f) CharAnimState.RUN else CharAnimState.WALK
                 val rootMat = M4.translate(p.x, gy, p.z) * M4.rotY(p.heading)
                 drawAnimatedGlbPerson(src, gpu, rootMat, st, p.phase, vp)
@@ -1918,7 +1920,7 @@ class PhnomPenhRenderer(
             val p = propInstances[i]
             if (p.kind == PropKind.GRASS_TUFT) continue
             val dx = p.pos.x - game.px; val dz = p.pos.z - game.pz
-            if (dx * dx + dz * dz > 54f * 54f) continue
+            if (dx * dx + dz * dz > 38f * 38f) continue
             if (p.kind == PropKind.TREE || p.kind == PropKind.PALM_TREE) {
                 val tg = if (p.kind == PropKind.TREE) pickGlb(glbTrees, i) else pickGlb(glbPalms, i)
                 if (tg != null) {
@@ -1932,7 +1934,7 @@ class PhnomPenhRenderer(
 
         fun drawVehDepth(arch: Int, packVariant: Int, x: Float, z: Float, heading: Float, steerAng: Float, spinAng: Float, vehModel: Int) {
             val dx = x - game.px; val dz = z - game.pz
-            if (dx * dx + dz * dz > 50f * 50f) return
+            if (dx * dx + dz * dz > 36f * 36f) return
             if (glbVehicleTotal > 0) {
                 val vg = pickGlbVehicle(vehModel, packVariant)
                 if (vg != null) {
@@ -1985,10 +1987,10 @@ class PhnomPenhRenderer(
             }
             var shadowPeds = 0
             for (pi in game.peds.indices) {
-                if (shadowPeds >= 24) break
+                if (shadowPeds >= 8) break
                 val pp = game.peds[pi]
                 val pdx = pp.x - game.px; val pdz = pp.z - game.pz
-                if (pdx * pdx + pdz * pdz > 50f * 50f) continue
+                if (pdx * pdx + pdz * pdz > 34f * 34f) continue
                 val pg = pickGlb(glbPeople, pp.variant) ?: continue
                 shadowPeds++
                 val pm = glbPersonMatrix(
@@ -2046,7 +2048,7 @@ class PhnomPenhRenderer(
             val lm = landmarkLib.instances[i]
             val dx = lm.worldPos.x - game.camX; val dz = lm.worldPos.z - game.camZ
             val dist = sqrt(dx * dx + dz * dz)
-            if (dist > 2200f) continue
+            if (dist > 1400f) continue
             val lod = lm.lodGroup.selectLOD(dist)
             val model = M4.translate(lm.worldPos) * M4.rotY(lm.yaw)
             if (monumentTex != 0) {
@@ -2063,8 +2065,8 @@ class PhnomPenhRenderer(
             val p = propInstances[i]
             val dx = p.pos.x - game.camX; val dz = p.pos.z - game.camZ
             val dist2 = dx * dx + dz * dz
-            if (p.kind == PropKind.GRASS_TUFT && dist2 > 85f * 85f) continue
-            if (dist2 > 280f * 280f) continue
+            if (p.kind == PropKind.GRASS_TUFT && dist2 > 55f * 55f) continue
+            if (dist2 > 170f * 170f) continue
             val dist = sqrt(dist2)
             if (p.kind == PropKind.TREE || p.kind == PropKind.PALM_TREE) {
                 val tg = if (p.kind == PropKind.TREE) pickGlb(glbTrees, i) else pickGlb(glbPalms, i)
@@ -2093,7 +2095,7 @@ class PhnomPenhRenderer(
         fun drawVehicle(arch: Int, packVariant: Int, x: Float, z: Float, heading: Float, steerAng: Float, spinAng: Float, vehModel: Int) {
             val dx = x - game.camX; val dz = z - game.camZ
             val dist = sqrt(dx * dx + dz * dz)
-            if (dist > 250f) return
+            if (dist > 160f) return
             if (glbVehicleTotal > 0) {
                 val vg = pickGlbVehicle(vehModel, packVariant)
                 if (vg != null) {
@@ -2159,7 +2161,7 @@ class PhnomPenhRenderer(
         for (b in game.boats) {
             val dx = b.x - game.camX; val dz = b.z - game.camZ
             val dist = sqrt(dx * dx + dz * dz)
-            if (dist > 280f) continue
+            if (dist > 180f) continue
             val bArch = vehLib.archForModel(b.model)
             val lod = vehLib.getByArch(bArch).body.selectLOD(dist)
             val by = 0.02f + sin(b.bobPhase) * 0.055f
@@ -2171,7 +2173,7 @@ class PhnomPenhRenderer(
         for (a in game.planes) {
             val dx = a.x - game.camX; val dz = a.z - game.camZ
             val dist = sqrt(dx * dx + dz * dz)
-            if (dist > 2200f) continue
+            if (dist > 1400f) continue
             val lod = envLib.airplane.selectLOD(dist * 0.18f)
             val planeMat = M4.translate(a.x, a.y, a.z) * (M4.rotY(a.heading) * M4.rotZ(a.bank))
             drawGpuMesh(airplaneGpu[lod], planeMat, vp)

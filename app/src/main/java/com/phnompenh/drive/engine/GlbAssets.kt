@@ -25,7 +25,7 @@ object GlbConfig {
     const val EMISSIVE_STRENGTH = 1.6f
 
     /** Largest side of a decoded texture on the GPU (larger images are subsampled while decoding). */
-    const val MAX_TEXTURE_DIM = 1024
+    const val MAX_TEXTURE_DIM = 512
 
     /**
      * Vehicle files (for example "vehicle_03.glb") whose front points to -Z after the length axis has been
@@ -121,11 +121,26 @@ object GlbLibraryBuilder {
 
                     if (group == "people") {
                         val pTokens = tokens((classHint ?: "") + " " + name)
-                        val isCartoon = pTokens.any {
-                            it in setOf("chibi", "cartoon", "stylized", "lowpoly", "voxel", "blocky", "minecraft", "pixel", "anime", "toy", "lego", "cute", "kid", "child", "baby", "robot", "zombie", "skeleton", "monster", "alien", "mascot", "plush")
+                        val badPerson = pTokens.any {
+                            it in setOf(
+                                "anatomy", "anatomical", "organ", "organs", "eye", "eyeball", "eyes", "iris", "pupil",
+                                "heart", "cardiac", "mouth", "teeth", "tooth", "jaw", "tongue", "lip", "lips",
+                                "hand", "hands", "finger", "fingers", "thumb", "palm", "fist", "wrist",
+                                "foot", "feet", "toe", "toes", "ankle", "arm", "arms", "leg", "legs", "knee",
+                                "head", "heads", "face", "faces", "skull", "cranium", "brain", "ear", "ears", "nose",
+                                "lung", "lungs", "liver", "kidney", "kidneys", "stomach", "intestine", "colon",
+                                "pancreas", "spleen", "bladder", "thyroid", "spine", "vertebra", "rib", "ribcage",
+                                "pelvis", "femur", "bone", "bones", "muscle", "muscles", "vein", "veins",
+                                "artery", "arteries", "nerve", "nerves", "blood", "cell", "dna", "embryo", "fetus",
+                                "bust", "torso", "mannequin", "statue", "sculpture", "corpse",
+                                "mask", "helmet", "shoe", "shoes", "boot", "boots", "glove", "gloves", "hat",
+                                "chibi", "cartoon", "stylized", "lowpoly", "voxel", "blocky", "minecraft", "pixel",
+                                "anime", "toy", "lego", "cute", "kid", "child", "baby", "robot", "cyborg",
+                                "zombie", "skeleton", "mummy", "ghost", "monster", "alien", "mascot", "plush"
+                            )
                         }
-                        if (isCartoon) {
-                            log.add("$file ($name): skipped cartoon/non-realistic person")
+                        if (badPerson) {
+                            log.add("$file ($name): skipped anatomy/body-part/non-realistic person")
                             continue
                         }
                     }

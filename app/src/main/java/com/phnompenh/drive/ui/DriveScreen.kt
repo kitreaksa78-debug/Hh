@@ -53,7 +53,7 @@ private class DriveEglConfigChooser : GLSurfaceView.EGLConfigChooser {
 
     override fun chooseConfig(egl: EGL10, display: EGLDisplay): EGLConfig {
         val depthOptions = intArrayOf(24, 16, 0)
-        val sampleOptions = intArrayOf(2, 0)
+        val sampleOptions = intArrayOf(0)
         val configs = arrayOfNulls<EGLConfig>(1)
         val numConfig = IntArray(1)
         val value = IntArray(1)
