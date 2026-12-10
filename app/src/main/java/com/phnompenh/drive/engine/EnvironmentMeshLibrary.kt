@@ -18,7 +18,8 @@ object PropKind {
     const val SHOP_SIGN = 8
     const val PALM_TREE = 9
     const val GRASS_TUFT = 10
-    const val COUNT = 11
+    const val SHRUB = 11
+    const val COUNT = 12
 }
 
 class PropInstance(
@@ -107,6 +108,40 @@ class EnvironmentMeshLibrary {
             grp.lods[l].computeBounds()
         }
         grp.collision = CollisionBox(V3(0f, 3f, 0f), V3(0.32f, 3f, 0.32f))
+    }
+
+    private fun buildShrubLODs(grp: LODGroup) {
+        grp.name = "ParkShrub3D"
+        grp.lodDistances[0] = 35f; grp.lodDistances[1] = 75f; grp.lodDistances[2] = 120f
+        val bushDark = Materials.foliage(V3(0.11f, 0.36f, 0.11f))
+        val bushMid = Materials.foliage(V3(0.18f, 0.48f, 0.14f))
+        val bushBright = Materials.foliage(V3(0.24f, 0.56f, 0.18f))
+        val flowerPink = Materials.foliage(V3(0.88f, 0.24f, 0.36f))
+        val flowerGold = Materials.foliage(V3(0.96f, 0.78f, 0.18f))
+        for (l in 0 until MeshLODLevel.LOD_COUNT) {
+            val mb = MeshBuilder(grp.lods[l])
+            val sl = when (l) { 0 -> 8; 1 -> 6; else -> 4 }
+            val st = when (l) { 0 -> 5; 1 -> 4; else -> 3 }
+            mb.setMaterial(bushDark)
+            mb.addEllipsoid(V3(0f, 0.42f, 0f), V3(0.85f, 0.52f, 0.85f), sl, st)
+            if (l <= MeshLODLevel.LOD2) {
+                mb.setMaterial(bushMid)
+                mb.addEllipsoid(V3(-0.38f, 0.36f, 0.28f), V3(0.55f, 0.40f, 0.55f), sl, st)
+                mb.addEllipsoid(V3(0.40f, 0.38f, -0.25f), V3(0.52f, 0.42f, 0.52f), sl, st)
+            }
+            if (l <= MeshLODLevel.LOD1) {
+                mb.setMaterial(bushBright)
+                mb.addEllipsoid(V3(0.10f, 0.72f, 0.08f), V3(0.48f, 0.34f, 0.48f), sl, st)
+                // Tropical park blossoms
+                mb.setMaterial(flowerPink)
+                mb.addEllipsoid(V3(-0.35f, 0.65f, 0.42f), V3(0.12f, 0.10f, 0.12f), 4, 3)
+                mb.addEllipsoid(V3(0.42f, 0.58f, 0.24f), V3(0.11f, 0.10f, 0.11f), 4, 3)
+                mb.setMaterial(flowerGold)
+                mb.addEllipsoid(V3(0.05f, 0.82f, -0.30f), V3(0.12f, 0.10f, 0.12f), 4, 3)
+            }
+            grp.lods[l].computeBounds()
+        }
+        grp.collision = CollisionBox(V3(0f, 0.4f, 0f), V3(0.6f, 0.4f, 0.6f))
     }
 
     private fun buildGrassTuftLODs(grp: LODGroup) {
@@ -343,6 +378,7 @@ class EnvironmentMeshLibrary {
         buildShopSignLODs(props[PropKind.SHOP_SIGN])
         buildPalmTreeLODs(props[PropKind.PALM_TREE])
         buildGrassTuftLODs(props[PropKind.GRASS_TUFT])
+        buildShrubLODs(props[PropKind.SHRUB])
         buildAirplaneLODs(airplane)
     }
 
@@ -590,10 +626,76 @@ class EnvironmentMeshLibrary {
                 if (!insideAnyBuilding(map, tx, tz, 2.2f, tmp) && !map.isOnRoad(tx, tz, 1.4f) && !map.inWater(tx, tz)) {
                     val pKind = if (i % 3 == 0) PropKind.PALM_TREE else PropKind.TREE
                     outProps.add(PropInstance(pKind, V3(tx, 0f, tz), rnd() * 6.28f, 0.90f + rnd() * 0.35f))
+                    if (i % 2 == 0) {
+                        outProps.add(PropInstance(PropKind.SHRUB, V3(tx + 1.8f, 0f, tz + 1.1f), rnd() * 6.28f, 0.85f + rnd() * 0.45f))
+                    }
                     if (i % 3 == 1) {
                         outProps.add(PropInstance(PropKind.BENCH, V3(tx + 2.2f, 0f, tz), ang + PI_F * 0.5f, 1f))
                     } else if (i % 4 == 2) {
                         outProps.add(PropInstance(PropKind.STREET_LAMP, V3(tx - 2.0f, 0f, tz), ang, 1f))
+                    }
+                }
+            }
+            // Ring of manicured flowering shrubs around park lawn perimeter
+            val shrubRing = max(10, treeCount)
+            for (i in 0 until shrubRing) {
+                val ang = i * (TWO_PI_F / shrubRing) + 0.15f
+                val sDist = rad * (0.48f + (i % 2) * 0.16f)
+                val sx = parkXZ[0] + kotlin.math.cos(ang) * sDist
+                val sz = parkXZ[1] + kotlin.math.sin(ang) * sDist
+                if (!insideAnyBuilding(map, sx, sz, 1.2f, tmp) && !map.isOnRoad(sx, sz, 0.9f) && !map.inWater(sx, sz)) {
+                    outProps.add(PropInstance(PropKind.SHRUB, V3(sx, 0f, sz), rnd() * 6.28f, 0.90f + rnd() * 0.50f))
+                }
+            }
+        }
+
+        // Scenic riverfront promenade props along map.waters (tall palms, vintage lamps, shrubs, benches)
+        for (w in map.waters) {
+            if (w.ptCount < 3) continue
+            for (k in 0 until w.ptCount) {
+                val i0 = w.firstPt + k
+                val i1 = w.firstPt + ((k + 1) % w.ptCount)
+                val ax = map.waterPtsX[i0]; val az = map.waterPtsZ[i0]
+                val bx = map.waterPtsX[i1]; val bz = map.waterPtsZ[i1]
+                val segLen = hypot(bx - ax, bz - az)
+                if (segLen < 8f) continue
+                val dx = (bx - ax) / segLen
+                val dz = (bz - az) / segLen
+                var nx = -dz; var nz = dx
+                val mx = 0.5f * (ax + bx); val mz = 0.5f * (az + bz)
+                if (map.inWater(mx + nx * 2.5f, mz + nz * 2.5f)) {
+                    nx = -nx; nz = -nz
+                }
+                if (map.inWater(mx + nx * 2.5f, mz + nz * 2.5f)) continue
+
+                val riverYaw = atan2(dx, dz)
+                val step = 22f
+                val count = (segLen / step).toInt()
+                for (s in 0 until count) {
+                    val t = (s + 0.5f) / max(1, count)
+                    val px = lerpf(ax, bx, t)
+                    val pz = lerpf(az, bz, t)
+                    if (map.onBridge(px, pz)) continue
+
+                    // Tall riverside palm tree on the red-brick promenade (2.8m inland)
+                    val palmX = px + nx * 2.8f
+                    val palmZ = pz + nz * 2.8f
+                    if (!map.inWater(palmX, palmZ) && !map.isOnRoad(palmX, palmZ, 1.5f) && !insideAnyBuilding(map, palmX, palmZ, 1.8f, tmp)) {
+                        outProps.add(PropInstance(PropKind.PALM_TREE, V3(palmX, 0.16f, palmZ), rnd() * 6.28f, 1.05f + rnd() * 0.32f))
+                    }
+
+                    // Street lamp & manicured shrub along the seawall
+                    val lampX = px + nx * 1.15f
+                    val lampZ = pz + nz * 1.15f
+                    if (!map.inWater(lampX, lampZ) && !map.isOnRoad(lampX, lampZ, 1.2f) && !insideAnyBuilding(map, lampX, lampZ, 1.4f, tmp)) {
+                        if (s % 2 == 0) {
+                            outProps.add(PropInstance(PropKind.STREET_LAMP, V3(lampX, 0.16f, lampZ), riverYaw, 1f))
+                        } else {
+                            outProps.add(PropInstance(PropKind.SHRUB, V3(px + nx * 1.45f, 0.16f, pz + nz * 1.45f), rnd() * 6.28f, 0.95f + rnd() * 0.35f))
+                        }
+                        if (s % 3 == 1) {
+                            outProps.add(PropInstance(PropKind.BENCH, V3(px + nx * 3.8f, 0.16f, pz + nz * 3.8f), riverYaw + PI_F * 0.5f, 1f))
+                        }
                     }
                 }
             }

@@ -1918,7 +1918,7 @@ class PhnomPenhRenderer(
         }
         for (i in propInstances.indices) {
             val p = propInstances[i]
-            if (p.kind == PropKind.GRASS_TUFT) continue
+            if (p.kind == PropKind.GRASS_TUFT || p.kind == PropKind.SHRUB) continue
             val dx = p.pos.x - game.px; val dz = p.pos.z - game.pz
             if (dx * dx + dz * dz > 38f * 38f) continue
             if (p.kind == PropKind.TREE || p.kind == PropKind.PALM_TREE) {
@@ -2066,6 +2066,7 @@ class PhnomPenhRenderer(
             val dx = p.pos.x - game.camX; val dz = p.pos.z - game.camZ
             val dist2 = dx * dx + dz * dz
             if (p.kind == PropKind.GRASS_TUFT && dist2 > 55f * 55f) continue
+            if (p.kind == PropKind.SHRUB && dist2 > 85f * 85f) continue
             if (dist2 > 170f * 170f) continue
             val dist = sqrt(dist2)
             if (p.kind == PropKind.TREE || p.kind == PropKind.PALM_TREE) {

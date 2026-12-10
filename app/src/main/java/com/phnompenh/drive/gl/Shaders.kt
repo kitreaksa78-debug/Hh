@@ -57,10 +57,17 @@ void main() {
   if (vUV.x < 0.0) {
     c = vTint;
     flatAlpha = clamp(-vUV.y, 0.0, 1.0);
-    if (flatAlpha > 0.98 && vWorld.y < 0.25) {
+    if (flatAlpha > 0.98 && vWorld.y < 0.12 && vTint.r < 0.42 && vTint.b < 0.44) {
       isRoadSurface = true;
-      vec3 asp = texture(uAsphaltTex, vWorld.xz * 0.16).rgb;
-      c = mix(c, c * (asp * 3.2), 0.72);
+      vec3 asp = texture(uAsphaltTex, vWorld.xz * 0.22).rgb;
+      float grain = dot(asp, vec3(0.333));
+      c *= mix(0.86, 1.16, clamp(grain * 1.9, 0.0, 1.0));
+    } else if (flatAlpha > 0.98 && vWorld.y >= 0.12 && vWorld.y < 0.35) {
+      // Subtle brick/stone paver pattern for sidewalks & terracotta riverfront promenade
+      vec2 pv = fract(vWorld.xz * 2.4);
+      float seam = smoothstep(0.0, 0.07, pv.x) * smoothstep(0.0, 0.07, pv.y);
+      float tone = fract(sin(dot(floor(vWorld.xz * 2.4), vec2(12.9898, 78.233))) * 43758.5453);
+      c *= mix(0.82, 1.0, seam) * mix(0.92, 1.07, tone);
     }
   } else {
     vec4 t = texture(uTex, vUV);
@@ -83,8 +90,9 @@ void main() {
   if (!isRoadSurface && vUV.x >= 0.0) {
     vec2 detailCoord = (abs(N.y) > 0.60) ? vWorld.xz * 0.22 : vec2(vWorld.x + vWorld.z, vWorld.y) * 0.24;
     vec3 surf = texture(uSurfTex, detailCoord + vUV * 1.5).rgb;
+    vec3 macroSurf = texture(uSurfTex, vWorld.xz * 0.037 + vec2(vWorld.y * 0.05)).rgb;
     wallRough = mix(0.42, 0.86, surf.r) * (1.0 - winMask * 0.70);
-    c *= mix(0.90, 1.06, surf.g);
+    c *= mix(0.88, 1.07, surf.g) * mix(vec3(0.93), vec3(1.07), macroSurf);
   }
 
   if (isRoadSurface) {
@@ -155,16 +163,16 @@ void main() {
   vec2 p = vWorld.xz;
   float n = noise(p * 0.28) * 0.50 + noise(p * 1.45) * 0.30 + noise(p * 7.5) * 0.20;
   float micro = noise(p * 16.0);
-  vec3 dirt = vec3(0.19, 0.21, 0.13);
-  vec3 warmGrass = vec3(0.24, 0.42, 0.15);
-  vec3 lush = vec3(0.14, 0.36, 0.12);
-  vec3 grassNear = texture(uGrassTex, p * 0.48).rgb;
-  vec3 grassMacro = texture(uGrassTex, p * 0.09).rgb;
-  vec3 grass = mix(grassNear, grassMacro, 0.38);
-  vec3 tint = mix(lush, warmGrass, smoothstep(0.28, 0.72, noise(p * 0.07)));
-  vec3 grassMix = mix(grass * vec3(0.96, 1.14, 0.86), tint, 0.34);
-  vec3 col = mix(dirt, grassMix, smoothstep(0.18, 0.62, n));
-  col *= 0.86 + 0.20 * n + 0.08 * micro;
+  vec3 dirt = vec3(0.17, 0.24, 0.12);
+  vec3 warmGrass = vec3(0.26, 0.50, 0.16);
+  vec3 lush = vec3(0.14, 0.43, 0.13);
+  vec3 grassNear = texture(uGrassTex, p * 0.54).rgb;
+  vec3 grassMacro = texture(uGrassTex, p * 0.10).rgb;
+  vec3 grass = mix(grassNear, grassMacro, 0.35);
+  vec3 tint = mix(lush, warmGrass, smoothstep(0.25, 0.75, noise(p * 0.06)));
+  vec3 grassMix = mix(grass * vec3(0.92, 1.24, 0.84), tint, 0.42);
+  vec3 col = mix(dirt, grassMix, smoothstep(0.05, 0.28, n));
+  col *= 0.88 + 0.18 * n + 0.08 * micro;
   float d = length(uCam - vWorld);
   float fog = 1.0 - exp(-pow(d * uFog, 2.0));
   col = mix(col, uFogColor, clamp(fog, 0.0, 1.0));
@@ -258,9 +266,9 @@ void main() {
 
   vec3 L = normalize(vec3(uSun.x, max(uSun.y, 0.12), uSun.z));
   float sss = pow(max(dot(V, -L + N * 0.45), 0.0), 3.0) * clamp(w.z * 3.5 + 0.4, 0.0, 1.0);
-  vec3 deepWater = vec3(0.02, 0.20, 0.38) * day;
-  vec3 shallowScatter = vec3(0.06, 0.52, 0.64) * day;
-  vec3 body = mix(deepWater, shallowScatter, clamp(sss * 0.75 + 0.30, 0.0, 1.0));
+  vec3 deepWater = vec3(0.05, 0.32, 0.46) * day;
+  vec3 shallowScatter = vec3(0.12, 0.62, 0.68) * day;
+  vec3 body = mix(deepWater, shallowScatter, clamp(sss * 0.72 + 0.36, 0.0, 1.0));
 
   float turb = wFbm(p * 0.035 + vec2(uTime * 0.015, 0.0));
   body = mix(body, vec3(0.08, 0.42, 0.54) * day, turb * 0.28);
