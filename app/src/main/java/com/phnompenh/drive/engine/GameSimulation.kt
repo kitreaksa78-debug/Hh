@@ -52,8 +52,7 @@ class TrafficCar(
     @JvmField var heading: Float = 0f,
     @JvmField var model: Int = VehicleModel.SEDAN,
     @JvmField var variant: Int = 0,
-    @JvmField var wobble: Float = 0f,
-    @JvmField var pace: Float = 1f
+    @JvmField var wobble: Float = 0f
 )
 
 class Pedestrian(
@@ -68,17 +67,7 @@ class Pedestrian(
     @JvmField var phase: Float = 0f,
     @JvmField var look: Int = 0,
     @JvmField var variant: Int = 0,
-    @JvmField var running: Boolean = false,
-    @JvmField var crossing: Boolean = false,
-    @JvmField var waiting: Boolean = false,
-    @JvmField var waitTime: Float = 0f,
-    @JvmField var targetX: Float = 0f,
-    @JvmField var targetZ: Float = 0f,
-    @JvmField var knockTime: Float = 0f,
-    @JvmField var knockVX: Float = 0f,
-    @JvmField var knockVZ: Float = 0f,
-    @JvmField var stuckTime: Float = 0f,
-    @JvmField var ghostTime: Float = 0f
+    @JvmField var running: Boolean = false
 )
 
 class Airplane(
@@ -571,25 +560,6 @@ class Game {
                 }
             }
 
-            // Stop for pedestrians who are walking across in front of this car
-            val fx = sin(c.heading)
-            val fz = cos(c.heading)
-            for (j in peds.indices) {
-                val p = peds[j]
-                if (p.waiting) continue
-                val rx = p.x - c.x
-                val rz = p.z - c.z
-                val ahead = rx * fx + rz * fz
-                val inPath = p.crossing || p.knockTime > 0f
-                val reach = if (inPath) 11f else vehicleDims(c.model).length * 0.5f + 5f
-                val halfLane = if (inPath) 2.4f else 1.6f
-                if (ahead > 0f && ahead < reach && abs(rx * fz - rz * fx) < halfLane) {
-                    yieldFactor = 0f
-                    break
-                }
-            }
-            c.pace = yieldFactor
-
             val prevS = c.s
             c.s += c.speed * yieldFactor * dt * c.dir
 
@@ -739,95 +709,12 @@ class Game {
             p.s = s
             p.dir = dir
             p.sideSign = dir
-            p.crossing = false
-            p.waiting = false
-            p.knockTime = 0f
-            p.stuckTime = 0f
-            p.ghostTime = 0f
             p.x = sx
             p.z = sz
             p.heading = sampleTmp[2] + (if (dir > 0f) 0f else PI_F)
             return true
         }
         return false
-    }
-
-    /** Sidewalk position beside a road. Writes into out3 (x, z, road heading). */
-    private fun sidewalkPoint(road: Int, s: Float, sideSign: Float, out3: FloatArray): Boolean {
-        if (!sampleRoad(road, s, out3)) return false
-        val side = sideSign * (map.roadWidth(map.roads[road].cls) * 0.5f + 0.95f)
-        val h = out3[2]
-        out3[0] += cos(h) * side
-        out3[1] -= sin(h) * side
-        return true
-    }
-
-    private fun insideBuilding(x: Float, z: Float): Boolean {
-        var hit = false
-        map.grid.query(x, z, 3f) { i ->
-            if (!hit && pushCircleOutOfPolygon(map, map.buildings[i], x, z, 0.3f, pushTmp)) hit = true
-        }
-        return hit
-    }
-
-    /** A straight walk is usable if it is short and does not go through water or a building. */
-    private fun walkable(ax: Float, az: Float, bx: Float, bz: Float): Boolean {
-        if (hypot(bx - ax, bz - az) > 40f) return false
-        for (i in 1..4) {
-            val t = i / 4f
-            val x = ax + (bx - ax) * t
-            val z = az + (bz - az) * t
-            if (map.inWater(x, z) || insideBuilding(x, z)) return false
-        }
-        return true
-    }
-
-    private fun startCrossing(p: Pedestrian, tx: Float, tz: Float) {
-        p.targetX = tx
-        p.targetZ = tz
-        p.crossing = true
-        p.waiting = true
-        p.waitTime = 0f
-        p.heading = atan2(tx - p.x, tz - p.z)
-    }
-
-    private fun carThreatens(cx: Float, cz: Float, h: Float, p: Pedestrian): Boolean {
-        val vx = p.targetX - p.x
-        val vz = p.targetZ - p.z
-        val len2 = max(vx * vx + vz * vz, 0.01f)
-        var d = 0f
-        while (d <= 22f) {
-            val x = cx + sin(h) * d
-            val z = cz + cos(h) * d
-            val t = clampf(((x - p.x) * vx + (z - p.z) * vz) / len2, 0f, 1f)
-            if (hypot(x - p.x - vx * t, z - p.z - vz * t) < 2.2f) return true
-            d += 2f
-        }
-        return false
-    }
-
-    private fun safeToCross(p: Pedestrian): Boolean {
-        if (!onFoot && abs(speed) > 1f && carThreatens(px, pz, heading, p)) return false
-        for (c in traffic) {
-            if (c.pace > 0.1f && carThreatens(c.x, c.z, c.heading, p)) return false
-        }
-        return true
-    }
-
-    /** Index of the painted zebra (same rule as WorldGeometryBuilder) passed between two road distances. */
-    private fun crosswalkBetween(road: Int, a: Float, b: Float): Float {
-        val rd = map.roads[road]
-        if (rd.cls > RoadClass.TERTIARY || rd.ptCount < 2) return -1f
-        for (end in 0..1) {
-            val i0 = rd.firstPt + if (end == 0) 0 else rd.ptCount - 2
-            val len = roadCum[i0 + 1] - roadCum[i0]
-            val mx = (map.roadPtsX[i0] + map.roadPtsX[i0 + 1]) * 0.5f
-            val mz = (map.roadPtsZ[i0] + map.roadPtsZ[i0 + 1]) * 0.5f
-            if (len <= 28f || abs(mx) >= 950f || abs(mz) >= 950f) continue
-            val s = roadCum[i0] + if (end == 0) 3.6f else len - 3.8f
-            if (s >= min(a, b) && s < max(a, b)) return s
-        }
-        return -1f
     }
 
     private fun updatePeds(dt: Float) {
@@ -843,69 +730,10 @@ class Game {
                 continue
             }
             val pace = if (!onFoot && far2 < 4.5f * 4.5f) 0f else 1f
-
-            if (p.ghostTime > 0f) p.ghostTime -= dt
-            if (p.knockTime > 0f) {
-                // Knocked down: slide, slow down, then get up
-                p.knockTime -= dt
-                val nx = p.x + p.knockVX * dt
-                val nz = p.z + p.knockVZ * dt
-                if (!insideBuilding(nx, nz) && !map.inWater(nx, nz)) {
-                    p.x = nx
-                    p.z = nz
-                }
-                val drag = max(0f, 1f - 3.5f * dt)
-                p.knockVX *= drag
-                p.knockVZ *= drag
-                continue
-            }
-
-            if (p.crossing) {
-                if (p.waiting) {
-                    p.waitTime += dt
-                    if (safeToCross(p)) {
-                        p.waiting = false
-                    } else if (p.waitTime > 20f) {
-                        relocatePed(p, 60f, 180f)
-                    }
-                    continue
-                }
-                val dx = p.targetX - p.x
-                val dz = p.targetZ - p.z
-                val d = hypot(dx, dz)
-                val step = p.speed * 1.15f * pace * dt
-                if (d <= step || d < 0.05f) {
-                    p.x = p.targetX
-                    p.z = p.targetZ
-                    p.crossing = false
-                } else {
-                    p.x += dx / d * step
-                    p.z += dz / d * step
-                    p.heading = atan2(dx, dz)
-                    p.phase += dt * pace * (2f + p.speed * 2.5f)
-                }
-                continue
-            }
-
             val prevS = p.s
             var nextS = p.s + p.speed * pace * dt * p.dir
 
-            // Cross the road at a zebra crossing
-            val zebra = crosswalkBetween(p.road, prevS, nextS)
-            if (pace > 0f && zebra >= 0f && rnd01() < 0.5f &&
-                sidewalkPoint(p.road, zebra, -p.sideSign, sampleTmp) &&
-                walkable(p.x, p.z, sampleTmp[0], sampleTmp[1])
-            ) {
-                p.s = zebra
-                p.sideSign = -p.sideSign
-                startCrossing(p, sampleTmp[0], sampleTmp[1])
-                continue
-            }
-
-            // Turn onto intersecting streets
-            var newRoad = p.road
-            var newS = nextS
-            var newDir = p.dir
+            // Turn onto intersecting streets along sidewalks
             if (pace > 0f && p.road in roadMidLinks.indices) {
                 val mids = roadMidLinks[p.road]
                 for (mIdx in mids.indices) {
@@ -916,197 +744,49 @@ class Game {
                         prevS > mj.triggerS && nextS <= mj.triggerS
                     }
                     if (crossed && rnd01() < 0.25f) {
-                        newRoad = mj.targetRoad
-                        newS = mj.targetS
-                        newDir = mj.targetDir
+                        p.road = mj.targetRoad
+                        nextS = mj.targetS
+                        p.dir = mj.targetDir
                         break
                     }
                 }
             }
-            val curLen = roadTotal[newRoad]
-            if (newS > curLen || newS < 0f) {
-                val links = if (newS > curLen) roadEndLinks[newRoad] else roadStartLinks[newRoad]
+
+            val curLen = roadTotal[p.road]
+            if (nextS > curLen || nextS < 0f) {
+                val links = if (nextS > curLen) roadEndLinks[p.road] else roadStartLinks[p.road]
                 if (links.isNotEmpty()) {
                     val pick = links[(rnd01() * links.size).toInt().coerceIn(0, links.size - 1)]
-                    newRoad = pick.road
-                    newS = pick.s
-                    newDir = pick.dir
+                    p.road = pick.road
+                    nextS = pick.s
+                    p.dir = pick.dir
                 } else {
-                    p.dir = -p.dir
-                    continue
+                    if (nextS > curLen) { nextS = curLen; p.dir = -1f }
+                    if (nextS < 0f) { nextS = 0f; p.dir = 1f }
                 }
-            }
-            if (newRoad != p.road) {
-                // Walk to the first clear sidewalk spot on the new street instead of jumping there.
-                // The junction itself is usually asphalt, so look further along both sides.
-                var ahead = 0f
-                var found = false
-                while (ahead <= 30f && !found) {
-                    val s2 = newS + ahead * newDir
-                    if (s2 < 0f || s2 > roadTotal[newRoad]) break
-                    for (flip in 0..1) {
-                        val side = if (flip == 0) p.sideSign else -p.sideSign
-                        if (sidewalkPoint(newRoad, s2, side, sampleTmp) &&
-                            !map.isOnRoad(sampleTmp[0], sampleTmp[1], 0.1f) &&
-                            walkable(p.x, p.z, sampleTmp[0], sampleTmp[1])
-                        ) {
-                            p.road = newRoad
-                            p.s = s2
-                            p.dir = newDir
-                            p.sideSign = side
-                            startCrossing(p, sampleTmp[0], sampleTmp[1])
-                            found = true
-                            break
-                        }
-                    }
-                    ahead += 1.5f
-                }
-                if (!found) p.dir = -p.dir
-                continue
             }
 
-            if (!sidewalkPoint(p.road, newS, p.sideSign, sampleTmp)) continue
-            var nx = sampleTmp[0]
-            var nz = sampleTmp[1]
+            if (!sampleRoad(p.road, nextS, sampleTmp)) continue
             val h = sampleTmp[2]
+            val rd = map.roads[p.road]
+            val side = p.sideSign * (map.roadWidth(rd.cls) * 0.5f + 0.95f)
+            var nx = sampleTmp[0] + cos(h) * side
+            var nz = sampleTmp[1] - sin(h) * side
             if (map.inWater(nx, nz)) {
                 p.dir = -p.dir
                 continue
             }
-
-            // A side street cuts the sidewalk: stop at the kerb and cross it
-            if (pace > 0f && map.isOnRoad(nx, nz, 0.1f)) {
-                var ahead = 2f
-                var found = false
-                while (ahead <= 36f && !found) {
-                    val s2 = newS + ahead * p.dir
-                    if (s2 < 0f || s2 > roadTotal[p.road]) break
-                    if (sidewalkPoint(p.road, s2, p.sideSign, sampleTmp) &&
-                        !map.isOnRoad(sampleTmp[0], sampleTmp[1], 0.35f) &&
-                        walkable(p.x, p.z, sampleTmp[0], sampleTmp[1])
-                    ) {
-                        p.s = s2
-                        startCrossing(p, sampleTmp[0], sampleTmp[1])
-                        found = true
-                    }
-                    ahead += 1.5f
-                }
-                if (!found) p.dir = -p.dir
-                continue
-            }
-
             map.grid.query(nx, nz, 3f) { bIdx ->
                 if (pushCircleOutOfPolygon(map, map.buildings[bIdx], nx, nz, 0.55f, pushTmp)) {
                     nx += pushTmp[0]
                     nz += pushTmp[1]
                 }
             }
-            p.s = newS
+            p.s = nextS
             p.x = nx
             p.z = nz
             p.heading = h + (if (p.dir > 0f) 0f else PI_F)
             if (pace > 0f) p.phase += dt * (2f + p.speed * 2.5f)
-        }
-    }
-
-    /** Pushes a circle out of a vehicle's rectangle. Result (new x, z) is written to out. */
-    private fun pushOutOfCar(
-        x: Float, z: Float, radius: Float,
-        carCx: Float, carCz: Float, carH: Float, carModel: Int, out: FloatArray
-    ): Boolean {
-        val d = vehicleDims(carModel)
-        val halfW = d.width * 0.5f + radius
-        val halfL = d.length * 0.5f + radius
-        val dx = x - carCx
-        val dz = z - carCz
-        if (abs(dx) > halfL + halfW || abs(dz) > halfL + halfW) return false
-        val fx = sin(carH)
-        val fz = cos(carH)
-        var along = dx * fx + dz * fz
-        var side = dx * fz - dz * fx
-        if (abs(side) >= halfW || abs(along) >= halfL) return false
-        if (halfW - abs(side) < halfL - abs(along)) {
-            side = if (side >= 0f) halfW else -halfW
-        } else {
-            along = if (along >= 0f) halfL else -halfL
-        }
-        out[0] = carCx + along * fx + side * fz
-        out[1] = carCz + along * fz - side * fx
-        return true
-    }
-
-    private fun knockDown(p: Pedestrian) {
-        if (!p.crossing) {
-            // remember where he was walking so he returns there after getting up
-            p.targetX = p.x
-            p.targetZ = p.z
-            p.crossing = true
-        }
-        p.waiting = false
-        p.knockTime = 3.5f
-        p.knockVX = sin(heading) * speed * 0.55f
-        p.knockVZ = cos(heading) * speed * 0.55f
-        p.heading = atan2(-p.knockVX, -p.knockVZ)
-    }
-
-    /** People never overlap cars: on-foot player vs every car, and pedestrians vs every car. */
-    private fun resolveActorCollisions(dt: Float) {
-        val out = FloatArray(2)
-        if (onFoot && !swimming) {
-            if (pushOutOfCar(px, pz, 0.4f, carX, carZ, carHeading, model, out)) {
-                px = out[0]
-                pz = out[1]
-            }
-            for (c in traffic) {
-                if (pushOutOfCar(px, pz, 0.4f, c.x, c.z, c.heading, c.model, out)) {
-                    px = out[0]
-                    pz = out[1]
-                }
-            }
-        }
-
-        val carPx = if (onFoot) carX else px
-        val carPz = if (onFoot) carZ else pz
-        val carH = if (onFoot) carHeading else heading
-        for (p in peds) {
-            var pushed = false
-            if (pushOutOfCar(p.x, p.z, 0.35f, carPx, carPz, carH, model, out)) {
-                if (!onFoot && abs(speed) > 2.5f && p.knockTime <= 0f) {
-                    knockDown(p)
-                    speed *= 0.85f
-                }
-                p.x = out[0]
-                p.z = out[1]
-                pushed = true
-            }
-            if (p.ghostTime <= 0f) {
-                for (c in traffic) {
-                    if (pushOutOfCar(p.x, p.z, 0.35f, c.x, c.z, c.heading, c.model, out)) {
-                        p.x = out[0]
-                        p.z = out[1]
-                        pushed = true
-                    }
-                }
-            }
-            if (!pushed) {
-                p.stuckTime = 0f
-                continue
-            }
-            if (!p.crossing) {
-                // walk back to the sidewalk spot once the way is clear
-                if (sidewalkPoint(p.road, p.s, p.sideSign, sampleTmp)) {
-                    p.targetX = sampleTmp[0]
-                    p.targetZ = sampleTmp[1]
-                    p.crossing = true
-                    p.waiting = false
-                }
-            }
-            p.stuckTime += dt
-            if (p.stuckTime > 2.5f) {
-                // blocked by a stopped car for too long: let him slip past instead of deadlocking
-                p.ghostTime = 2f
-                p.stuckTime = 0f
-            }
         }
     }
 
@@ -1346,7 +1026,6 @@ class Game {
             if (timeOfDay >= 24f) timeOfDay -= 24f
             updateTraffic(dt)
             updatePeds(dt)
-            resolveActorCollisions(dt)
             updatePlanes(dt)
 
             val back = 2.55f
@@ -1423,7 +1102,6 @@ class Game {
         carHeading = heading
         updateTraffic(dt)
         updatePeds(dt)
-        resolveActorCollisions(dt)
         updatePlanes(dt)
 
         if (!px.isFinite() || !pz.isFinite() || !heading.isFinite() || !speed.isFinite()) {

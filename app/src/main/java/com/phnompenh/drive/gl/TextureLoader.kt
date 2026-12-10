@@ -21,7 +21,7 @@ internal object TextureLoader {
             bytes[7] == '1'.code.toByte()
     }
 
-    fun loadTextureFromBytes(bytes: ByteArray, repeat: Boolean = false): Int {
+    fun loadTextureFromBytes(bytes: ByteArray, repeat: Boolean = false, maxDim: Int = 0): Int {
         if (bytes.size < 16) return 0
         val w: Int
         val h: Int
@@ -39,6 +39,14 @@ internal object TextureLoader {
                 inPremultiplied = false
                 inScaled = false
                 inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            if (maxDim > 0) {
+                val probe = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, probe)
+                val longest = maxOf(probe.outWidth, probe.outHeight)
+                var sample = 1
+                while (longest / sample > maxDim) sample *= 2
+                opts.inSampleSize = sample
             }
             val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return 0
             w = bmp.width

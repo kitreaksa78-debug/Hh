@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Fetch selected CC0 GLBs from Mint's public catalog into Android assets.
 
-This stage bundles GLB files in the APK. It does NOT convert GLB to Hh's
-custom PPPK mesh format or make the current OpenGL renderer draw them.
+The GLBs are bundled in the APK and drawn at runtime by the game (see
+engine/GlbModel.kt, engine/GlbAssets.kt and gl/PhnomPenhRenderer.kt).
+The manifest gets a "class" per vehicle so the game can match each model to
+the simulated vehicle type (sedan, suv, pickup, tuktuk, moto, bus, truck).
+Trees are optional: if the catalog has none, the game keeps its built-in trees.
 """
 import json, re, sys, time
 from pathlib import Path
@@ -54,6 +57,46 @@ def field(d, *keys):
 
 def normalized(s):
     return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
+
+VEHICLE_CLASS_ORDER = ["sedan", "suv", "pickup", "tuktuk", "moto", "bus", "truck"]
+
+def tokens(s):
+    return [t for t in re.split(r"[^a-z0-9]+", s.lower()) if t]
+
+def vehicle_class(name, hint=""):
+    """Mirror of GlbLibraryBuilder.classifyVehicle in GlbAssets.kt.
+
+    Returns "bicycle" for models to skip and "unknown" when no keyword matches
+    (the game treats unknown as a sedan).
+    """
+    for text in (hint, name):
+        t = tokens(text)
+        def has(*w):
+            return any(x in t for x in w)
+        if has("bicycle", "bmx", "cycle", "unicycle"):
+            return "bicycle"
+        if has("tuk", "tuktuk", "rickshaw"):
+            return "tuktuk"
+        if has("moto", "motorcycle", "motorbike", "scooter", "moped", "motocross", "chopper"):
+            return "moto"
+        if has("bike") and has("motor", "sport", "dirt", "racing"):
+            return "moto"
+        if has("bike"):
+            return "bicycle"
+        if has("bus", "minibus", "coach"):
+            return "bus"
+        if has("pickup") or (has("pick") and has("up")):
+            return "pickup"
+        if has("truck", "lorry", "semi", "trailer", "dumptruck"):
+            return "truck"
+        if has("suv", "jeep", "van", "minivan", "crossover", "offroad", "4x4"):
+            return "suv"
+        if has("sedan", "car", "hatchback", "coupe", "taxi", "police", "wagon", "limousine"):
+            return "sedan"
+    return "unknown"
+
+TREE_WORDS = ("tree", "palm", "plant", "vegetation", "foliage", "nature")
+TREE_EXCLUDE = ("stump", "log", "logs", "christmas", "dead", "burnt", "firewood", "house", "treehouse")
 
 def main():
     catalog = None
@@ -111,13 +154,45 @@ def main():
         ranked.sort(key=lambda x: (-x[0], x[1][0].lower()))
         return [r for _, r in ranked[:limit]]
 
-    # Pack models replace car bodies only (moto/tuk-tuk are drawn by the engine) and are scaled to 4.2 m.
-    skip = ("motorcycle", "motorbike", "scooter", "bike", "bicycle", "tuk", "rickshaw", "bus", "wheel", "tire")
-    vehicles = [r for r in vehicles if not any(x in normalized(r[0]).split() for x in skip)]
-
     # Prefer broadly useful city traffic and pedestrian models.
-    chosen_people = choose(people, ["asian", "delivery", "driver", "worker", "street", "casual"], 8)
-    chosen_vehicles = choose(vehicles, ["sedan", "suv", "pickup", "tuk tuk", "tuk-tuk", "motorcycle", "scooter", "bus"], 8)
+    chosen_people = choose(people, ["asian", "delivery", "driver", "worker", "street", "casual"], 10)
+
+    # Optional trees (plants/palms). Any record whose category or name says tree/palm/plant.
+    trees, tree_seen = [], set()
+    for d in walk(catalog):
+        name = field(d, "name", "title", "label")
+        url = field(d, "glbUrl", "glb_url", "downloadUrl", "download_url")
+        cat = field(d, "category", "categoryName", "collection", "type")
+        page = field(d, "url", "pageUrl", "modelUrl")
+        if not name or not url or url in tree_seen:
+            continue
+        nt = tokens(name)
+        ct = tokens(cat + " " + page)
+        if any(x in nt for x in TREE_EXCLUDE):
+            continue
+        if any(w in nt for w in TREE_WORDS) or any(w in ct for w in ("tree", "trees", "plant", "plants", "vegetation", "nature")):
+            tree_seen.add(url)
+            trees.append((name, url, d))
+    palms = [r for r in trees if "palm" in tokens(r[0])]
+    others = [r for r in trees if "palm" not in tokens(r[0])]
+    chosen_trees = sorted(palms, key=lambda r: r[0].lower())[:2] + sorted(others, key=lambda r: r[0].lower())[:4]
+    # Up to 2 models per simulated vehicle class so traffic, motorbikes, tuk-tuks and buses all have a model.
+    by_class = {c: [] for c in VEHICLE_CLASS_ORDER}
+    for rec in sorted(vehicles, key=lambda r: r[0].lower()):
+        cls = vehicle_class(rec[0])
+        if cls in by_class and len(by_class[cls]) < 2:
+            by_class[cls].append((rec, cls))
+    chosen_vehicles = []
+    vehicle_classes = {}
+    for cls in VEHICLE_CLASS_ORDER:
+        for rec, c in by_class[cls]:
+            chosen_vehicles.append(rec)
+            vehicle_classes[rec[1]] = c
+    if not chosen_vehicles:
+        chosen_vehicles = choose(vehicles, ["sedan", "suv", "pickup", "tuk tuk", "tuk-tuk", "motorcycle", "scooter", "bus"], 8)
+        for rec in chosen_vehicles:
+            cls = vehicle_class(rec[0])
+            vehicle_classes[rec[1]] = cls if cls in VEHICLE_CLASS_ORDER else "sedan"
     if not chosen_people or not chosen_vehicles:
         raise SystemExit(
             f"Catalog parsed but category selection failed: people={len(people)}, vehicles={len(vehicles)}. "
@@ -125,33 +200,42 @@ def main():
         )
 
     manifest = {"source": "Mint public CC0 catalog", "license": "Check each model page/license before redistribution",
-                "people": [], "vehicles": []}
-    for group, records in (("people", chosen_people), ("vehicles", chosen_vehicles)):
+                "people": [], "vehicles": [], "trees": []}
+    for group, records in (("people", chosen_people), ("vehicles", chosen_vehicles), ("trees", chosen_trees)):
         for i, (name, url, raw) in enumerate(records, 1):
-            filename = f"{group[:-1]}_{i:02d}.glb"
+            filename = f"{group[:-1] if group != 'people' else 'person'}_{i:02d}.glb"
             target = OUT / filename
             data = get(url, timeout=90, attempts=5)
             if len(data) < 20 or data[:4] != b"glTF":
                 raise SystemExit(f"Invalid GLB response for {name}: {len(data)} bytes, header={data[:4]!r}")
             target.write_bytes(data)
-            manifest[group].append({
+            rec_out = {
                 "file": f"models/mint/{filename}",
                 "name": name,
                 "url": url,
                 "bytes": len(data),
                 "triangles": raw.get("triangles") or raw.get("triangleCount")
-            })
+            }
+            if group == "vehicles":
+                rec_out["class"] = vehicle_classes.get(url, "sedan")
+            elif group == "trees":
+                rec_out["class"] = "palm" if "palm" in tokens(name) else "tree"
+            manifest[group].append(rec_out)
             print(f"Downloaded {group}: {name} -> {filename} ({len(data):,} bytes)")
     (OUT / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     for group in ("people", "vehicles"):
         if not manifest[group]:
             raise SystemExit(f"ERROR: no {group} GLB models downloaded")
+    if not manifest["trees"]:
+        print("WARNING: no tree GLBs found in the catalog; the game keeps its built-in trees", file=sys.stderr)
+    for group in ("people", "vehicles", "trees"):
         for item in manifest[group]:
             local = ROOT / "app/src/main/assets" / item["file"]
             if not local.is_file() or local.stat().st_size != item["bytes"]:
                 raise SystemExit(f"ERROR: downloaded asset missing or size mismatch: {local}")
-    print(f"SUCCESS: {len(manifest['people'])} people GLBs + {len(manifest['vehicles'])} vehicle GLBs")
-    print("NOTE: GLBs are bundled as assets; current custom renderer still needs a GLB importer/converter to display them.")
+    classes = sorted({v.get("class", "?") for v in manifest["vehicles"]})
+    print(f"SUCCESS: {len(manifest['people'])} people GLBs + {len(manifest['vehicles'])} vehicle GLBs "
+          f"(classes: {', '.join(classes)}) + {len(manifest['trees'])} tree GLBs")
 
 if __name__ == "__main__":
     main()

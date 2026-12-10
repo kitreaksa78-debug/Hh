@@ -512,6 +512,22 @@ internal object WorldGeometryBuilder {
                         }
                         s += dashStep
                     }
+                    // Zebra crosswalk stripes at major CBD avenue ends
+                    if (inCBD && len > 28f && (k == 0 || k == rd.ptCount - 2)) {
+                        val cwS = if (k == 0) 2.2f else len - 5.2f
+                        val cx0 = ax + dx * cwS
+                        val cz0 = az + dz * cwS
+                        val cx1 = cx0 + dx * 2.8f
+                        val cz1 = cz0 + dz * 2.8f
+                        var stripeLat = -half + 1.0f
+                        while (stripeLat < half - 0.8f) {
+                            val sw0 = stripeLat - 0.34f
+                            val sw1 = stripeLat + 0.34f
+                            roads.tri8(cx0 + ux * sw0, markY, cz0 + uz * sw0, -1f, -1f, cx1 + ux * sw0, markY, cz1 + uz * sw0, -1f, -1f, cx1 + ux * sw1, markY, cz1 + uz * sw1, -1f, -1f, 0.94f, 0.94f, 0.92f)
+                            roads.tri8(cx0 + ux * sw0, markY, cz0 + uz * sw0, -1f, -1f, cx1 + ux * sw1, markY, cz1 + uz * sw1, -1f, -1f, cx0 + ux * sw1, markY, cz0 + uz * sw1, -1f, -1f, 0.94f, 0.94f, 0.92f)
+                            stripeLat += 1.55f
+                        }
+                    }
                 } else if (rd.cls <= RoadClass.TERTIARY) {
                     val dashStep = if (inCBD) 9f else 16f
                     var s = 0f
@@ -526,22 +542,6 @@ internal object WorldGeometryBuilder {
                             roads.tri8(x0 - ux * w, markY, z0 - uz * w, -1f, -1f, x1 + ux * w, markY, z1 + uz * w, -1f, -1f, x0 + ux * w, markY, z0 + uz * w, -1f, -1f, 0.88f, 0.86f, 0.78f)
                         }
                         s += dashStep
-                    }
-                }
-                // Zebra crosswalk stripes at CBD street ends (pedestrians cross here)
-                if (rd.cls <= RoadClass.TERTIARY && inCBD && len > 28f && (k == 0 || k == rd.ptCount - 2)) {
-                    val cwS = if (k == 0) 2.2f else len - 5.2f
-                    val cx0 = ax + dx * cwS
-                    val cz0 = az + dz * cwS
-                    val cx1 = cx0 + dx * 2.8f
-                    val cz1 = cz0 + dz * 2.8f
-                    var stripeLat = -half + 1.0f
-                    while (stripeLat < half - 0.8f) {
-                        val sw0 = stripeLat - 0.34f
-                        val sw1 = stripeLat + 0.34f
-                        roads.tri8(cx0 + ux * sw0, markY, cz0 + uz * sw0, -1f, -1f, cx1 + ux * sw0, markY, cz1 + uz * sw0, -1f, -1f, cx1 + ux * sw1, markY, cz1 + uz * sw1, -1f, -1f, 0.94f, 0.94f, 0.92f)
-                        roads.tri8(cx0 + ux * sw0, markY, cz0 + uz * sw0, -1f, -1f, cx1 + ux * sw1, markY, cz1 + uz * sw1, -1f, -1f, cx0 + ux * sw1, markY, cz0 + uz * sw1, -1f, -1f, 0.94f, 0.94f, 0.92f)
-                        stripeLat += 1.55f
                     }
                 }
             }

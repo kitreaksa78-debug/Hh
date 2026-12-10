@@ -182,6 +182,7 @@ precision highp float;
 in vec3 vWorld;
 uniform vec3 uCam; uniform vec3 uFogColor; uniform float uFog; uniform float uTime;
 uniform vec4 uPlayer;
+uniform vec3 uSun;
 out vec4 o;
 
 float wHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -251,12 +252,14 @@ void main() {
   float clouds = smoothstep(0.48, 0.80, wFbm(cloudUV));
   vec3 skyRefl = mix(skyGrad, vec3(0.95, 0.97, 1.0) * day, clouds * 0.55 * (1.0 - R.y * 0.4));
 
-  vec3 L = normalize(vec3(0.44, 0.62, 0.35));
+  vec3 L = normalize(vec3(uSun.x, max(uSun.y, 0.12), uSun.z));
   float sss = pow(max(dot(V, -L + N * 0.45), 0.0), 3.0) * clamp(w.z * 3.5 + 0.4, 0.0, 1.0);
   vec3 deepWater = vec3(0.03, 0.14, 0.18) * day;
   vec3 shallowScatter = vec3(0.07, 0.34, 0.32) * day;
   vec3 body = mix(deepWater, shallowScatter, clamp(sss * 0.75 + 0.22, 0.0, 1.0));
 
+  float turb = wFbm(p * 0.035 + vec2(uTime * 0.01, 0.0));
+  body = mix(body, vec3(0.16, 0.22, 0.14) * day, turb * 0.35);
   vec3 col = mix(body, skyRefl, F);
 
   vec3 H = normalize(V + L);
@@ -457,7 +460,9 @@ void main() {
   float metal = clamp(vPbr.y, 0.0, 1.0);
   float ao = clamp(vPbr.z * mix(0.75, 1.0, surf.g), 0.1, 1.0);
   float emissive = vPbr.w;
-  N = normalize(N + vec3(nMap.x, 0.0, nMap.y) * (rough * 0.18));
+  if (uAlbedoMode < 3.5) {
+    N = normalize(N + vec3(nMap.x, 0.0, nMap.y) * (rough * 0.18));
+  }
 
   vec3 V = normalize(uCam - vWorld);
   vec3 L = normalize(uSunDir.y > 0.05 ? uSunDir : vec3(0.3, 0.7, 0.4));
@@ -499,7 +504,9 @@ void main() {
       }
     }
   } else if (uAlbedoMode > 2.5) {
-    vec3 texCol = texture(uAlbedoTex, vUV).rgb * vColor;
+    vec4 texS = texture(uAlbedoTex, vUV);
+    if (uAlbedoMode > 4.5 && texS.a < 0.5) discard;
+    vec3 texCol = ((uAlbedoMode > 3.5) ? pow(texS.rgb, vec3(2.2)) : texS.rgb) * vColor;
     if (uUsePaint > 1.5) {
       float lum = dot(texCol, vec3(0.299, 0.587, 0.114));
       float mask = smoothstep(0.14, 0.32, lum);

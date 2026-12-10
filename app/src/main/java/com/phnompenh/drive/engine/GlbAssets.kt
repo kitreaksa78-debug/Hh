@@ -1,0 +1,316 @@
+package com.phnompenh.drive.engine
+
+import kotlin.math.max
+import kotlin.math.min
+
+/** Kinds beyond [VehicleModel] (0..6). A GLB vehicle's kind is the VehicleModel it stands in for. */
+object GlbKind {
+    const val PERSON = 100
+    const val TREE = 101
+    const val PALM = 102
+}
+
+/**
+ * Every build/source-dependent number for GLB models lives here.
+ * Sizes are in metres and match the simulation: vehicles use [vehicleDims] length.
+ */
+object GlbConfig {
+    const val PERSON_HEIGHT = 1.70f
+    const val TREE_HEIGHT = 6.5f
+    const val PALM_HEIGHT = 8.5f
+
+    /** The PBR shader has no image-based lighting, so fully metallic paint renders near-black. */
+    const val VEHICLE_MAX_METAL = 0.6f
+    const val MIN_ROUGHNESS = 0.12f
+    const val EMISSIVE_STRENGTH = 1.6f
+
+    /** Largest side of a decoded texture on the GPU (larger images are subsampled while decoding). */
+    const val MAX_TEXTURE_DIM = 1024
+
+    /**
+     * Vehicle files (for example "vehicle_03.glb") whose front points to -Z after the length axis has been
+     * aligned to Z. Vehicles are assumed to face +Z (glTF convention). If a car drives backwards in-game,
+     * add its file name here. Build: Mint catalog at CI time, orientation not verified in-game.
+     */
+    val FLIP_FRONT_FILES: Set<String> = emptySet()
+}
+
+class GlbBuiltPart(
+    @JvmField val mesh: MeshData,
+    @JvmField val imageIndex: Int,   // -1 = untextured (vertex colours only)
+    @JvmField val cutout: Boolean    // textured with alpha test (foliage, fences)
+)
+
+class GlbBuiltModel(
+    @JvmField val kind: Int,
+    @JvmField val file: String,
+    @JvmField val name: String,
+    @JvmField val parts: List<GlbBuiltPart>,
+    @JvmField val images: List<ByteArray?>,
+    @JvmField val width: Float,
+    @JvmField val height: Float,
+    @JvmField val length: Float
+)
+
+class GlbLibraryData(
+    @JvmField val people: List<GlbBuiltModel>,
+    @JvmField val trees: List<GlbBuiltModel>,
+    @JvmField val palms: List<GlbBuiltModel>,
+    @JvmField val vehicles: Array<List<GlbBuiltModel>>,   // indexed by VehicleModel
+    @JvmField val log: List<String>
+) {
+    fun vehicleCount(): Int {
+        var n = 0
+        for (l in vehicles) n += l.size
+        return n
+    }
+}
+
+object GlbLibraryBuilder {
+
+    /** Returns a VehicleModel, or -1 for models that must be skipped (bicycles). */
+    fun classifyVehicle(classHint: String?, name: String): Int {
+        val hint = tokens(classHint ?: "")
+        val fromHint = matchVehicle(hint)
+        if (fromHint != null) return fromHint
+        val fromName = matchVehicle(tokens(name))
+        return fromName ?: VehicleModel.SEDAN
+    }
+
+    private fun tokens(s: String): List<String> =
+        s.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+
+    private fun matchVehicle(t: List<String>): Int? {
+        fun has(vararg w: String): Boolean = w.any { t.contains(it) }
+        return when {
+            has("bicycle", "bmx", "cycle", "unicycle") -> -1
+            has("tuk", "tuktuk", "rickshaw") -> VehicleModel.TUKTUK
+            has("moto", "motorcycle", "motorbike", "scooter", "moped", "motocross", "chopper") -> VehicleModel.MOTO
+            has("bike") && has("motor", "sport", "dirt", "racing") -> VehicleModel.MOTO
+            has("bike") -> -1
+            has("bus", "minibus", "coach") -> VehicleModel.BUS
+            has("pickup") || (has("pick") && has("up")) -> VehicleModel.PICKUP
+            has("truck", "lorry", "semi", "trailer", "dumptruck") -> VehicleModel.TRUCK
+            has("suv", "jeep", "van", "minivan", "crossover", "offroad", "4x4") -> VehicleModel.SUV
+            has("sedan", "car", "hatchback", "coupe", "taxi", "police", "wagon", "limousine") -> VehicleModel.SEDAN
+            else -> null
+        }
+    }
+
+    fun build(manifestText: String, readAsset: (String) -> ByteArray?): GlbLibraryData {
+        val log = ArrayList<String>()
+        val people = ArrayList<GlbBuiltModel>()
+        val trees = ArrayList<GlbBuiltModel>()
+        val palms = ArrayList<GlbBuiltModel>()
+        val vehicles = Array(VehicleModel.COUNT) { ArrayList<GlbBuiltModel>() }
+
+        val root: Map<String, Any?>? = try {
+            MiniJson.parse(manifestText).asObj()
+        } catch (e: Exception) {
+            log.add("manifest parse failed: ${e.message}")
+            null
+        }
+        if (root != null) {
+            for (group in listOf("people", "vehicles", "trees")) {
+                val records = root[group].asArr() ?: continue
+                for (r in records) {
+                    val rec = r.asObj() ?: continue
+                    val file = rec["file"] as? String ?: continue
+                    val name = rec["name"] as? String ?: file
+                    val classHint = rec["class"] as? String
+
+                    val kind: Int = when (group) {
+                        "people" -> GlbKind.PERSON
+                        "vehicles" -> classifyVehicle(classHint, name)
+                        else -> if (tokens((classHint ?: "") + " " + name).contains("palm")) GlbKind.PALM else GlbKind.TREE
+                    }
+                    if (kind < 0) {
+                        log.add("$file ($name): skipped, not a road vehicle")
+                        continue
+                    }
+
+                    val bytes = readAsset(file)
+                    if (bytes == null) {
+                        log.add("$file: asset missing from APK")
+                        continue
+                    }
+                    val glb: GlbModel? = try {
+                        GlbParser.parse(bytes)
+                    } catch (e: Exception) {
+                        log.add("$file: parse failed: ${e.message}")
+                        null
+                    }
+                    if (glb == null) continue
+                    for (w in glb.warnings) log.add("$file: $w")
+                    if (glb.isEmpty()) {
+                        log.add("$file: no triangles found")
+                        continue
+                    }
+                    val built = convert(glb, kind, file, name)
+                    if (built == null) {
+                        log.add("$file: degenerate bounds, skipped")
+                        continue
+                    }
+                    var tris = 0
+                    for (p in built.parts) tris += p.mesh.idxCount / 3
+                    log.add(
+                        "$file ($name): kind=$kind parts=${built.parts.size} tris=$tris " +
+                            "size=${fmt(built.width)}x${fmt(built.height)}x${fmt(built.length)} m"
+                    )
+                    when {
+                        kind == GlbKind.PERSON -> people.add(built)
+                        kind == GlbKind.TREE -> trees.add(built)
+                        kind == GlbKind.PALM -> palms.add(built)
+                        else -> vehicles[kind].add(built)
+                    }
+                }
+            }
+        }
+        val veh: Array<List<GlbBuiltModel>> = Array(VehicleModel.COUNT) { vehicles[it] }
+        return GlbLibraryData(people, trees, palms, veh, log)
+    }
+
+    private fun fmt(v: Float): String = ((v * 100f).toInt() / 100f).toString()
+
+    private class PartKey(val imageIndex: Int, val cutout: Boolean)
+
+    private fun convert(glb: GlbModel, kind: Int, file: String, name: String): GlbBuiltModel? {
+        val isVehicle = kind in 0 until VehicleModel.COUNT
+        val bmin = glb.boundsMin
+        val bmax = glb.boundsMax
+        val dx = bmax[0] - bmin[0]
+        val dz = bmax[2] - bmin[2]
+        val dy = bmax[1] - bmin[1]
+        if (dy < 1e-5f || (dx < 1e-5f && dz < 1e-5f)) return null
+
+        val swap = isVehicle && dx > dz * 1.15f
+        val flip = isVehicle && GlbConfig.FLIP_FRONT_FILES.contains(file.substringAfterLast('/'))
+
+        // Rotations are multiples of 90 degrees, so two opposite corners give the new bounds.
+        fun rx(x: Float, z: Float): Float {
+            var a = x
+            var b = z
+            if (swap) {
+                val na = -b
+                val nb = a
+                a = na
+                b = nb
+            }
+            if (flip) {
+                a = -a
+                b = -b
+            }
+            return a
+        }
+
+        fun rz(x: Float, z: Float): Float {
+            var a = x
+            var b = z
+            if (swap) {
+                val na = -b
+                val nb = a
+                a = na
+                b = nb
+            }
+            if (flip) {
+                a = -a
+                b = -b
+            }
+            return b
+        }
+
+        val cx0 = rx(bmin[0], bmin[2]); val cz0 = rz(bmin[0], bmin[2])
+        val cx1 = rx(bmax[0], bmax[2]); val cz1 = rz(bmax[0], bmax[2])
+        val bx0 = min(cx0, cx1); val bx1 = max(cx0, cx1)
+        val bz0 = min(cz0, cz1); val bz1 = max(cz0, cz1)
+
+        val scale: Float = when {
+            isVehicle -> {
+                val ext = bz1 - bz0
+                if (ext < 1e-5f) return null
+                vehicleDims(kind).length / ext
+            }
+            kind == GlbKind.PERSON -> GlbConfig.PERSON_HEIGHT / dy
+            kind == GlbKind.PALM -> GlbConfig.PALM_HEIGHT / dy
+            else -> GlbConfig.TREE_HEIGHT / dy
+        }
+
+        var ox = -(bx0 + bx1) * 0.5f
+        var oz = -(bz0 + bz1) * 0.5f
+        val isPlant = kind == GlbKind.TREE || kind == GlbKind.PALM
+        if (isPlant && bx0 <= 0f && bx1 >= 0f && bz0 <= 0f && bz1 >= 0f) {
+            // Plant models normally have the trunk on the origin; keep it there.
+            ox = 0f
+            oz = 0f
+        }
+        val oy = -bmin[1]
+
+        val groups = LinkedHashMap<Int, MeshData>()
+        val keys = HashMap<Int, PartKey>()
+
+        for (part in glb.parts) {
+            val mat = part.material
+            val image = if (mat.imageIndex >= 0) glb.images.getOrNull(mat.imageIndex) else null
+            val textured = image != null
+            val cutout = textured && mat.alphaMode != "OPAQUE"
+            val gkey = if (textured) mat.imageIndex * 2 + (if (cutout) 1 else 0) else -1
+            val mesh = groups.getOrPut(gkey) { MeshData() }
+            if (!keys.containsKey(gkey)) keys[gkey] = PartKey(if (textured) mat.imageIndex else -1, cutout)
+
+            var rough = max(mat.roughness, GlbConfig.MIN_ROUGHNESS)
+            if (rough > 1f) rough = 1f
+            var metal = if (isVehicle) min(mat.metallic, GlbConfig.VEHICLE_MAX_METAL) else 0f
+            var tint = 1f
+            if (!textured && mat.alphaMode == "BLEND" && mat.baseColor[3] < 0.95f) {
+                // Opaque pass only: show transparent materials (windows) as dark tinted glass.
+                tint = 0.45f
+                rough = 0.06f
+                metal = 0.3f
+            }
+            val emMax = max(mat.emissive[0], max(mat.emissive[1], mat.emissive[2]))
+            val emissive = if (emMax > 0.02f) GlbConfig.EMISSIVE_STRENGTH else 0f
+
+            val base = mesh.vertCount
+            val vc = part.vertexCount
+            val col = part.colors
+            for (i in 0 until vc) {
+                val px = part.positions[i * 3]
+                val py = part.positions[i * 3 + 1]
+                val pz = part.positions[i * 3 + 2]
+                val nx = part.normals[i * 3]
+                val ny = part.normals[i * 3 + 1]
+                val nz = part.normals[i * 3 + 2]
+                var r = mat.baseColor[0] * tint
+                var g = mat.baseColor[1] * tint
+                var b = mat.baseColor[2] * tint
+                if (col != null) {
+                    r *= col[i * 4]; g *= col[i * 4 + 1]; b *= col[i * 4 + 2]
+                }
+                mesh.addVertex(
+                    (rx(px, pz) + ox) * scale, (py + oy) * scale, (rz(px, pz) + oz) * scale,
+                    rx(nx, nz), ny, rz(nx, nz),
+                    part.uvs[i * 2], part.uvs[i * 2 + 1],
+                    r, g, b, rough, metal, 1f, emissive
+                )
+            }
+            var k = 0
+            while (k + 2 < part.indices.size) {
+                mesh.addTriIndices(base + part.indices[k], base + part.indices[k + 1], base + part.indices[k + 2])
+                k += 3
+            }
+        }
+
+        val outParts = ArrayList<GlbBuiltPart>()
+        for ((gkey, mesh) in groups) {
+            if (mesh.empty()) continue
+            mesh.computeBounds()
+            val pk = keys[gkey] ?: continue
+            outParts.add(GlbBuiltPart(mesh, pk.imageIndex, pk.cutout))
+        }
+        if (outParts.isEmpty()) return null
+        return GlbBuiltModel(
+            kind, file, name, outParts, glb.images,
+            (bx1 - bx0) * scale, dy * scale, (bz1 - bz0) * scale
+        )
+    }
+}
