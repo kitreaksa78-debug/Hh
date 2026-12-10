@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "people": [
+    { "name": "Character GTA", "file": "models/mint/character_gta.glb" }
+  ],
+  "vehicles": [
+    { "name": "Supercar", "file": "models/mint/supercar.glb" }
+  ]
+}
