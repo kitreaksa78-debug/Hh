@@ -30,7 +30,7 @@ object GlbConfig {
     const val EMISSIVE_STRENGTH = 1.6f
 
     /** Largest side of a decoded texture on the GPU (larger images are subsampled while decoding). */
-    const val MAX_TEXTURE_DIM = 384
+    const val MAX_TEXTURE_DIM = 256
 
     /**
      * Vehicle files (for example "vehicle_03.glb") whose front points to -Z after the length axis has been
@@ -104,12 +104,34 @@ object GlbLibraryBuilder {
     }
 
     fun build(manifestText: String, readAsset: (String) -> ByteArray?): GlbLibraryData {
-        val log = ArrayList<String>()
         val people = ArrayList<GlbBuiltModel>()
         val trees = ArrayList<GlbBuiltModel>()
         val palms = ArrayList<GlbBuiltModel>()
         val buildings = ArrayList<GlbBuiltModel>()
         val vehicles = Array(VehicleModel.COUNT) { ArrayList<GlbBuiltModel>() }
+        val log = stream(manifestText, readAsset) { built ->
+            when {
+                built.kind == GlbKind.PERSON -> people.add(built)
+                built.kind == GlbKind.TREE -> trees.add(built)
+                built.kind == GlbKind.PALM -> palms.add(built)
+                GlbKind.isBuilding(built.kind) -> buildings.add(built)
+                else -> vehicles[built.kind].add(built)
+            }
+        }
+        val veh: Array<List<GlbBuiltModel>> = Array(VehicleModel.COUNT) { vehicles[it] }
+        return GlbLibraryData(people, trees, palms, veh, log, buildings)
+    }
+
+    /**
+     * Parses and converts one GLB model at a time and passes it to [onModel] so the caller can
+     * upload to OpenGL and immediately release CPU mesh/texture byte arrays without OOM on 6GB devices.
+     */
+    fun stream(
+        manifestText: String,
+        readAsset: (String) -> ByteArray?,
+        onModel: (GlbBuiltModel) -> Unit
+    ): List<String> {
+        val log = ArrayList<String>()
 
         val root: Map<String, Any?>? = try {
             MiniJson.parse(manifestText).asObj()
@@ -220,46 +242,46 @@ object GlbLibraryBuilder {
                         continue
                     }
 
-                    val bytes = readAsset(file)
-                    if (bytes == null) {
-                        log.add("$file: asset missing from APK")
-                        continue
-                    }
-                    val glb: GlbModel? = try {
-                        GlbParser.parse(bytes)
-                    } catch (e: Exception) {
-                        log.add("$file: parse failed: ${e.message}")
-                        null
-                    }
-                    if (glb == null) continue
-                    for (w in glb.warnings) log.add("$file: $w")
-                    if (glb.isEmpty()) {
-                        log.add("$file: no triangles found")
-                        continue
-                    }
-                    val built = convert(glb, kind, file, name)
-                    if (built == null) {
-                        log.add("$file: degenerate bounds, skipped")
-                        continue
-                    }
-                    var tris = 0
-                    for (p in built.parts) tris += p.mesh.idxCount / 3
-                    log.add(
-                        "$file ($name): kind=$kind parts=${built.parts.size} tris=$tris " +
-                            "size=${fmt(built.width)}x${fmt(built.height)}x${fmt(built.length)} m"
-                    )
-                    when {
-                        kind == GlbKind.PERSON -> people.add(built)
-                        kind == GlbKind.TREE -> trees.add(built)
-                        kind == GlbKind.PALM -> palms.add(built)
-                        GlbKind.isBuilding(kind) -> buildings.add(built)
-                        else -> vehicles[kind].add(built)
+                    try {
+                        val rt = Runtime.getRuntime()
+                        val used = rt.totalMemory() - rt.freeMemory()
+                        if (used > (rt.maxMemory() * 0.80).toLong()) {
+                            System.gc()
+                        }
+                        val bytes = readAsset(file)
+                        if (bytes == null) {
+                            log.add("$file: asset missing from APK")
+                            continue
+                        }
+                        if (bytes.size > 16 * 1024 * 1024) {
+                            log.add("$file: skipped oversized GLB (${bytes.size / (1024 * 1024)} MB)")
+                            continue
+                        }
+                        val glb = GlbParser.parse(bytes)
+                        for (w in glb.warnings) log.add("$file: $w")
+                        if (glb.isEmpty()) {
+                            log.add("$file: no triangles found")
+                            continue
+                        }
+                        val built = convert(glb, kind, file, name)
+                        if (built == null) {
+                            log.add("$file: degenerate bounds, skipped")
+                            continue
+                        }
+                        var tris = 0
+                        for (p in built.parts) tris += p.mesh.idxCount / 3
+                        log.add(
+                            "$file ($name): kind=$kind parts=${built.parts.size} tris=$tris " +
+                                "size=${fmt(built.width)}x${fmt(built.height)}x${fmt(built.length)} m"
+                        )
+                        onModel(built)
+                    } catch (t: Throwable) {
+                        log.add("$file: skipped (${t.javaClass.simpleName}: ${t.message})")
                     }
                 }
             }
         }
-        val veh: Array<List<GlbBuiltModel>> = Array(VehicleModel.COUNT) { vehicles[it] }
-        return GlbLibraryData(people, trees, palms, veh, log, buildings)
+        return log
     }
 
     private fun fmt(v: Float): String = ((v * 100f).toInt() / 100f).toString()
