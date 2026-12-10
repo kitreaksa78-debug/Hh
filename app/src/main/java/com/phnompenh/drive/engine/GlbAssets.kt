@@ -30,7 +30,15 @@ object GlbConfig {
     const val EMISSIVE_STRENGTH = 1.6f
 
     /** Largest side of a decoded texture on the GPU (larger images are subsampled while decoding). */
-    const val MAX_TEXTURE_DIM = 256
+    const val MAX_TEXTURE_DIM = 384
+    const val MAX_TEXTURE_DIM_BUILDING = 512
+    const val MAX_TEXTURE_DIM_VEHICLE = 512
+
+    fun maxTextureDimFor(kind: Int): Int = when {
+        GlbKind.isBuilding(kind) -> MAX_TEXTURE_DIM_BUILDING
+        kind in 0 until VehicleModel.COUNT -> MAX_TEXTURE_DIM_VEHICLE
+        else -> MAX_TEXTURE_DIM
+    }
 
     /**
      * Vehicle files (for example "vehicle_03.glb") whose front points to -Z after the length axis has been
@@ -197,11 +205,21 @@ object GlbLibraryBuilder {
                     if (group == "vehicles") {
                         val vTokens = tokens((classHint ?: "") + " " + name)
                         val badVeh = vTokens.any {
+                            (it.length == 4 && (it.startsWith("19") || it.endsWith("0s"))) ||
                             it in setOf(
                                 "mail", "postal", "post", "usps", "ups", "fedex", "gift", "present",
                                 "santa", "christmas", "icecream", "hotdog", "cartoon", "stylized",
                                 "lowpoly", "chibi", "retro", "classic", "vintage", "antique",
-                                "old", "rusty", "wreck", "1920", "1930", "1940", "1950", "1960", "1970", "1980"
+                                "old", "rusty", "wreck", "1920", "1930", "1940", "1950", "1960", "1970", "1980",
+                                "cadillac", "belair", "eldorado", "chevy", "chevrolet", "buick", "pontiac",
+                                "oldsmobile", "packard", "studebaker", "hudson", "desoto", "plymouth",
+                                "impala", "fairlane", "thunderbird", "hotrod", "ratrod", "oldtimer",
+                                "beetle", "trabant", "lada", "delorean", "50s", "60s", "70s", "80s",
+                                "40s", "30s", "20s", "carriage", "cart", "tractor", "forklift",
+                                "bulldozer", "excavator", "crane", "tank", "military", "army",
+                                "formula", "f1", "kart", "gokart", "rover",
+                                "convertible", "cabriolet", "saloon", "tudor", "phaeton",
+                                "limo", "limousine", "hearse", "carriage", "buggy"
                             )
                         }
                         if (badVeh) {
@@ -215,7 +233,16 @@ object GlbLibraryBuilder {
                             it in setOf(
                                 "ruin", "ruins", "castle", "fortress", "dungeon", "medieval", "fantasy",
                                 "scifi", "cyberpunk", "futuristic", "space", "alien", "interior", "room",
-                                "furniture", "chair", "table", "bed", "sofa", "dollhouse", "birdhouse", "doghouse", "treehouse"
+                                "furniture", "chair", "table", "bed", "sofa", "dollhouse", "birdhouse", "doghouse", "treehouse",
+                                "cutaway", "section", "cross", "open", "floorplan", "living", "bedroom",
+                                "kitchen", "bathroom", "stair", "stairs", "spiral", "diagram", "exploded",
+                                "unfinished", "construction", "scaffold", "pavilion", "gazebo", "tent",
+                                "shed", "shack", "barn", "stable", "scan", "photogrammetry", "raw",
+                                "stilt", "stilts", "monument", "statue", "sculpture", "stage", "platform",
+                                "booth", "kiosk", "billboard", "sign", "signboard",
+                                "hoarding", "banner", "poster", "wall", "fence",
+                                "gate", "chimney", "container", "crate", "box",
+                                "bench", "lamp", "balcony", "terrace", "facade"
                             )
                         }
                         if (badBld) {
@@ -296,6 +323,11 @@ object GlbLibraryBuilder {
         val dz = bmax[2] - bmin[2]
         val dy = bmax[1] - bmin[1]
         if (dy < 1e-5f || (dx < 1e-5f && dz < 1e-5f)) return null
+        if (GlbKind.isBuilding(kind)) {
+            val minHoriz = min(dx, dz)
+            val maxHoriz = max(dx, dz)
+            if (minHoriz < maxHoriz * 0.22f || minHoriz < dy * 0.14f) return null
+        }
 
         val swap = isVehicle && dx > dz * 1.15f
         val flip = isVehicle && GlbConfig.FLIP_FRONT_FILES.contains(file.substringAfterLast('/'))
@@ -577,16 +609,19 @@ fun emitAnimatedGlbPart(
                     val kny = lz * ks + kdy * kc
                     lz = knz; ly = 0.44f + kny
                 }
-            } else if (ly in 0.86f..1.44f && kotlin.math.abs(lx) > 0.16f) {
-                // Arms: swing opposite to legs
+            } else if (ly in 0.86f..1.44f && kotlin.math.abs(lx) > 0.22f) {
+                // Arms: swing opposite to legs without clipping wide shirts/torso
                 val armSign = if (lx >= 0f) -1f else 1f
-                val armW = kotlin.math.min(1f, (kotlin.math.abs(lx) - 0.16f) / 0.10f)
-                val ang = swing * 0.85f * armSign * armW
+                val armW = kotlin.math.min(1f, (kotlin.math.abs(lx) - 0.22f) / 0.12f)
+                val ang = swing * 0.78f * armSign * armW
                 val dy = ly - 1.38f
                 val c = kotlin.math.cos(ang); val s = kotlin.math.sin(ang)
                 val nz2 = lz * c - dy * s
                 val ny2 = lz * s + dy * c
                 lz = nz2; ly = 1.38f + ny2
+                val nnz = nz * c - ny * s
+                val nny = nz * s + ny * c
+                nz = nnz; ny = nny
             }
             if (torsoLean > 0.001f && ly > 0.84f) {
                 val dy = ly - 0.84f

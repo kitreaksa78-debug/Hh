@@ -70,7 +70,7 @@ private class GlbGpuPart(
     var cutout: Boolean = false
 )
 
-private class GlbGpuModel(val kind: Int, val file: String, val length: Float) {
+private class GlbGpuModel(val kind: Int, val file: String, val width: Float, val length: Float) {
     val parts = ArrayList<GlbGpuPart>()
 }
 
@@ -891,7 +891,7 @@ class PhnomPenhRenderer(
         shadowDepthTex = texIds[0]
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowDepthTex)
         GLES30.glTexImage2D(
-            GLES30.GL_TEXTURE_2D, 0, GLES30.GL_DEPTH_COMPONENT24, 1024, 1024, 0,
+            GLES30.GL_TEXTURE_2D, 0, GLES30.GL_DEPTH_COMPONENT24, 1536, 1536, 0,
             GLES30.GL_DEPTH_COMPONENT, GLES30.GL_UNSIGNED_INT, null
         )
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST)
@@ -1546,6 +1546,18 @@ class PhnomPenhRenderer(
                 Log.w(TAG, "GLB upload skipped for ${m.file}: ${t.javaClass.simpleName}: ${t.message}")
             }
         }
+        for (k in 0 until VehicleModel.COUNT) {
+            if (glbVehicles[k].size > 1) {
+                glbVehicles[k].sortByDescending { g ->
+                    val n = g.file.lowercase()
+                    var score = 0
+                    for (kw in listOf("sport", "super", "gt", "modern", "sedan", "suv", "pickup", "taxi", "police", "moto", "bmw", "audi", "toyota", "honda", "porsche", "ferrari", "lamborghini", "nissan", "tesla", "civic", "camry", "corolla", "kawasaki", "yamaha", "ducati")) {
+                        if (n.contains(kw)) score += 10
+                    }
+                    score
+                }
+            }
+        }
         for (line in log) Log.i(TAG, "GLB: $line")
         Log.i(
             TAG,
@@ -1554,7 +1566,8 @@ class PhnomPenhRenderer(
     }
 
     private fun uploadGlbModel(src: GlbBuiltModel): GlbGpuModel {
-        val out = GlbGpuModel(src.kind, src.file, src.length)
+        val out = GlbGpuModel(src.kind, src.file, src.width, src.length)
+        val maxDim = GlbConfig.maxTextureDimFor(src.kind)
         val texCache = HashMap<Int, Int>()
         for (p in src.parts) {
             val gp = GlbGpuPart()
@@ -1567,7 +1580,7 @@ class PhnomPenhRenderer(
                     val bytes = src.images.getOrNull(p.imageIndex)
                     val t = if (bytes != null) {
                         try {
-                            TextureLoader.loadTextureFromBytes(bytes, true, GlbConfig.MAX_TEXTURE_DIM)
+                            TextureLoader.loadTextureFromBytes(bytes, true, maxDim)
                         } catch (_: Throwable) {
                             0
                         }
@@ -1791,8 +1804,26 @@ class PhnomPenhRenderer(
                 }
                 val hIdx = ((bi * 2654435761L) and 0x7FFFFFFFL).toInt()
                 val mIdx = if (pool != null) pool[hIdx % pool.size] else (hIdx % glbBuildings.size)
+                val g = glbBuildings[mIdx]
+                val pw = fit[3]
+                val ph = fit[4]
+                val pd = fit[5]
+                val gw = max(0.25f, g.width)
+                val gd = max(0.25f, g.length)
+                // Choose 0 or 90-degree rotation to best match parcel aspect ratio without stretching
+                val err0 = abs((pw / max(0.1f, pd)) - (gw / gd))
+                val err90 = abs((pw / max(0.1f, pd)) - (gd / gw))
+                val rot90 = err90 < err0 * 0.85f
+                val yaw = if (rot90) fit[2] + (Math.PI.toFloat() * 0.5f) else fit[2]
+                val boxW = if (rot90) pd else pw
+                val boxD = if (rot90) pw else pd
+                val natW = gw * ph
+                val natD = gd * ph
+                val uniScale = min(1f, min(boxW / max(0.1f, natW), boxD / max(0.1f, natD)))
+                val sx = min(boxW, max(natW * uniScale * 0.85f, min(boxW, natW * uniScale * 1.25f)))
+                val sz = min(boxD, max(natD * uniScale * 0.85f, min(boxD, natD * uniScale * 1.25f)))
                 glbBuildingPlacements.add(
-                    GlbBuildingPlacement(mIdx, fit[0], fit[1], fit[2], fit[3], fit[4], fit[5])
+                    GlbBuildingPlacement(mIdx, fit[0], fit[1], yaw, sx, ph, sz)
                 )
             }
         }
@@ -1802,7 +1833,7 @@ class PhnomPenhRenderer(
     private fun renderShadowPass(lightVP: M4) {
         if (shadowFbo == 0 || !envPopulated) return
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, shadowFbo)
-        GLES30.glViewport(0, 0, 1024, 1024)
+        GLES30.glViewport(0, 0, 1536, 1536)
         GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT)
         GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL)
         GLES30.glPolygonOffset(1.5f, 2.5f)

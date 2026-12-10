@@ -37,7 +37,7 @@ float sampleTexShadow(vec4 sc) {
   proj = proj * 0.5 + 0.5;
   if (proj.x < 0.01 || proj.x > 0.99 || proj.y < 0.01 || proj.y > 0.99 || proj.z > 1.0)
     return 1.0;
-  float texel = 1.0 / 1024.0;
+  float texel = 1.6 / 1536.0;
   float sh = 0.0;
   for (int x = 0; x <= 1; x++) {
     for (int y = 0; y <= 1; y++) {
@@ -450,7 +450,7 @@ float sampleShadow(vec4 sc, float NdotL) {
   if (proj.x < 0.01 || proj.x > 0.99 || proj.y < 0.01 || proj.y > 0.99 || proj.z > 1.0)
     return 1.0;
   float bias = max(0.0008 * (1.0 - NdotL), 0.00024);
-  float texel = 1.0 / 1024.0;
+  float texel = 1.6 / 1536.0;
   float sh = 0.0;
   for (int x = 0; x <= 1; x++) {
     for (int y = 0; y <= 1; y++) {
