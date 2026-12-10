@@ -17,6 +17,7 @@ object RoadClass {
     const val RESIDENTIAL = 4
     const val SERVICE = 5
     const val FOOT = 6
+    const val RUNWAY = 7
 }
 
 object BuildingKind {
@@ -352,6 +353,7 @@ class MapData {
         RoadClass.TERTIARY -> 10f
         RoadClass.RESIDENTIAL -> 7.5f
         RoadClass.SERVICE -> 5f
+        RoadClass.RUNWAY -> 46f
         else -> 2.2f
     }
 
@@ -495,6 +497,185 @@ class MapData {
             waterPtsX[i] = buf.float
             waterPtsZ[i] = buf.float
         }
+
+        grid.build(buildings, buildPtsX, buildPtsZ, 50f)
+        buildBridgeTable()
+        buildRoadGrid()
+        buildAirportDistrict()
+        return true
+    }
+
+    /* ----------------------------------------------------------------
+     * Airport district
+     *
+     * Phnom Penh needs an airport the player can actually reach and use:
+     * a long runway, a taxiway, an apron in front of a terminal, a control
+     * tower, hangars and a trunk access road that joins the existing city
+     * street network. Everything is appended to the same road/building
+     * tables the renderer, minimap, traffic and navigation already read, so
+     * the runway shows up on the map with no extra drawing code.
+     * ---------------------------------------------------------------- */
+
+    var airportReady: Boolean = false
+        private set
+    var airportGateX: Float = 0f
+        private set
+    var airportGateZ: Float = 0f
+        private set
+    var airportHeading: Float = 0f
+        private set
+    var runwayAX: Float = 0f
+        private set
+    var runwayAZ: Float = 0f
+        private set
+    var runwayBX: Float = 0f
+        private set
+    var runwayBZ: Float = 0f
+        private set
+
+    fun runwayCenterX(): Float = (runwayAX + runwayBX) * 0.5f
+    fun runwayCenterZ(): Float = (runwayAZ + runwayBZ) * 0.5f
+
+    private fun appendRoad(nameOff: Int, cls: Int, lanes: Int, pts: FloatArray, count: Int): Int {
+        val base = roadPtsX.size
+        val nx = FloatArray(base + count)
+        val nz = FloatArray(base + count)
+        System.arraycopy(roadPtsX, 0, nx, 0, base)
+        System.arraycopy(roadPtsZ, 0, nz, 0, base)
+        for (i in 0 until count) {
+            nx[base + i] = pts[i * 2]
+            nz[base + i] = pts[i * 2 + 1]
+            if (pts[i * 2] < minX) minX = pts[i * 2]
+            if (pts[i * 2] > maxX) maxX = pts[i * 2]
+            if (pts[i * 2 + 1] < minZ) minZ = pts[i * 2 + 1]
+            if (pts[i * 2 + 1] > maxZ) maxZ = pts[i * 2 + 1]
+        }
+        roadPtsX = nx
+        roadPtsZ = nz
+        roads.add(Road(nameOff, cls, lanes, 0, base, count))
+        return roads.size - 1
+    }
+
+    private fun appendName(label: String): Int {
+        if (label.isBlank()) return -1
+        val bytes = label.toByteArray(Charsets.UTF_8)
+        val base = if (names.isEmpty()) 0 else names.size
+        val grown = ByteArray(base + bytes.size + 1)
+        if (base > 0) System.arraycopy(names, 0, grown, 0, base)
+        System.arraycopy(bytes, 0, grown, base, bytes.size)
+        grown[base + bytes.size] = 0
+        names = grown
+        return base
+    }
+
+    private fun appendBuilding(nameOff: Int, kind: Int, tile: Int, levels: Int, height: Float, pts: FloatArray, count: Int) {
+        val base = buildPtsX.size
+        val nx = FloatArray(base + count)
+        val nz = FloatArray(base + count)
+        System.arraycopy(buildPtsX, 0, nx, 0, base)
+        System.arraycopy(buildPtsZ, 0, nz, 0, base)
+        for (i in 0 until count) {
+            nx[base + i] = pts[i * 2]
+            nz[base + i] = pts[i * 2 + 1]
+        }
+        buildPtsX = nx
+        buildPtsZ = nz
+        buildings.add(Building(nameOff, kind, tile, levels, height, base, count))
+    }
+
+    private fun rectPts(cx: Float, cz: Float, halfX: Float, halfZ: Float): FloatArray =
+        floatArrayOf(
+            cx - halfX, cz - halfZ,
+            cx + halfX, cz - halfZ,
+            cx + halfX, cz + halfZ,
+            cx - halfX, cz + halfZ
+        )
+
+    fun buildAirportDistrict(): Boolean {
+        if (airportReady) return true
+        if (roads.isEmpty() || roadPtsX.isEmpty()) return false
+        val spanX = maxX - minX
+        val spanZ = maxZ - minZ
+        if (spanX < 900f || spanZ < 900f) return false
+
+        val runwayLen = min(2200f, spanZ * 0.55f)
+        var cx = maxX - max(320f, spanX * 0.11f)
+        cx = clampf(cx, minX + 320f, maxX - 320f)
+        var z0 = minZ + spanZ * 0.20f
+        if (z0 + runwayLen > maxZ - 240f) z0 = maxZ - 240f - runwayLen
+        if (z0 < minZ + 120f) z0 = minZ + 120f
+        val z1 = z0 + runwayLen
+        val zc = (z0 + z1) * 0.5f
+
+        val runwayName = appendName("ព្រលានយន្តហោះ តេជោ")
+        val accessName = appendName("ផ្លូវទៅព្រលានយន្តហោះ")
+        val taxiName = appendName("ផ្លូវរត់យន្តហោះ")
+
+        // Runway: its own class so traffic never spawns on it, but it is a
+        // real road for the world builder and the minimap.
+        appendRoad(runwayName, RoadClass.RUNWAY, 20, floatArrayOf(cx, z0, cx, z1), 2)
+        runwayAX = cx
+        runwayAZ = z0
+        runwayBX = cx
+        runwayBZ = z1
+        airportHeading = 0f
+
+        // Apron / taxiway from the runway to the terminal side.
+        val gateX = cx + 240f
+        val gateZ = zc
+        appendRoad(taxiName, RoadClass.TERTIARY, 2, floatArrayOf(cx, zc, cx + 120f, zc, gateX, gateZ), 3)
+
+        // Access road: join the closest existing drivable street vertex so
+        // traffic and the route planner can drive all the way to the airport.
+        var bestD2 = 1e30f
+        var bx = 0f
+        var bz = 0f
+        var found = false
+        for (rd in roads) {
+            if (!drivable(rd.cls) || rd.ptCount < 2) continue
+            for (k in 0 until rd.ptCount) {
+                val vx = roadPtsX[rd.firstPt + k]
+                val vz = roadPtsZ[rd.firstPt + k]
+                val d2 = (vx - gateX) * (vx - gateX) + (vz - gateZ) * (vz - gateZ)
+                if (d2 < bestD2) {
+                    bestD2 = d2
+                    bx = vx
+                    bz = vz
+                    found = true
+                }
+            }
+        }
+
+        if (found && bestD2 > 90f * 90f) {
+            val steps = 5
+            val pts = FloatArray((steps + 2) * 2)
+            pts[0] = gateX
+            pts[1] = gateZ
+            for (i in 1..steps) {
+                val t = i.toFloat() / (steps + 1).toFloat()
+                pts[i * 2] = lerpf(gateX, bx, t)
+                pts[i * 2 + 1] = lerpf(gateZ, bz, t)
+            }
+            pts[(steps + 1) * 2] = bx
+            pts[(steps + 1) * 2 + 1] = bz
+            appendRoad(accessName, RoadClass.TRUNK, 4, pts, steps + 2)
+        } else {
+            // Already next to a street: keep a short connector so the gate is
+            // always part of the road graph.
+            appendRoad(accessName, RoadClass.TRUNK, 4, floatArrayOf(gateX, gateZ, gateX + 40f, gateZ), 2)
+        }
+
+        // Terminal, control tower and hangars alongside the runway.
+        val termX = cx + 420f
+        val termZ = zc
+        appendBuilding(appendName("អគារអ្នកដំណើរ"), BuildingKind.GOVERNMENT, 3, 4, 24f, rectPts(termX, termZ, 120f, 46f), 4)
+        appendBuilding(appendName("ប៉មបញ្ជា"), BuildingKind.GOVERNMENT, 6, 8, 52f, rectPts(termX - 150f, termZ + 90f, 13f, 13f), 4)
+        appendBuilding(appendName("ហាងយន្តហោះ 1"), BuildingKind.INDUSTRIAL, 5, 2, 17f, rectPts(cx + 330f, zc - 150f, 55f, 38f), 4)
+        appendBuilding(appendName("ហាងយន្តហោះ 2"), BuildingKind.INDUSTRIAL, 5, 2, 17f, rectPts(cx + 330f, zc + 150f, 55f, 38f), 4)
+
+        airportGateX = gateX
+        airportGateZ = gateZ
+        airportReady = true
 
         grid.build(buildings, buildPtsX, buildPtsZ, 50f)
         buildBridgeTable()
