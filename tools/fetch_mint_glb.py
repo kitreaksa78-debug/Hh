@@ -164,7 +164,19 @@ def main():
         return [r for _, r in ranked[:limit]]
 
     # Prefer broadly useful city traffic and pedestrian models.
-    chosen_people = choose(people, ["asian", "delivery", "driver", "worker", "street", "casual"], 10)
+    realistic_people = [
+        r for r in people
+        if not any(x in tokens(r[0]) for x in (
+            "chibi", "cartoon", "stylized", "lowpoly", "low", "poly", "voxel", "blocky", "minecraft", "pixel",
+            "anime", "toy", "lego", "cute", "kid", "child", "baby", "robot", "zombie", "skeleton",
+            "monster", "alien", "mascot", "plush"
+        ))
+    ]
+    chosen_people = choose(
+        realistic_people or people,
+        ["realistic", "photoreal", "human", "asian", "casual", "street", "jeans", "jacket", "tshirt", "delivery", "driver", "worker"],
+        24
+    )
 
     # Optional trees (plants/palms). Any record whose category or name says tree/palm/plant.
     trees, tree_seen = [], set()
@@ -191,7 +203,7 @@ def main():
     by_class = {c: [] for c in VEHICLE_CLASS_ORDER}
     for rec in sorted(vehicles, key=lambda r: r[0].lower()):
         cls = vehicle_class(rec[0])
-        if cls in by_class and len(by_class[cls]) < 2:
+        if cls in by_class and len(by_class[cls]) < 4:
             by_class[cls].append((rec, cls))
     chosen_vehicles = []
     vehicle_classes = {}

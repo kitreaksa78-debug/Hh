@@ -1731,14 +1731,37 @@ class PhnomPenhRenderer(
             } else {
                 drawGlbModel(gpu, rootMat, vp)
             }
+        } else if (isWatercraft(game.model) || ((game.model == VehicleModel.TUKTUK || game.model == VehicleModel.MOTO) && (glbVehicles[game.model].isNotEmpty() || glbVehicleTotal == 0))) {
+            val idx = ((game.playerVariant % glbPeople.size) + glbPeople.size) % glbPeople.size
+            val gpu = glbPeople[idx]
+            val src = glbPeopleSrc.getOrNull(idx)
+            val s = sin(game.heading); val c = cos(game.heading)
+            val fwdOff = when (game.model) {
+                VehicleModel.TUKTUK -> 0.35f
+                VehicleModel.MOTO -> -0.15f
+                VehicleModel.BOAT -> 0.15f
+                else -> -0.35f
+            }
+            val sideOff = if (game.model == VehicleModel.BOAT) -0.45f else 0f
+            val baseY = if (isWatercraft(game.model)) {
+                0.02f + sin(game.elapsed * 2.3f) * 0.05f + (if (game.model == VehicleModel.BOAT) 0.52f else 0.30f)
+            } else {
+                game.map.roadSurfaceY(game.px, game.pz) + 0.56f
+            }
+            val dx = game.px + s * fwdOff - c * sideOff
+            val dz = game.pz + c * fwdOff + s * sideOff
+            val rootMat = M4.translate(dx, baseY, dz) * M4.rotY(game.heading)
+            if (src != null) {
+                drawAnimatedGlbPerson(src, gpu, rootMat, CharAnimState.DRIVE, game.elapsed, vp)
+            }
         }
         var rendered = 0
         for (i in game.peds.indices) {
-            if (rendered >= 40) break
+            if (rendered >= 100) break
             val p = game.peds[i]
             val dx = p.x - game.camX; val dz = p.z - game.camZ
             val d2 = dx * dx + dz * dz
-            if (d2 > 78f * 78f) continue
+            if (d2 > 145f * 145f) continue
             val idx = ((p.variant % glbPeople.size) + glbPeople.size) % glbPeople.size
             val gpu = glbPeople[idx]
             val src = glbPeopleSrc.getOrNull(idx)
@@ -1777,8 +1800,8 @@ class PhnomPenhRenderer(
 
     private fun buildCharacterBatch(timeSeconds: Float) {
         charBatch.clear()
-        val hasGlbPpl = glbPeople.isNotEmpty()
-        if (game.onFoot && !hasGlbPpl) {
+        if (glbPeople.isNotEmpty()) return
+        if (game.onFoot) {
             val pState = when {
                 game.swimming -> CharAnimState.SWIM
                 game.py > 0.05f -> CharAnimState.JUMP
@@ -1821,7 +1844,7 @@ class PhnomPenhRenderer(
         }
 
         var renderedPeds = 0
-        if (!hasGlbPpl) for (i in game.peds.indices) {
+        for (i in game.peds.indices) {
             if (renderedPeds >= 40) break
             val p = game.peds[i]
             val dx = p.x - game.camX; val dz = p.z - game.camZ

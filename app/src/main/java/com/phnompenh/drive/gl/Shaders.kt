@@ -153,15 +153,18 @@ float noise(vec2 p) {
 }
 void main() {
   vec2 p = vWorld.xz;
-  float n = noise(p * 0.35) * 0.5 + noise(p * 1.7) * 0.3 + noise(p * 9.0) * 0.2;
-  vec3 dirt = vec3(0.16, 0.22, 0.12);
-  vec3 lush = vec3(0.17, 0.40, 0.14);
-  vec3 grass = texture(uGrassTex, p * 0.11).rgb;
-  vec3 grassMix = mix(grass * vec3(0.95, 1.18, 0.88), lush, 0.42);
-  vec3 col = mix(dirt, grassMix, smoothstep(0.20, 0.65, n));
-  vec2 g = abs(fract(p / 3.0) - 0.5);
-  col *= 0.93 + 0.07 * step(0.45, max(g.x, g.y));
-  col *= 0.88 + 0.22 * n;
+  float n = noise(p * 0.28) * 0.50 + noise(p * 1.45) * 0.30 + noise(p * 7.5) * 0.20;
+  float micro = noise(p * 16.0);
+  vec3 dirt = vec3(0.19, 0.21, 0.13);
+  vec3 warmGrass = vec3(0.24, 0.42, 0.15);
+  vec3 lush = vec3(0.14, 0.36, 0.12);
+  vec3 grassNear = texture(uGrassTex, p * 0.48).rgb;
+  vec3 grassMacro = texture(uGrassTex, p * 0.09).rgb;
+  vec3 grass = mix(grassNear, grassMacro, 0.38);
+  vec3 tint = mix(lush, warmGrass, smoothstep(0.28, 0.72, noise(p * 0.07)));
+  vec3 grassMix = mix(grass * vec3(0.96, 1.14, 0.86), tint, 0.34);
+  vec3 col = mix(dirt, grassMix, smoothstep(0.18, 0.62, n));
+  col *= 0.86 + 0.20 * n + 0.08 * micro;
   float d = length(uCam - vWorld);
   float fog = 1.0 - exp(-pow(d * uFog, 2.0));
   col = mix(col, uFogColor, clamp(fog, 0.0, 1.0));

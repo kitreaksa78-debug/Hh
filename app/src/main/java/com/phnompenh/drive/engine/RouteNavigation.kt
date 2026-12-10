@@ -110,7 +110,6 @@ object PlaceCatalog {
         CuratedPlaceSpec("សួនក្តាន់ពីរ • Two Deer Park (Kdan Pi)", "Russian Confed Blvd", 11.57180, 104.91460, PlaceCategory.LANDMARK),
         CuratedPlaceSpec("នាឡិកាវត្តភ្នំ • Wat Phnom Giant Clock", "Wat Phnom Park", 11.57505, 104.92310, PlaceCategory.LANDMARK),
         CuratedPlaceSpec("ព្រលានយន្តហោះ • Phnom Penh Airport", "Runway & Terminal (West)", 11.54100, 104.90700, PlaceCategory.LANDMARK),
-        CuratedPlaceSpec("ភ្នំខ្ពស់ • Phnom Penh Summit Mountain", "Drivable Spiral Road (NW)", 11.57600, 104.90650, PlaceCategory.LANDMARK),
         CuratedPlaceSpec("ផែទូកមាត់ទន្លេ • Sisowath Quay Boat Pier", "Canoes & Speedboats", 11.56510, 104.93440, PlaceCategory.LANDMARK)
     )
 

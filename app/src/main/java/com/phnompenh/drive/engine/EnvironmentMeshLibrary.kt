@@ -376,7 +376,7 @@ class EnvironmentMeshLibrary {
 
         for (ri in map.roads.indices) {
             val r = map.roads[ri]
-            if (r.ptCount < 2) continue
+            if (r.ptCount < 2 || (r.flags and 1) != 0) continue
             val isMajor = r.cls <= RoadClass.SECONDARY
             val roadHalfW = map.roadWidth(r.cls) * 0.5f
             var prevPoleTop: V3? = null
@@ -402,16 +402,16 @@ class EnvironmentMeshLibrary {
                         val px = lerpf(ax, bx, t)
                         val pz = lerpf(az, bz, t)
                         val side = if (((k + ri) and 1) != 0) 1f else -1f
-                        val curbOff = roadHalfW + 0.95f
+                        val curbOff = roadHalfW + 1.55f
                         val cx = px + nx * curbOff * side
                         val cz = pz + nz * curbOff * side
-                        val treeOff = roadHalfW + 2.55f
+                        val treeOff = roadHalfW + 2.65f
                         val tx = px + nx * treeOff * side
                         val tz = pz + nz * treeOff * side
 
-                        if (!insideAnyBuilding(map, cx, cz, 1.6f, tmp) && !map.isOnRoad(cx, cz, 0.55f)) {
+                        if (!insideAnyBuilding(map, cx, cz, 1.6f, tmp) && !map.isOnRoad(cx, cz, 1.35f) && !map.inWater(cx, cz)) {
                             if (isMajor && ((k + ri) % 2 == 0)) {
-                                outProps.add(PropInstance(PropKind.STREET_LAMP, V3(cx, 0f, cz), yaw + (if (side > 0f) PI_F else 0f), 1f))
+                                outProps.add(PropInstance(PropKind.STREET_LAMP, V3(cx, 0f, cz), yaw + (if (side < 0f) PI_F else 0f), 1f))
                             }
                             if ((k + ri) % 4 == 0) {
                                 val dp = V3(px + nx * (roadHalfW - 0.45f) * side, 0f, pz + nz * (roadHalfW - 0.45f) * side)
@@ -428,9 +428,9 @@ class EnvironmentMeshLibrary {
                         }
 
                         if (r.cls >= RoadClass.SECONDARY && r.cls <= RoadClass.RESIDENTIAL && (k % 2 == 0)) {
-                            val poleX = px + nx * (roadHalfW + 1.2f)
-                            val poleZ = pz + nz * (roadHalfW + 1.2f)
-                            if (!insideAnyBuilding(map, poleX, poleZ, 1.5f, tmp) && !map.isOnRoad(poleX, poleZ, 0.70f)) {
+                            val poleX = px + nx * (roadHalfW + 1.75f)
+                            val poleZ = pz + nz * (roadHalfW + 1.75f)
+                            if (!insideAnyBuilding(map, poleX, poleZ, 1.5f, tmp) && !map.isOnRoad(poleX, poleZ, 1.45f) && !map.inWater(poleX, poleZ)) {
                                 val polePos = V3(poleX, 0f, poleZ)
                                 outProps.add(PropInstance(PropKind.UTILITY_POLE, polePos, yaw, 1f))
                                 val poleTop = V3(poleX, 7.6f, poleZ)
@@ -452,10 +452,11 @@ class EnvironmentMeshLibrary {
                     }
                 }
 
-                if (isMajor && pi == 0) {
-                    val tx = ax + nx * (roadHalfW + 0.9f)
-                    val tz = az + nz * (roadHalfW + 0.9f)
-                    if (!insideAnyBuilding(map, tx, tz, 1.8f, tmp) && !map.isOnRoad(tx, tz, 0.55f)) {
+                if (isMajor && pi == 0 && segLen > 8f) {
+                    val stepBack = min(6.5f, segLen * 0.22f)
+                    val tx = ax + (dx / segLen) * stepBack + nx * (roadHalfW + 1.55f)
+                    val tz = az + (dz / segLen) * stepBack + nz * (roadHalfW + 1.55f)
+                    if (!insideAnyBuilding(map, tx, tz, 1.8f, tmp) && !map.isOnRoad(tx, tz, 1.45f) && !map.inWater(tx, tz)) {
                         outProps.add(PropInstance(PropKind.TRAFFIC_LIGHT, V3(tx, 0f, tz), yaw, 1f))
                     }
                 }
@@ -467,9 +468,9 @@ class EnvironmentMeshLibrary {
                     }
                 }
                 if (r.cls <= RoadClass.TERTIARY && pi % 6 == 1) {
-                    val sx0 = ax - nx * (roadHalfW + 0.8f)
-                    val sz0 = az - nz * (roadHalfW + 0.8f)
-                    if (!insideAnyBuilding(map, sx0, sz0, 1.5f, tmp) && !map.isOnRoad(sx0, sz0, 0.55f)) {
+                    val sx0 = ax - nx * (roadHalfW + 1.45f)
+                    val sz0 = az - nz * (roadHalfW + 1.45f)
+                    if (!insideAnyBuilding(map, sx0, sz0, 1.5f, tmp) && !map.isOnRoad(sx0, sz0, 1.25f) && !map.inWater(sx0, sz0)) {
                         outProps.add(PropInstance(PropKind.ROAD_SIGN, V3(sx0, 0f, sz0), yaw, 1f))
                     }
                 }

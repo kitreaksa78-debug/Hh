@@ -70,7 +70,7 @@ internal object HudAndMapBuilder {
         MapPoi(11.5553, 104.9377, "NAGAWORLD", 0.96f, 0.78f, 0.26f),
         MapPoi(11.5475, 104.9328, "AEON MALL 1", 0.92f, 0.36f, 0.70f),
         MapPoi(11.5535, 104.9435, "KOH PICH", 0.30f, 0.92f, 0.80f),
-        MapPoi(11.5880, 104.8975, "MOUNTAIN ZONE (HIGHLANDS)", 0.46f, 0.90f, 0.42f)
+        MapPoi(11.5466, 104.8441, "PHNOM PENH INTL AIRPORT", 0.35f, 0.78f, 0.96f)
     )
 
     private val kMapZones = arrayOf(

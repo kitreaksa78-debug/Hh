@@ -119,6 +119,16 @@ object GlbLibraryBuilder {
                     val name = rec["name"] as? String ?: file
                     val classHint = rec["class"] as? String
 
+                    if (group == "people") {
+                        val pTokens = tokens((classHint ?: "") + " " + name)
+                        val isCartoon = pTokens.any {
+                            it in setOf("chibi", "cartoon", "stylized", "lowpoly", "voxel", "blocky", "minecraft", "pixel", "anime", "toy", "lego", "cute", "kid", "child", "baby", "robot", "zombie", "skeleton", "monster", "alien", "mascot", "plush")
+                        }
+                        if (isCartoon) {
+                            log.add("$file ($name): skipped cartoon/non-realistic person")
+                            continue
+                        }
+                    }
                     if (group == "trees") {
                         val tTokens = tokens((classHint ?: "") + " " + name)
                         val badPlant = tTokens.any {
@@ -353,6 +363,7 @@ fun emitAnimatedGlbPart(
     val sv = src.verts
 
     val isSwim = (state == CharAnimState.SWIM)
+    val isDrive = (state == CharAnimState.DRIVE)
     val isRun = (state == CharAnimState.RUN)
     val isWalk = (state == CharAnimState.WALK)
     val isJump = (state == CharAnimState.JUMP)
@@ -394,7 +405,33 @@ fun emitAnimatedGlbPart(
         val ao = sv[o + 13]
         val emissive = sv[o + 14]
 
-        if (isSwim) {
+        if (isDrive) {
+            // Seated driving pose: bend thighs forward at hips, lower legs down at knees, arms forward
+            if (ly < 0.84f) {
+                val dy = ly - 0.84f
+                val hipAng = -1.35f
+                val ch = kotlin.math.cos(hipAng); val sh = kotlin.math.sin(hipAng)
+                var nz2 = lz * ch - dy * sh
+                var ny2 = 0.84f + (lz * sh + dy * ch)
+                if (ly < 0.44f) {
+                    val kAng = 1.30f
+                    val ck = kotlin.math.cos(kAng); val sk = kotlin.math.sin(kAng)
+                    val kdz = nz2 - 0.38f; val kdy = ny2 - 0.80f
+                    nz2 = 0.38f + (kdz * ck - kdy * sk)
+                    ny2 = 0.80f + (kdz * sk + kdy * ck)
+                }
+                lz = nz2; ly = ny2 - 0.46f
+            } else {
+                if (ly in 0.88f..1.44f && kotlin.math.abs(lx) > 0.15f) {
+                    val dy = ly - 1.38f
+                    val armAng = -0.95f
+                    val ca = kotlin.math.cos(armAng); val sa = kotlin.math.sin(armAng)
+                    lz = lz * ca - dy * sa
+                    ly = 1.38f + (lz * sa + dy * ca)
+                }
+                ly -= 0.46f
+            }
+        } else if (isSwim) {
             // Horizontal freestyle swimming pose
             if (ly < 0.84f) {
                 val kick = kotlin.math.sin(phase * 2.2f + (if (lx >= 0f) 0f else PI_F)) * 0.34f

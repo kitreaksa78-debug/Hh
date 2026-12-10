@@ -532,35 +532,30 @@ fun GoogleMapRouteSheet(
                 )
             }
 
-            if (sideBySide) {
-                Row(modifier = Modifier.fillMaxSize()) {
-                    sidebarPane(
-                        Modifier
-                            .width(345.dp)
-                            .fillMaxHeight()
-                            .padding(12.dp)
-                    )
-                    mapPane(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .padding(top = 10.dp, end = 10.dp, bottom = 10.dp)
-                    )
-                }
-            } else {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    mapPane(
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(0.45f)
-                            .padding(8.dp)
-                    )
-                    sidebarPane(
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(0.55f)
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
+            Box(modifier = Modifier.fillMaxSize()) {
+                mapPane(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(10.dp)
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xEE182232),
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(20.dp)
+                        .size(48.dp)
+                        .border(1.dp, Color(0xFF394B66), CircleShape)
+                ) {
+                    IconButton(
+                        onClick = onClose,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("close_google_map_button")
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.gps_close_map), tint = Color.White)
+                    }
                 }
             }
         }

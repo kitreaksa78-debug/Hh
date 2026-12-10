@@ -392,9 +392,17 @@ internal object WorldGeometryBuilder {
 
         for (ri in map.roads.indices) {
             val rd = map.roads[ri]
+            if ((rd.flags and 1) != 0 && rd.ptCount >= 2) {
+                var bridgeLen = 0f
+                for (k in 0 until rd.ptCount - 1) {
+                    val i0 = rd.firstPt + k
+                    bridgeLen += hypot(map.roadPtsX[i0 + 1] - map.roadPtsX[i0], map.roadPtsZ[i0 + 1] - map.roadPtsZ[i0])
+                }
+                if (bridgeLen >= 20f) continue
+            }
             val half = map.roadWidth(rd.cls) * 0.5f
             val tint = roadTint(rd.cls)
-            val y = 0.044f + (RoadClass.FOOT - min(rd.cls, RoadClass.FOOT)) * 0.0045f + (ri % 7) * 0.0003f
+            val y = 0.044f + (RoadClass.FOOT - min(rd.cls, RoadClass.FOOT)) * 0.0080f + (ri % 13) * 0.0004f
 
             if (rd.cls < RoadClass.FOOT) {
                 val segs = if (rd.cls <= RoadClass.TERTIARY) 8 else 5
@@ -450,9 +458,9 @@ internal object WorldGeometryBuilder {
                     val swW = 1.45f
                     val swH = 0.14f
                     val chunkStep = when {
-                        rd.cls <= RoadClass.PRIMARY -> if (inCBD) 10f else 28f
-                        rd.cls <= RoadClass.TERTIARY -> if (inCBD) 16f else 40f
-                        else -> 22f
+                        rd.cls <= RoadClass.PRIMARY -> if (inCBD) 6f else 14f
+                        rd.cls <= RoadClass.TERTIARY -> if (inCBD) 8f else 18f
+                        else -> 12f
                     }
                     var s = 0f
                     while (s < len) {
@@ -463,9 +471,13 @@ internal object WorldGeometryBuilder {
                         for (side in sides) {
                             val ox0 = (half + 0.02f) * side
                             val ox1 = (half + swW) * side
-                            val chkX = mx + ux * ((half + swW * 0.5f) * side)
-                            val chkZ = mz + uz * ((half + swW * 0.5f) * side)
-                            if (overlapsOtherRoad(chkX, chkZ, ri, RoadClass.FOOT, 0.35f)) continue
+                            val chkOff = (half + swW * 0.5f) * side
+                            val chkX = mx + ux * chkOff; val chkZ = mz + uz * chkOff
+                            val chkAx = ax0 + ux * chkOff; val chkAz = az0 + uz * chkOff
+                            val chkBx = bx0 + ux * chkOff; val chkBz = bz0 + uz * chkOff
+                            if (overlapsOtherRoad(chkX, chkZ, ri, RoadClass.FOOT, 0.75f) ||
+                                overlapsOtherRoad(chkAx, chkAz, ri, RoadClass.FOOT, 0.55f) ||
+                                overlapsOtherRoad(chkBx, chkBz, ri, RoadClass.FOOT, 0.55f)) continue
                             roads.tri8(ax0 + ux * ox0, y, az0 + uz * ox0, -1f, -1f, bx0 + ux * ox0, y, bz0 + uz * ox0, -1f, -1f, bx0 + ux * ox0, y + swH, bz0 + uz * ox0, -1f, -1f, 0.42f, 0.42f, 0.40f)
                             roads.tri8(ax0 + ux * ox0, y, az0 + uz * ox0, -1f, -1f, bx0 + ux * ox0, y + swH, bz0 + uz * ox0, -1f, -1f, ax0 + ux * ox0, y + swH, az0 + uz * ox0, -1f, -1f, 0.42f, 0.42f, 0.40f)
                             roads.tri8(ax0 + ux * ox0, y + swH, az0 + uz * ox0, -1f, -1f, bx0 + ux * ox0, y + swH, bz0 + uz * ox0, -1f, -1f, bx0 + ux * ox1, y + swH, bz0 + uz * ox1, -1f, -1f, 0.52f, 0.51f, 0.48f)

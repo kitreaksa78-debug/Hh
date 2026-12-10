@@ -84,7 +84,6 @@ private val kLandmarkSpecs = listOf(
     LandmarkSpec(11.57505, 104.92310, 0.00f, ::buildWatPhnomClock, 12f, 12f, true),        // Wat Phnom Giant Lawn Clock (20m)
     LandmarkSpec(11.57180, 104.91460, 0.02f, ::buildTwoDeerPark, 12f, 12f, true),          // Two Deer Park (Kdan Pi)
     LandmarkSpec(11.54100, 104.90700, 0.00f, ::buildPhnomPenhAirport, 210f, 120f, false),  // Phnom Penh International Airport
-    LandmarkSpec(11.57600, 104.90650, 0.00f, ::buildPhnomMountain, 225f, 225f, true),      // High Mountain with Drivable Summit Road
     LandmarkSpec(11.56510, 104.93440, 0.12f, ::buildRiversidePier, 10f, 18f, false)        // Sisowath Quay Boat Pier
 )
 
@@ -292,33 +291,76 @@ private fun buildRoyalPalace(grp: LODGroup) {
 
 private fun buildWatPhnom(grp: LODGroup) {
     grp.name = "WatPhnom"
-    grp.lodDistances[0] = 75f; grp.lodDistances[1] = 175f; grp.lodDistances[2] = 340f
+    grp.lodDistances[0] = 95f; grp.lodDistances[1] = 220f; grp.lodDistances[2] = 420f
     val stupaProfile = listOf(
-        6.2f to 14f, 5.6f to 16.5f, 4.4f to 18.5f,
-        3.8f to 22f, 2.4f to 26.5f, 0.9f to 33f, 0.12f to 39f
+        5.8f to 11.5f, 5.4f to 13.0f, 4.7f to 14.5f,
+        4.1f to 16.5f, 3.6f to 20.5f, 2.3f to 25.0f,
+        1.1f to 30.5f, 0.35f to 35.5f, 0.08f to 38.5f
     )
     for (l in 0 until MeshLODLevel.LOD_COUNT) {
         val mb = MeshBuilder(grp.lods[l])
-        val segs = when (l) { 0 -> 16; 1 -> 12; else -> 8 }
-        mb.setMaterial(Materials.foliage(V3(0.22f, 0.44f, 0.18f)))
-        mb.addCylinder(V3(), 34f, 16f, 14f, segs)
+        val segs = when (l) { 0 -> 20; 1 -> 14; else -> 8 }
+        // Lush landscaped Wat Phnom hill matching MapData.watPhnomSurfaceY (34m base -> 16.2m summit, 11.5m height)
+        mb.setMaterial(Materials.foliage(V3(0.20f, 0.46f, 0.16f)))
+        mb.addCylinder(V3(), 34.0f, 16.2f, 11.45f, segs)
+        // Sandstone retaining curb at base & paved summit plaza
+        mb.setMaterial(Materials.stone(V3(0.76f, 0.72f, 0.65f)))
+        mb.addCylinder(V3(), 34.5f, 34.0f, 0.45f, segs)
+        mb.addCylinder(V3(0f, 11.2f, 0f), 16.4f, 16.2f, 0.30f, segs)
+
+        // Grand Eastern Staircase (x = 15.5..37.5, y = 0..11.5) with twin Naga balustrades
         if (l <= MeshLODLevel.LOD2) {
-            mb.setMaterial(Materials.stone(V3(0.72f, 0.68f, 0.62f)))
-            val steps = if (l == MeshLODLevel.LOD0) 10 else 5
+            mb.setMaterial(Materials.stone(V3(0.78f, 0.74f, 0.67f)))
+            val steps = if (l == MeshLODLevel.LOD0) 18 else 9
             for (step in 0 until steps) {
                 val t = step.toFloat() / steps
-                mb.addBox(V3(15f + (1f - t) * 16f, t * 13.5f, 0f), V3(3.4f, 1.5f, 5.2f))
+                val sx = 37.2f - t * 21.5f
+                val sy = t * 11.3f
+                mb.addBox(V3(sx, sy * 0.5f + 0.15f, 0f), V3(1.5f, sy + 0.30f, 5.8f))
+            }
+            // Twin Naga railings sloping along the stairs
+            val railLen = 24.4f
+            val railMat = M4.translate(26.4f, 6.2f, 0f) * M4.rotZ(-0.485f)
+            mb.setMaterial(Materials.stone(V3(0.84f, 0.80f, 0.72f)))
+            mb.addBox(V3(0f, 0f, -3.15f), V3(railLen, 0.85f, 0.55f), railMat)
+            mb.addBox(V3(0f, 0f, 3.15f), V3(railLen, 0.85f, 0.55f), railMat)
+            // Golden Seven-Headed Naga hoods & guardian pedestals at staircase entrance
+            mb.setMaterial(Materials.gold())
+            for (sz in floatArrayOf(-3.15f, 3.15f)) {
+                mb.addCylinder(V3(37.4f, 0.0f, sz), 0.75f, 0.65f, 1.35f, 8)
+                mb.addEllipsoid(V3(37.6f, 1.95f, sz), V3(0.45f, 0.95f, 0.85f), 8, 6)
             }
         }
-        mb.setMaterial(Materials.stone(V3(0.88f, 0.85f, 0.78f)))
-        mb.addLathe(V3(-3f, 0f, 0f), stupaProfile, segs)
-        mb.setMaterial(Materials.concrete(V3(0.94f, 0.90f, 0.80f)))
-        mb.addBox(V3(7f, 16.5f, 0f), V3(9f, 5f, 14f))
+
+        // Iconic Wat Phnom Chedi (Stupa) at western side of summit
+        mb.setMaterial(Materials.stone(V3(0.92f, 0.89f, 0.82f)))
+        mb.addLathe(V3(-4.5f, 0f, 0f), stupaProfile, segs)
+        // Golden stupa crown spire
+        mb.setMaterial(Materials.gold())
+        mb.addCylinder(V3(-4.5f, 34.5f, 0f), 0.48f, 0.06f, 4.6f, segs)
+
+        // Traditional Khmer Vihara (Temple Hall) east of stupa
+        mb.setMaterial(Materials.concrete(V3(0.95f, 0.92f, 0.84f)))
+        mb.addBox(V3(6.5f, 13.7f, 0f), V3(8.6f, 4.4f, 12.6f))
+        if (l <= MeshLODLevel.LOD1) {
+            // Whitewashed temple colonnade pillars
+            mb.setMaterial(Materials.stone(V3(0.96f, 0.94f, 0.88f)))
+            for (pz in floatArrayOf(-5.6f, -2.8f, 0f, 2.8f, 5.6f)) {
+                mb.addCylinder(V3(11.1f, 11.5f, pz), 0.24f, 0.20f, 4.4f, 8)
+                mb.addCylinder(V3(1.9f, 11.5f, pz), 0.24f, 0.20f, 4.4f, 8)
+            }
+        }
+        // Multi-tiered Khmer terracotta & gold roof
         mb.setMaterial(Materials.terracotta())
-        mb.addGableRoof(V3(7f, 19f, 0f), 9.4f, 14.4f, 3.2f, 0.5f)
+        mb.addGableRoof(V3(6.5f, 15.9f, 0f), 9.8f, 13.6f, 2.5f, 0.55f)
+        mb.addGableRoof(V3(6.5f, 17.5f, 0f), 7.2f, 11.2f, 2.2f, 0.45f)
+        mb.setMaterial(Materials.gold())
+        mb.addCylinder(V3(6.5f, 19.6f, 6.6f), 0.14f, 0.04f, 1.3f, 6)
+        mb.addCylinder(V3(6.5f, 19.6f, -6.6f), 0.14f, 0.04f, 1.3f, 6)
         grp.lods[l].computeBounds()
     }
-    grp.collision = CollisionBox(V3(0f, 12f, 0f), V3(34f, 12f, 34f))
+    // No giant blocking box so player can walk freely up the grand staircase & around summit plaza
+    grp.collision = null
 }
 
 private fun buildCentralMarket(grp: LODGroup) {
@@ -1198,70 +1240,6 @@ private fun buildPhnomPenhAirport(grp: LODGroup) {
             mb.setMaterial(Materials.fabric(V3(0.12f, 0.34f, 0.72f)))
             mb.addBox(V3(px, 3.0f, 22f), V3(28f, 0.45f, 4.8f))
             mb.addBox(V3(px, 6.8f, 11f), V3(0.55f, 5.6f, 4.2f))
-        }
-        grp.lods[l].computeBounds()
-    }
-}
-
-private fun buildPhnomMountain(grp: LODGroup) {
-    grp.name = "PhnomMountain"
-    grp.lodDistances[0] = 350f; grp.lodDistances[1] = 850f; grp.lodDistances[2] = 1800f
-    val baseR = MapData.MOUNTAIN_BASE_R
-    val summitR = MapData.MOUNTAIN_SUMMIT_R
-    val maxH = MapData.MOUNTAIN_HEIGHT
-    for (l in 0 until MeshLODLevel.LOD_COUNT) {
-        val mb = MeshBuilder(grp.lods[l])
-        // Terraced tropical mountain body matching MapData.mountainSurfaceY(x, z)
-        val rings = if (l == MeshLODLevel.LOD0) 14 else if (l == MeshLODLevel.LOD1) 9 else 5
-        val segs = if (l == MeshLODLevel.LOD0) 24 else 14
-        for (i in 0 until rings) {
-            val t0 = i.toFloat() / rings
-            val t1 = (i + 1).toFloat() / rings
-            val r0 = baseR - (baseR - summitR) * t0
-            val r1 = baseR - (baseR - summitR) * t1
-            val y0 = maxH * t0
-            val y1 = maxH * t1
-            mb.setMaterial(if (i % 3 == 1) Materials.stone(V3(0.42f, 0.40f, 0.36f)) else Materials.foliage(V3(0.20f, 0.48f, 0.18f)))
-            mb.addCylinder(V3(0f, y0, 0f), r0, r1, (y1 - y0).coerceAtLeast(0.5f), segs, true, true)
-        }
-        // Scenic flat summit plateau
-        mb.setMaterial(Materials.concrete(V3(0.80f, 0.78f, 0.72f)))
-        mb.addCylinder(V3(0f, maxH - 0.6f, 0f), summitR, summitR, 0.65f, segs)
-        // Golden Khmer hilltop pavilion at summit
-        mb.setMaterial(Materials.stone(V3(0.84f, 0.80f, 0.72f)))
-        mb.addBox(V3(0f, maxH + 0.6f, 0f), V3(12f, 1.2f, 12f))
-        mb.setMaterial(Materials.gold())
-        mb.addCylinder(V3(-4.5f, maxH + 1.2f, -4.5f), 0.28f, 0.25f, 4.5f, 6)
-        mb.addCylinder(V3(4.5f, maxH + 1.2f, -4.5f), 0.28f, 0.25f, 4.5f, 6)
-        mb.addCylinder(V3(-4.5f, maxH + 1.2f, 4.5f), 0.28f, 0.25f, 4.5f, 6)
-        mb.addCylinder(V3(4.5f, maxH + 1.2f, 4.5f), 0.28f, 0.25f, 4.5f, 6)
-        mb.addCylinder(V3(0f, maxH + 5.7f, 0f), 8.5f, 0.25f, 5.2f, 4)
-
-        // Spiral drivable asphalt road climbing from base (r=214m, y=0.1m) to summit (r=36m, y=62m)
-        val roadSteps = if (l == MeshLODLevel.LOD0) 96 else if (l == MeshLODLevel.LOD1) 56 else 28
-        val totalAngle = PI_F * 3.0f
-        for (s in 0 until roadSteps) {
-            val f0 = s.toFloat() / roadSteps
-            val f1 = (s + 1).toFloat() / roadSteps
-            val r0 = baseR - (baseR - summitR) * f0
-            val r1 = baseR - (baseR - summitR) * f1
-            val a0 = f0 * totalAngle
-            val a1 = f1 * totalAngle
-            val x0 = cos(a0) * r0; val z0 = sin(a0) * r0; val y0 = maxH * f0 + 0.18f
-            val x1 = cos(a1) * r1; val z1 = sin(a1) * r1; val y1 = maxH * f1 + 0.18f
-            val mx = (x0 + x1) * 0.5f; val mz = (z0 + z1) * 0.5f; val my = (y0 + y1) * 0.5f
-            val dx = x1 - x0; val dz = z1 - z0; val dy = y1 - y0
-            val hLen = sqrt(dx * dx + dz * dz).coerceAtLeast(0.2f)
-            val segLen = sqrt(hLen * hLen + dy * dy)
-            val yaw = kotlin.math.atan2(dx, dz)
-            val pitch = -kotlin.math.atan2(dy, hLen)
-            val rMat = M4.translate(mx, my, mz) * (M4.rotY(yaw) * M4.rotX(pitch))
-            mb.setMaterial(Materials.concrete(V3(0.18f, 0.19f, 0.21f)))
-            mb.addBox(V3(0f, 0f, 0f), V3(10.5f, 0.35f, segLen + 1.2f), rMat)
-            if (l <= MeshLODLevel.LOD1 && (s % 2 == 0)) {
-                mb.setMaterial(Materials.concrete(V3(0.95f, 0.82f, 0.18f)))
-                mb.addBox(V3(0f, 0.20f, 0f), V3(0.32f, 0.08f, segLen * 0.7f), rMat)
-            }
         }
         grp.lods[l].computeBounds()
     }

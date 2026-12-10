@@ -241,12 +241,20 @@ class Game {
         }
 
         resetPlayer(x, z, h)
-        spawnTraffic(58)
+        spawnTraffic(100)
         planes.clear()
+        // 10 modern 2026 commercial airliners cruising & orbiting across Phnom Penh & Airport
         planes.add(Airplane(0f, 108f, 0f, 0f, -0.15f, 580f, 0.2f, 0.055f, 0f, 0f))
         planes.add(Airplane(0f, 142f, 0f, 0f, 0.14f, 820f, 2.3f, -0.042f, 220f, -150f))
         planes.add(Airplane(0f, 178f, 0f, 0f, -0.12f, 1080f, 4.4f, 0.036f, -220f, 180f))
-        spawnPeds(96)
+        planes.add(Airplane(0f, 124f, 0f, 0f, 0.13f, 700f, 1.1f, 0.048f, -450f, -620f))
+        planes.add(Airplane(0f, 156f, 0f, 0f, -0.11f, 940f, 3.2f, -0.038f, 540f, 320f))
+        planes.add(Airplane(0f, 195f, 0f, 0f, 0.10f, 1240f, 5.1f, 0.031f, -880f, -250f))
+        planes.add(Airplane(0f, 118f, 0f, 0f, -0.14f, 650f, 0.8f, -0.050f, -1850f, 420f))
+        planes.add(Airplane(0f, 165f, 0f, 0f, 0.12f, 980f, 2.8f, 0.040f, -2100f, -350f))
+        planes.add(Airplane(0f, 212f, 0f, 0f, -0.09f, 1380f, 4.0f, -0.028f, 120f, -1200f))
+        planes.add(Airplane(0f, 232f, 0f, 0f, 0.09f, 1520f, 5.8f, 0.025f, -320f, 850f))
+        spawnPeds(100)
         spawnBoats()
         return true
     }

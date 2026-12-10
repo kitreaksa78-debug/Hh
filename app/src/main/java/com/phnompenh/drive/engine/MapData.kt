@@ -739,26 +739,28 @@ class MapData {
         return false
     }
 
-    companion object {
-        const val MOUNTAIN_CX = -2366.7f
-        const val MOUNTAIN_CZ = -2167.2f
-        const val MOUNTAIN_BASE_R = 215f
-        const val MOUNTAIN_SUMMIT_R = 36f
-        const val MOUNTAIN_HEIGHT = 62f
+    private var watPhnomX = -556.22f
+    private var watPhnomZ = -2192.99f
 
-        fun mountainSurfaceY(x: Float, z: Float): Float {
-            val dx = x - MOUNTAIN_CX
-            val dz = z - MOUNTAIN_CZ
-            val d2 = dx * dx + dz * dz
-            if (d2 >= MOUNTAIN_BASE_R * MOUNTAIN_BASE_R) return 0.06f
-            val r = sqrt(d2)
-            val t = clampf((MOUNTAIN_BASE_R - r) / (MOUNTAIN_BASE_R - MOUNTAIN_SUMMIT_R), 0f, 1f)
-            return 0.06f + (MOUNTAIN_HEIGHT - 0.06f) * t
+    fun watPhnomSurfaceY(x: Float, z: Float): Float {
+        val dx = x - watPhnomX
+        val dz = z - watPhnomZ
+        val d2 = dx * dx + dz * dz
+        if (d2 >= 38.5f * 38.5f) return 0.06f
+        // East grand staircase ramp (dx from 37.5m base up to 15.5m summit)
+        if (dx >= 14.5f && dx <= 37.5f && kotlin.math.abs(dz) <= 4.2f) {
+            val t = clampf((37.5f - dx) / (37.5f - 15.5f), 0f, 1f)
+            return 0.06f + (11.5f - 0.06f) * t
         }
+        val r = sqrt(d2)
+        if (r <= 16.2f) return 11.5f
+        if (r >= 34.0f) return 0.06f
+        val t = clampf((34.0f - r) / (34.0f - 16.2f), 0f, 1f)
+        return 0.06f + (11.5f - 0.06f) * t
     }
 
     fun roadSurfaceY(x: Float, z: Float): Float {
-        var bestY = mountainSurfaceY(x, z)
+        var bestY = watPhnomSurfaceY(x, z)
         var bestD2 = 1e30f
         for (i in bridgeSegs.indices) {
             val seg = bridgeSegs[i]
