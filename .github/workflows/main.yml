@@ -31,7 +31,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          MAIN_COUNT="$(grep -R -E '^[[:space:]]*(public[[:space:]]+|internal[[:space:]]+)?class[[:space:]]+MainActivity([[:space:]]|:|\\()' app/src/main/java --include='*.kt' | wc -l)"
+          MAIN_COUNT="$(grep -R -E '^[[:space:]]*(public[[:space:]]+|internal[[:space:]]+)?class[[:space:]]+MainActivity([[:space:]]|:|\()' app/src/main/java --include='*.kt' | wc -l)"
           if [ "$MAIN_COUNT" -ne 1 ]; then
             echo "::error::Expected exactly one Kotlin MainActivity declaration, found $MAIN_COUNT"
             grep -R -n -E 'class[[:space:]]+MainActivity' app/src/main/java --include='*.kt' || true
