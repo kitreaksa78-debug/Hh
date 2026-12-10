@@ -99,40 +99,6 @@ jobs:
             exit "$BUILD_STATUS"
           fi
 
-      - name: Generate Gradle dependency lockfile
-        if: always()
-        continue-on-error: true
-        shell: bash
-        run: |
-          set +e
-          ./gradlew --no-daemon --console=plain :app:assembleRelease --write-locks > /tmp/lockgen.log 2>&1
-          echo "gradle exit=$?" | tee -a /tmp/lockgen.log
-          {
-            echo "=== lockfile generation diagnostics ==="
-            echo "sha: $GITHUB_SHA"
-            echo "--- lockfile candidates ---"
-            ls -l gradle.lockfile app/gradle.lockfile 2>&1 || true
-            echo "--- last 60 gradle lines ---"
-            tail -n 60 /tmp/lockgen.log
-          } > lockfile-diag.txt
-          cat lockfile-diag.txt
-
-      - name: Commit Gradle dependency lockfile
-        if: always()
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f app/gradle.lockfile gradle.lockfile lockfile-diag.txt 2>/dev/null || true
-          if git diff --cached --quiet; then
-            echo "Nothing new to commit."
-            exit 0
-          fi
-          git commit -m "chore: Gradle dependency lockfile and generation diagnostics [skip ci]"
-          git push origin "HEAD:${{ github.ref_name }}"
-
       - name: Upload Gradle diagnostic log
         if: always()
         uses: actions/upload-artifact@v4
