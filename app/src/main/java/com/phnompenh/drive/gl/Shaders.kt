@@ -328,8 +328,8 @@ float fbm(vec2 p) {
   return v;
 }
 void main() {
-  vec3 top = mix(vec3(0.16, 0.38, 0.74), vec3(0.02, 0.04, 0.11), uNight);
-  vec3 hor = mix(vec3(0.74, 0.84, 0.95), vec3(0.09, 0.12, 0.22), uNight);
+  vec3 top = mix(vec3(0.14, 0.45, 0.86), vec3(0.02, 0.04, 0.11), uNight);
+  vec3 hor = mix(vec3(0.68, 0.86, 0.98), vec3(0.09, 0.12, 0.22), uNight);
   float t = pow(clamp(vUV.y, 0.0, 1.0), 0.55);
   vec3 col = mix(hor, top, t);
 
@@ -531,7 +531,7 @@ void main() {
   vec3 kD = (vec3(1.0) - F) * (1.0 - metal);
 
   float shadow = mix(1.0, sampleShadow(vShadowCoord, NdotL), 1.0 - uNight * 0.85);
-  vec3 sunRad = uDayColor * 2.5;
+  vec3 sunRad = uDayColor * 2.85;
   vec3 Lo = (kD * albedo / PI + spec) * sunRad * NdotL * shadow;
 
   vec3 R = reflect(-V, N);

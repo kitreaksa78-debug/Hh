@@ -495,13 +495,7 @@ internal object HudAndMapBuilder {
                 disc(mmCxA + dx, mmCy - dz, 0.018f, 0.25f, 0.85f, 0.98f, 0.98f, 12)
             }
         }
-        if (activeRoute == null) {
-            val dMon = hypot(game.px, game.pz)
-            val msg = if (dMon > 30f) "GO TO INDEPENDENCE MONUMENT" else "INDEPENDENCE MONUMENT"
-            val mw = textWidth(msg, 0.0062f)
-            panel(-mw * 0.5f - 0.04f, 0.88f, mw + 0.08f, 0.056f, 0.04f, 0.05f, 0.07f, 0.65f)
-            text(msg, -mw * 0.5f, 0.896f, 0.0062f, 0.98f, 0.98f, 1f, 0.96f)
-        }
+        // Clean sky: only show top route banner during active navigation.
         run {
             val mh = 0.028f
             val s = sin(game.heading); val c = cos(game.heading)
@@ -513,24 +507,26 @@ internal object HudAndMapBuilder {
             tri(x0, y0, x1, y1, x2, y2, 1f, 0.92f, 0.18f, 1f)
         }
 
-        // Top right: clock, money, health/armor bars, wanted stars
+        // Top right: clean floating sun/moon + clock (matching reference HUD)
         run {
-            val pw = 0.265f; val ph = 0.086f; val pxc = ax - 0.05f - pw; val pyc = 0.902f
-            panel(pxc, pyc, pw, ph, 0.02f, 0.03f, 0.04f, 0.80f)
+            val pxc = ax - 0.28f; val pyc = 0.908f
             val isDay = game.timeOfDay > 6f && game.timeOfDay < 18.5f
+            val sunX = pxc + 0.036f; val sunY = pyc + 0.040f
+            disc(sunX, sunY, 0.026f, 1f, 0.82f, 0.24f, 0.22f, 16)
             disc(
-                pxc + 0.045f, pyc + ph * 0.5f, 0.021f,
-                if (isDay) 1f else 0.92f, if (isDay) 0.84f else 0.92f, if (isDay) 0.20f else 0.80f,
-                0.95f, 16
+                sunX, sunY, 0.019f,
+                if (isDay) 1f else 0.92f, if (isDay) 0.84f else 0.92f, if (isDay) 0.18f else 0.82f,
+                0.98f, 16
             )
             if (!isDay) {
-                disc(pxc + 0.053f, pyc + ph * 0.5f + 0.006f, 0.017f, 0.02f, 0.03f, 0.04f, 0.92f, 14)
+                disc(sunX + 0.008f, sunY + 0.006f, 0.015f, 0.08f, 0.12f, 0.22f, 0.95f, 14)
             }
             val minutes = (game.timeOfDay * 60f).toInt() % 1440
             val hh = (minutes / 60) % 24
             val mm = minutes % 60
             val clockStr = String.format(Locale.US, "%02d:%02d", hh, mm)
-            text(clockStr, pxc + 0.082f, pyc + 0.032f, 0.0090f, 1f, 1f, 1f, 0.98f)
+            text(clockStr, pxc + 0.074f, pyc + 0.025f, 0.0102f, 0.05f, 0.08f, 0.12f, 0.55f)
+            text(clockStr, pxc + 0.072f, pyc + 0.027f, 0.0102f, 0.98f, 0.99f, 1f, 0.98f)
         }
         // Clean HUD: clock only (health, armor, money, wanted stars removed).
     }

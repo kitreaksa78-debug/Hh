@@ -1189,7 +1189,7 @@ class Game {
             updateBoats(dt)
             updatePlanes(dt)
 
-            val back = 2.75f
+            val back = 2.55f
             val pivotY = max(surfY, py) + 1.38f
             val horDist = back * cos(camPitch)
             val wantX = px - sin(camYaw) * horDist
@@ -1291,8 +1291,8 @@ class Game {
         }
         val surfY = map.roadSurfaceY(px, pz)
         val twoWheel = (model == VehicleModel.MOTO || model == VehicleModel.TUKTUK)
-        val back = if (twoWheel) (4.1f + sp * 0.04f) else (5.8f + sp * 0.05f)
-        val baseHeight = surfY + (if (twoWheel) 2.15f else 2.55f) + sp * 0.018f
+        val back = if (twoWheel) (3.9f + sp * 0.04f) else (5.1f + sp * 0.045f)
+        val baseHeight = surfY + (if (twoWheel) 2.05f else 2.25f) + sp * 0.016f
         val horDist = back * cos(camPitch)
         val wantX = px - sin(camYaw) * horDist
         val wantZ = pz - cos(camYaw) * horDist
