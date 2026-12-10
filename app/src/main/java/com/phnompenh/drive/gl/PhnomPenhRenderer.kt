@@ -21,6 +21,7 @@ import com.phnompenh.drive.engine.LandmarkLibrary
 import com.phnompenh.drive.engine.LiveBuildingFootprint
 import com.phnompenh.drive.engine.M4
 import com.phnompenh.drive.engine.MapData
+import com.phnompenh.drive.engine.NativeEngine
 import com.phnompenh.drive.engine.MeshData
 import com.phnompenh.drive.engine.MeshLODLevel
 import com.phnompenh.drive.engine.PlaceCatalog
@@ -460,6 +461,11 @@ class PhnomPenhRenderer(
     private val glbPeople = ArrayList<GlbGpuModel>()
     private val glbTrees = ArrayList<GlbGpuModel>()
     private val glbPalms = ArrayList<GlbGpuModel>()
+    private val glbBenches = ArrayList<GlbGpuModel>()
+    private val glbLamps = ArrayList<GlbGpuModel>()
+    private val glbParkProps = ArrayList<GlbGpuModel>()
+    private val glbBoats = ArrayList<GlbGpuModel>()
+    private val vehDynTmp = FloatArray(3)
     private class GlbBuildingPlacement(
         val modelIdx: Int,
         val x: Float, val z: Float,
@@ -700,7 +706,7 @@ class PhnomPenhRenderer(
         envPopulated = false
         propInstances.clear()
         vehGpu.clear()
-        glbPeople.clear(); glbPeopleSrc.clear(); glbTrees.clear(); glbPalms.clear()
+        glbPeople.clear(); glbPeopleSrc.clear(); glbTrees.clear(); glbPalms.clear(); glbBenches.clear(); glbLamps.clear(); glbParkProps.clear(); glbBoats.clear()
         glbBuildings.clear(); glbHouseIds.clear(); glbShopIds.clear(); glbTowerIds.clear(); glbBuildingPlacements.clear()
         for (l in glbVehicles) l.clear()
         glbVehicleTotal = 0
@@ -1526,6 +1532,10 @@ class PhnomPenhRenderer(
                     }
                     m.kind == GlbKind.TREE -> glbTrees.add(gpu)
                     m.kind == GlbKind.PALM -> glbPalms.add(gpu)
+                    m.kind == GlbKind.BENCH -> glbBenches.add(gpu)
+                    m.kind == GlbKind.LAMP -> glbLamps.add(gpu)
+                    m.kind == GlbKind.PARK_PROP -> glbParkProps.add(gpu)
+                    m.kind == GlbKind.BOAT -> glbBoats.add(gpu)
                     GlbKind.isBuilding(m.kind) -> {
                         val idx = glbBuildings.size
                         glbBuildings.add(gpu)
@@ -1658,7 +1668,8 @@ class PhnomPenhRenderer(
         rootMat: M4,
         state: CharAnimState,
         phase: Float,
-        vp: M4
+        vp: M4,
+        speed: Float = 2.0f
     ) {
         if (glbAnimVbo == 0 || glbAnimIbo == 0) {
             drawGlbModel(gpu, rootMat, vp)
@@ -1671,7 +1682,7 @@ class PhnomPenhRenderer(
             val gPart = gpu.parts[pi]
             if (sPart.mesh.empty()) continue
             glbAnimMesh.clear()
-            emitAnimatedGlbPart(sPart.mesh, glbAnimMesh, rootMat, state, phase)
+            emitAnimatedGlbPart(sPart.mesh, glbAnimMesh, rootMat, state, phase, speed)
             if (glbAnimMesh.empty()) continue
             upload.uploadExistingVbo(glbAnimVbo, glbAnimMesh.verts, glbAnimMesh.vertCount * 15, GLES30.GL_DYNAMIC_DRAW)
             upload.uploadExistingIbo(glbAnimIbo, glbAnimMesh.indices, glbAnimMesh.idxCount, GLES30.GL_DYNAMIC_DRAW)
@@ -1715,7 +1726,7 @@ class PhnomPenhRenderer(
             }
             val rootMat = M4.translate(game.px, game.py, game.pz) * M4.rotY(game.heading)
             if (src != null) {
-                drawAnimatedGlbPerson(src, gpu, rootMat, pState, game.walkPhase, vp)
+                drawAnimatedGlbPerson(src, gpu, rootMat, pState, game.walkPhase, vp, game.speed)
             } else {
                 drawGlbModel(gpu, rootMat, vp)
             }
@@ -2036,6 +2047,30 @@ class PhnomPenhRenderer(
                 }
                 continue
             }
+            if (p.kind == PropKind.BENCH && glbBenches.isNotEmpty() && dist2 <= 85f * 85f) {
+                val bg = pickGlb(glbBenches, i)
+                if (bg != null) {
+                    val bm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                    drawGlbModel(bg, bm, vp)
+                    continue
+                }
+            }
+            if (p.kind == PropKind.LAMP && glbLamps.isNotEmpty() && dist2 <= 105f * 105f) {
+                val lg = pickGlb(glbLamps, i)
+                if (lg != null) {
+                    val lm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                    drawGlbModel(lg, lm, vp)
+                    continue
+                }
+            }
+            if (p.kind == PropKind.SHRUB && glbParkProps.isNotEmpty() && (i % 7 == 0) && dist2 <= 95f * 95f) {
+                val pg = pickGlb(glbParkProps, i)
+                if (pg != null) {
+                    val pm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                    drawGlbModel(pg, pm, vp)
+                    continue
+                }
+            }
             val lod = envLib.getProp(p.kind).selectLOD(dist)
             val model = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
             if (p.kind == PropKind.TREE && foliageTex != 0) {
@@ -2084,14 +2119,24 @@ class PhnomPenhRenderer(
         if (game.onFoot) {
             drawVehicle(pArch, game.playerVariant, game.carX, game.carZ, game.carHeading, 0f, playerSpin, game.model)
         } else {
-            val spdNorm = clampf(abs(game.speed) / 12f, 0f, 1f)
-            val pRoll = if (game.model == VehicleModel.MOTO) {
-                -hudState.steer * spdNorm * 0.26f
+            val yAhead = game.map.roadSurfaceY(game.px + sin(game.heading) * 1.4f, game.pz + cos(game.heading) * 1.4f)
+            val yBehind = game.map.roadSurfaceY(game.px - sin(game.heading) * 1.4f, game.pz - cos(game.heading) * 1.4f)
+            val slopePitch = if (isWatercraft(game.model)) 0f else clampf((yBehind - yAhead) / 2.8f, -0.35f, 0.35f)
+            val pRoll: Float
+            val pPitch: Float
+            val pBob: Float
+            if (NativeEngine.available && !isWatercraft(game.model)) {
+                NativeEngine.computeVehicleDynamicsNative(
+                    game.speed, hudState.steer, hudState.throttle, hudState.brake,
+                    timeSeconds, game.model == VehicleModel.MOTO, slopePitch, vehDynTmp
+                )
+                pRoll = vehDynTmp[0]; pPitch = vehDynTmp[1]; pBob = vehDynTmp[2]
             } else {
-                hudState.steer * spdNorm * 0.045f
+                val spdNorm = clampf(abs(game.speed) / 12f, 0f, 1f)
+                pRoll = if (game.model == VehicleModel.MOTO) -hudState.steer * spdNorm * 0.26f else hudState.steer * spdNorm * 0.045f
+                pPitch = slopePitch - clampf(hudState.throttle - hudState.brake, -1f, 1f) * 0.028f
+                pBob = sin(timeSeconds * 20f) * 0.0035f + sin(game.distanceDriven * 1.4f) * 0.006f * spdNorm
             }
-            val pPitch = -clampf(hudState.throttle - hudState.brake, -1f, 1f) * 0.028f
-            val pBob = sin(timeSeconds * 20f) * 0.0035f + sin(game.distanceDriven * 1.4f) * 0.006f * spdNorm
             drawVehicle(pArch, game.playerVariant, game.px, game.pz, game.heading, hudState.steer * 0.45f, playerSpin, game.model, pRoll, pPitch, pBob)
         }
         for (i in game.traffic.indices) {
@@ -2105,7 +2150,8 @@ class PhnomPenhRenderer(
         }
         GLES30.glUniform1f(uPbrUsePaint, 0f)
 
-        for (b in game.boats) {
+        for (bi in game.boats.indices) {
+            val b = game.boats[bi]
             val dx = b.x - game.camX; val dz = b.z - game.camZ
             val dist = sqrt(dx * dx + dz * dz)
             if (dist > 180f) continue
@@ -2115,7 +2161,12 @@ class PhnomPenhRenderer(
             val roll = cos(b.bobPhase * 0.8f) * 0.035f
             val pitch = sin(b.bobPhase * 1.15f) * 0.025f
             val bMat = M4.translate(b.x, by, b.z) * (M4.rotY(b.heading) * (M4.rotZ(roll) * M4.rotX(pitch)))
-            drawGpuMesh(vehGpu[bArch].body[lod], bMat, vp)
+            val glbBoat = pickGlb(glbBoats, bi)
+            if (glbBoat != null) {
+                drawGlbModel(glbBoat, bMat, vp)
+            } else {
+                drawGpuMesh(vehGpu[bArch].body[lod], bMat, vp)
+            }
         }
 
         for (a in game.planes) {

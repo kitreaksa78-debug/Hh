@@ -12,7 +12,12 @@ object GlbKind {
     const val HOUSE = 104
     const val TOWER = 105
     const val SHOP = 106
+    const val BENCH = 107
+    const val LAMP = 108
+    const val PARK_PROP = 109
+    const val BOAT = 110
     fun isBuilding(k: Int): Boolean = k in BUILDING..SHOP
+    fun isProp(k: Int): Boolean = k in BENCH..BOAT
 }
 
 /**
@@ -71,7 +76,8 @@ class GlbLibraryData(
     @JvmField val palms: List<GlbBuiltModel>,
     @JvmField val vehicles: Array<List<GlbBuiltModel>>,   // indexed by VehicleModel
     @JvmField val log: List<String>,
-    @JvmField val buildings: List<GlbBuiltModel> = emptyList()
+    @JvmField val buildings: List<GlbBuiltModel> = emptyList(),
+    @JvmField val props: List<GlbBuiltModel> = emptyList()
 ) {
     fun vehicleCount(): Int {
         var n = 0
@@ -116,6 +122,7 @@ object GlbLibraryBuilder {
         val trees = ArrayList<GlbBuiltModel>()
         val palms = ArrayList<GlbBuiltModel>()
         val buildings = ArrayList<GlbBuiltModel>()
+        val props = ArrayList<GlbBuiltModel>()
         val vehicles = Array(VehicleModel.COUNT) { ArrayList<GlbBuiltModel>() }
         val log = stream(manifestText, readAsset) { built ->
             when {
@@ -123,11 +130,12 @@ object GlbLibraryBuilder {
                 built.kind == GlbKind.TREE -> trees.add(built)
                 built.kind == GlbKind.PALM -> palms.add(built)
                 GlbKind.isBuilding(built.kind) -> buildings.add(built)
+                GlbKind.isProp(built.kind) -> props.add(built)
                 else -> vehicles[built.kind].add(built)
             }
         }
         val veh: Array<List<GlbBuiltModel>> = Array(VehicleModel.COUNT) { vehicles[it] }
-        return GlbLibraryData(people, trees, palms, veh, log, buildings)
+        return GlbLibraryData(people, trees, palms, veh, log, buildings, props)
     }
 
     /**
@@ -148,7 +156,7 @@ object GlbLibraryBuilder {
             null
         }
         if (root != null) {
-            for (group in listOf("people", "vehicles", "trees", "buildings")) {
+            for (group in listOf("people", "vehicles", "trees", "buildings", "props")) {
                 val records = root[group].asArr() ?: continue
                 for (r in records) {
                     val rec = r.asObj() ?: continue
@@ -260,6 +268,15 @@ object GlbLibraryBuilder {
                                 bt.any { it in setOf("shop", "store", "cafe", "restaurant", "market", "shophouse") } -> GlbKind.SHOP
                                 bt.any { it in setOf("house", "villa", "cottage", "townhouse", "mansion", "residence") } -> GlbKind.HOUSE
                                 else -> GlbKind.BUILDING
+                            }
+                        }
+                        "props" -> {
+                            val pt = tokens((classHint ?: "") + " " + name)
+                            when {
+                                pt.any { it in setOf("boat", "speedboat", "yacht", "ferry", "kayak", "canoe") } -> GlbKind.BOAT
+                                pt.any { it in setOf("lamp", "streetlight", "lamppost", "lantern", "traffic", "stoplight") } -> GlbKind.LAMP
+                                pt.contains("bench") -> GlbKind.BENCH
+                                else -> GlbKind.PARK_PROP
                             }
                         }
                         else -> if (tokens((classHint ?: "") + " " + name).contains("palm")) GlbKind.PALM else GlbKind.TREE
@@ -380,6 +397,10 @@ object GlbLibraryBuilder {
             isBld -> 1f / dy
             kind == GlbKind.PERSON -> GlbConfig.PERSON_HEIGHT / dy
             kind == GlbKind.PALM -> GlbConfig.PALM_HEIGHT / dy
+            kind == GlbKind.BENCH -> 0.90f / dy
+            kind == GlbKind.LAMP -> 4.6f / dy
+            kind == GlbKind.PARK_PROP -> 2.2f / dy
+            kind == GlbKind.BOAT -> 5.6f / max(1e-4f, bz1 - bz0)
             else -> GlbConfig.TREE_HEIGHT / dy
         }
         val scaleX = if (isBld) 1f / max(1e-4f, bx1 - bx0) else scale
@@ -478,13 +499,35 @@ fun emitAnimatedGlbPart(
     out: MeshData,
     rootMat: M4,
     state: CharAnimState,
-    phase: Float
+    phase: Float,
+    speed: Float = 0f
 ) {
     if (src.empty()) return
     val baseVert = out.vertCount
     val vCount = src.vertCount
     val iCount = src.idxCount
     val sv = src.verts
+    if (NativeEngine.available) {
+        val stateCode = when (state) {
+            CharAnimState.IDLE -> 0
+            CharAnimState.WALK -> 1
+            CharAnimState.RUN -> 2
+            CharAnimState.JUMP -> 3
+            CharAnimState.DRIVE -> 4
+            CharAnimState.SWIM -> 5
+        }
+        val outVertOffset = out.vertCount * 15
+        val outIdxOffset = out.idxCount
+        out.ensureVertCapacity(out.vertCount + vCount)
+        out.ensureIndexCapacity(out.idxCount + iCount)
+        NativeEngine.animateGlbPersonNative(
+            sv, src.indices, vCount, iCount, rootMat.m, stateCode, phase, speed,
+            out.verts, out.indices, baseVert, outVertOffset, outIdxOffset
+        )
+        out.vertCount += vCount
+        out.idxCount += iCount
+        return
+    }
 
     val isSwim = (state == CharAnimState.SWIM)
     val isDrive = (state == CharAnimState.DRIVE)

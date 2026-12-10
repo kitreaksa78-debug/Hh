@@ -371,9 +371,43 @@ def main():
             "Check Mint catalog schema before building."
         )
 
+    props, prop_seen = [], set()
+    prop_keywords = {
+        "bench", "lamp", "streetlight", "lamppost", "lantern",
+        "fountain", "planter", "flowerbed", "gazebo", "hydrant",
+        "traffic", "stoplight", "boat", "speedboat", "yacht", "ferry", "kayak", "canoe"
+    }
+    prop_exclude = {"human", "person", "man", "woman", "character", "anatomy", "toy", "lego", "cartoon", "minecraft", "voxel", "furniture", "bedroom", "sofa"}
+    for d in walk(catalog):
+        name = field(d, "name", "title", "label")
+        url = field(d, "glbUrl", "glb_url", "downloadUrl", "download_url")
+        cat = field(d, "category", "categoryName", "collection", "type")
+        if not name or not url or url in prop_seen:
+            continue
+        nt = set(tokens(name))
+        ct = set(tokens(cat))
+        if nt & prop_exclude or ct & prop_exclude:
+            continue
+        if nt & prop_keywords:
+            prop_seen.add(url)
+            props.append((name, url, d))
+    def prop_class(name):
+        t = set(tokens(name))
+        if t & {"boat", "speedboat", "yacht", "ferry", "kayak", "canoe"}:
+            return "boat"
+        if t & {"lamp", "streetlight", "lamppost", "lantern", "traffic", "stoplight"}:
+            return "lamp"
+        if "bench" in t:
+            return "bench"
+        return "park"
+    chosen_props = []
+    for want_cls, quota in (("boat", 6), ("bench", 6), ("lamp", 6), ("park", 6)):
+        cands = [r for r in sorted(props, key=lambda x: x[0].lower()) if prop_class(r[0]) == want_cls]
+        chosen_props.extend(cands[:quota])
+
     manifest = {"source": "Mint public CC0 catalog", "license": "Check each model page/license before redistribution",
-                "people": [], "vehicles": [], "trees": [], "buildings": []}
-    for group, records in (("people", chosen_people), ("vehicles", chosen_vehicles), ("trees", chosen_trees), ("buildings", chosen_buildings)):
+                "people": [], "vehicles": [], "trees": [], "buildings": [], "props": []}
+    for group, records in (("people", chosen_people), ("vehicles", chosen_vehicles), ("trees", chosen_trees), ("buildings", chosen_buildings), ("props", chosen_props)):
         for i, (name, url, raw) in enumerate(records, 1):
             filename = f"{group[:-1] if group != 'people' else 'person'}_{i:02d}.glb"
             target = OUT / filename
@@ -394,6 +428,8 @@ def main():
                 rec_out["class"] = "palm" if "palm" in tokens(name) else "tree"
             elif group == "buildings":
                 rec_out["class"] = building_class(name)
+            elif group == "props":
+                rec_out["class"] = prop_class(name)
             manifest[group].append(rec_out)
             print(f"Downloaded {group}: {name} -> {filename} ({len(data):,} bytes)")
     (OUT / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -402,7 +438,7 @@ def main():
             raise SystemExit(f"ERROR: no {group} GLB models downloaded")
     if not manifest["trees"]:
         print("WARNING: no tree GLBs found in the catalog; the game keeps its built-in trees", file=sys.stderr)
-    for group in ("people", "vehicles", "trees", "buildings"):
+    for group in ("people", "vehicles", "trees", "buildings", "props"):
         for item in manifest[group]:
             local = ROOT / "app/src/main/assets" / item["file"]
             if not local.is_file() or local.stat().st_size != item["bytes"]:
