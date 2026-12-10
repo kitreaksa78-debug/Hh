@@ -497,7 +497,6 @@ class MapData {
         }
 
         grid.build(buildings, buildPtsX, buildPtsZ, 50f)
-        buildTerrainMask()
         buildBridgeTable()
         buildRoadGrid()
         return true
@@ -816,15 +815,7 @@ class MapData {
         val landW = lerpf(w0, w1, tz)
         if (landW <= 0.002f) return 0f
 
-        // GTA V-style rolling urban hills (gentle in CBD, taller sweeping hills in suburbs)
-        val h1 = kotlin.math.sin(x * 0.0095f + 0.4f) * kotlin.math.cos(z * 0.0105f - 0.3f)
-        val h2 = kotlin.math.sin((x * 0.72f + z * 0.69f) * 0.0165f + 1.1f) * 0.55f
-        val h3 = kotlin.math.cos((x * 0.65f - z * 0.76f) * 0.0270f) * 0.24f
-        val wave = clampf((h1 + h2 + h3) * 0.42f + 0.44f, 0f, 1.35f)
-        val r = sqrt(x * x + z * z)
-        val suburbT = clampf((r - 750f) / 1650f, 0f, 1f)
-        val amp = lerpf(5.8f, 15.5f, suburbT * suburbT * (3f - 2f * suburbT))
-        return wave * amp * landW
+        return 0f
     }
 
     fun watPhnomSurfaceY(x: Float, z: Float): Float {

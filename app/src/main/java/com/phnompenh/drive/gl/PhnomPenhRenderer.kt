@@ -873,41 +873,15 @@ class PhnomPenhRenderer(
             Log.e(TAG, "GLB loading failed, falling back to built-in models", t)
         }
 
-        val gN = 140
-        fun warpCoord(u: Float): Float = 4500f * (0.36f * u + 0.64f * u * u * u)
-        val gxArr = FloatArray(gN + 1)
-        val gzArr = FloatArray(gN + 1)
-        for (k in 0..gN) {
-            val u = -1f + 2f * k / gN
-            val w = warpCoord(u)
-            gxArr[k] = w; gzArr[k] = w
-        }
-        val gyGrid = FloatArray((gN + 1) * (gN + 1))
-        for (gz in 0..gN) {
-            for (gx in 0..gN) {
-                gyGrid[gz * (gN + 1) + gx] = game.map.terrainY(gxArr[gx], gzArr[gz]) - 0.025f
-            }
-        }
-        val groundMesh = FloatArray(gN * gN * 6 * 3)
-        var gi = 0
-        for (gz in 0 until gN) {
-            val z0 = gzArr[gz]; val z1 = gzArr[gz + 1]
-            val r0 = gz * (gN + 1); val r1 = (gz + 1) * (gN + 1)
-            for (gx in 0 until gN) {
-                val x0 = gxArr[gx]; val x1 = gxArr[gx + 1]
-                val y00 = gyGrid[r0 + gx]; val y10 = gyGrid[r0 + gx + 1]
-                val y01 = gyGrid[r1 + gx]; val y11 = gyGrid[r1 + gx + 1]
-                groundMesh[gi++] = x0; groundMesh[gi++] = y00; groundMesh[gi++] = z0
-                groundMesh[gi++] = x1; groundMesh[gi++] = y10; groundMesh[gi++] = z0
-                groundMesh[gi++] = x1; groundMesh[gi++] = y11; groundMesh[gi++] = z1
-                groundMesh[gi++] = x0; groundMesh[gi++] = y00; groundMesh[gi++] = z0
-                groundMesh[gi++] = x1; groundMesh[gi++] = y11; groundMesh[gi++] = z1
-                groundMesh[gi++] = x0; groundMesh[gi++] = y01; groundMesh[gi++] = z1
-            }
-        }
-        groundVertCount = gN * gN * 6
+        val groundQuad = floatArrayOf(
+            -4500f, 0f, -4500f,
+            4500f, 0f, -4500f,
+            4500f, 0f, 4500f,
+            -4500f, 0f, 4500f
+        )
+        groundVertCount = 4
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, groundVbo)
-        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, groundMesh.size * 4, upload.asFloatBuffer(groundMesh, groundMesh.size), GLES30.GL_STATIC_DRAW)
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, groundQuad.size * 4, upload.asFloatBuffer(groundQuad, groundQuad.size), GLES30.GL_STATIC_DRAW)
 
         val fullQuad = floatArrayOf(-1f, -1f, 1f, -1f, 1f, 1f, -1f, 1f)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, fullVbo)
@@ -1160,7 +1134,7 @@ class PhnomPenhRenderer(
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, groundVbo)
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 0, 0)
-        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, groundVertCount)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_FAN, 0, 4)
         GLES30.glDisableVertexAttribArray(0)
 
         // Water
@@ -1831,7 +1805,7 @@ class PhnomPenhRenderer(
             val rootMat = M4.translate(rx, baseY, rz) * M4.rotY(c.heading)
             trafficRiders++
             if (src != null && td2 < 38f * 38f) {
-                drawAnimatedGlbPerson(src, gpu, rootMat, CharAnimState.DRIVE, timeSeconds + ti * 0.4f, vp)
+                drawAnimatedGlbPerson(src, gpu, rootMat, CharAnimState.DRIVE, game.elapsed + ti * 0.4f, vp)
             } else {
                 drawGlbModel(gpu, rootMat, vp)
             }
@@ -2099,7 +2073,7 @@ class PhnomPenhRenderer(
                 val bp = glbBuildingPlacements[i]
                 val dx = bp.x - game.camX; val dz = bp.z - game.camZ
                 if (dx * dx + dz * dz > 220f * 220f) continue
-                val bm = M4.translate(bp.x, game.map.terrainY(bp.x, bp.z) - 0.35f, bp.z) * (M4.rotY(bp.yaw) * M4.scale(bp.sx, bp.sy, bp.sz))
+                val bm = M4.translate(bp.x, game.map.terrainY(bp.x, bp.z), bp.z) * (M4.rotY(bp.yaw) * M4.scale(bp.sx, bp.sy, bp.sz))
                 drawGlbModel(glbBuildings[bp.modelIdx], bm, vp)
                 drawnBld++
             }

@@ -1785,7 +1785,7 @@ internal object WorldGeometryBuilder {
                     face(cxs + cos(a0) * sr, czs + sin(a0) * sr, cxs + cos(a1) * sr, czs + sin(a1) * sr, yy, yy + 4.5f, cos(am), sin(am), 0f, kGold, lightTop)
                 }
             }
-            val bBaseY = map.terrainY(cxs, czs) - 0.35f
+            val bBaseY = map.terrainY(cxs, czs)
             if (bBaseY != 0f) {
                 var vi = bMeshStart
                 val arr = mesh.data
