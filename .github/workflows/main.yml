@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -57,21 +57,24 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 10000
 
 
-      - name: Install GLB conversion tools
-        run: python3 -m pip install --disable-pip-version-check numpy scipy pillow fast-simplification
-
-      - name: Download Mint GLB models and convert for the game renderer
+      - name: Verify bundled GLB assets and build runtime meshes
+        shell: bash
         run: |
-          python3 tools/fetch_mint_glb.py
-          python3 tools/convert_mint_glb.py
+          set -euo pipefail
+          MANIFEST=app/src/main/assets/models/mint/manifest.json
+          test -s "$MANIFEST"
+          if [ ! -s app/src/main/assets/human_pack.pppack ] || [ ! -s app/src/main/assets/vehicle_pack.pppack ]; then
+            python3 -m pip install --disable-pip-version-check numpy scipy pillow fast-simplification
+            python3 tools/convert_mint_glb.py
+          fi
           test -s app/src/main/assets/human_pack.pppack
           test -s app/src/main/assets/vehicle_pack.pppack
           test -s app/src/main/assets/tex/human_pack_atlas.png
           test -s app/src/main/assets/tex/vehicle_pack_atlas.png
-          test -s app/src/main/assets/models/mint/manifest.json
           test "$(find app/src/main/assets/models/mint -maxdepth 1 -name '*.glb' | wc -l)" -ge 2
-          echo "Downloaded GLB source assets and generated runtime meshes:"
+          echo "Bundled GLB source assets and generated runtime meshes:"
           ls -lh app/src/main/assets/models/mint/
+          ls -lh app/src/main/assets/*.pppack
 
       - name: Build release APK (capture full diagnostics)
         shell: bash
@@ -161,3 +164,21 @@ jobs:
           name: Hh-release-APK
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+      - name: Publish APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: Phnom Penh Drive — APK ចុងក្រោយ
+          body: |
+            ទាញយក APK ដើម្បីដំឡើងលើទូរស័ព្ទ Android។
+
+            - តួអង្គ 3D ពី GLB ពិត (rigged, មានចលនា)
+            - ឡានទំនើបៗ ក្នុងទីក្រុង
+            - ផ្លូវទៅព្រលានយន្តហោះ + runway ក្នុងផែនទី
+            - អាចឡើង និងបើកយន្តហោះបាន
+
+            Build: ${{ github.sha }}
+          files: app/build/outputs/apk/release/*.apk
+          make_latest: true
+          fail_on_unmatched_files: true
