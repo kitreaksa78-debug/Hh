@@ -12,6 +12,7 @@ import com.phnompenh.drive.engine.EnvironmentMeshLibrary
 import com.phnompenh.drive.engine.Game
 import com.phnompenh.drive.engine.GlbBuiltModel
 import com.phnompenh.drive.engine.GlbConfig
+import com.phnompenh.drive.engine.GlbKind
 import com.phnompenh.drive.engine.emitAnimatedGlbPart
 import com.phnompenh.drive.engine.isWatercraft
 import com.phnompenh.drive.engine.GlbLibraryBuilder
@@ -1073,7 +1074,7 @@ class PhnomPenhRenderer(
 
         inputController.consumeInto(inputState, hudState)
         game.update(dt, inputState)
-        hudState.steer = game.steerSmooth
+        hudState.steer = hudState.steerSmooth
         hudState.throttle = inputState.throttle
         hudState.brake = inputState.brake
 
@@ -1775,7 +1776,7 @@ class PhnomPenhRenderer(
             val dx = game.px + s * fwdOff - c * sideOff
             val dz = game.pz + c * fwdOff + s * sideOff
             val riderRoll = if (game.model == VehicleModel.MOTO) {
-                -game.steer * clampf(abs(game.speed) / 10f, 0f, 1f) * 0.26f
+                -hudState.steer * clampf(abs(game.speed) / 10f, 0f, 1f) * 0.26f
             } else 0f
             val rootMat = M4.translate(dx, baseY, dz) * (M4.rotY(game.heading) * M4.rotZ(riderRoll))
             if (src != null) {
@@ -1964,19 +1965,6 @@ class PhnomPenhRenderer(
             if (dx * dx + dz * dz > 115f * 115f) continue
             drawDepth(landmarkGpu[i][MeshLODLevel.LOD1], M4.translate(lm.worldPos) * M4.rotY(lm.yaw))
         }
-        if (glbBuildings.isNotEmpty() && glbBuildingPlacements.isNotEmpty()) {
-            GLES30.glUniform1f(uPbrWindAmp, 0f)
-            var drawnBld = 0
-            for (i in glbBuildingPlacements.indices) {
-                if (drawnBld >= 90) break
-                val bp = glbBuildingPlacements[i]
-                val dx = bp.x - game.camX; val dz = bp.z - game.camZ
-                if (dx * dx + dz * dz > 220f * 220f) continue
-                val bm = M4.translate(bp.x, 0f, bp.z) * (M4.rotY(bp.yaw) * M4.scale(bp.sx, bp.sy, bp.sz))
-                drawGlbModel(glbBuildings[bp.modelIdx], bm, vp)
-                drawnBld++
-            }
-        }
         for (i in propInstances.indices) {
             val p = propInstances[i]
             if (p.kind == PropKind.GRASS_TUFT || p.kind == PropKind.SHRUB) continue
@@ -2124,6 +2112,19 @@ class PhnomPenhRenderer(
         }
         GLES30.glUniform1f(uPbrAlbedoMode, 0f)
 
+        if (glbBuildings.isNotEmpty() && glbBuildingPlacements.isNotEmpty()) {
+            GLES30.glUniform1f(uPbrWindAmp, 0f)
+            var drawnBld = 0
+            for (i in glbBuildingPlacements.indices) {
+                if (drawnBld >= 90) break
+                val bp = glbBuildingPlacements[i]
+                val dx = bp.x - game.camX; val dz = bp.z - game.camZ
+                if (dx * dx + dz * dz > 220f * 220f) continue
+                val bm = M4.translate(bp.x, 0f, bp.z) * (M4.rotY(bp.yaw) * M4.scale(bp.sx, bp.sy, bp.sz))
+                drawGlbModel(glbBuildings[bp.modelIdx], bm, vp)
+                drawnBld++
+            }
+        }
         for (i in propInstances.indices) {
             val p = propInstances[i]
             val dx = p.pos.x - game.camX; val dz = p.pos.z - game.camZ
@@ -2224,11 +2225,11 @@ class PhnomPenhRenderer(
         } else {
             val spdNorm = clampf(abs(game.speed) / 12f, 0f, 1f)
             val pRoll = if (game.model == VehicleModel.MOTO) {
-                -game.steer * spdNorm * 0.26f
+                -hudState.steer * spdNorm * 0.26f
             } else {
-                game.steer * spdNorm * 0.045f
+                hudState.steer * spdNorm * 0.045f
             }
-            val pPitch = -clampf(game.throttle - game.brake, -1f, 1f) * 0.028f
+            val pPitch = -clampf(hudState.throttle - hudState.brake, -1f, 1f) * 0.028f
             val pBob = sin(timeSeconds * 20f) * 0.0035f + sin(game.distanceDriven * 1.4f) * 0.006f * spdNorm
             drawVehicle(pArch, game.playerVariant, game.px, game.pz, game.heading, hudState.steer * 0.45f, playerSpin, game.model, pRoll, pPitch, pBob)
         }
