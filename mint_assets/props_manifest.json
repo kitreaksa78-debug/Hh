@@ -1,0 +1,79 @@
+{
+  "props": [
+    {
+      "name": "tree",
+      "file": "models/mint/city/tree.glb",
+      "height": 7.2
+    },
+    {
+      "name": "street_lamp",
+      "file": "models/mint/city/street_lamp.glb",
+      "height": 8.0
+    },
+    {
+      "name": "traffic_light",
+      "file": "models/mint/city/traffic_light.glb",
+      "height": 4.8
+    },
+    {
+      "name": "road_sign",
+      "file": "models/mint/city/road_sign.glb",
+      "height": 2.8
+    },
+    {
+      "name": "utility_pole",
+      "file": "models/mint/city/utility_pole.glb",
+      "height": 9.2
+    },
+    {
+      "name": "barrier",
+      "file": "models/mint/city/barrier.glb",
+      "height": 1.1
+    },
+    {
+      "name": "drain_cover",
+      "file": "models/mint/city/drain_cover.glb",
+      "height": 0.09
+    },
+    {
+      "name": "bench",
+      "file": "models/mint/city/bench.glb",
+      "height": 0.95
+    },
+    {
+      "name": "shop_sign",
+      "file": "models/mint/city/shop_sign.glb",
+      "height": 3.3
+    },
+    {
+      "name": "palm_tree",
+      "file": "models/mint/city/palm_tree.glb",
+      "height": 9.0
+    },
+    {
+      "name": "pedestrian",
+      "file": "models/mint/city/pedestrian.glb",
+      "height": 1.78
+    },
+    {
+      "name": "trash_bin",
+      "file": "models/mint/city/trash_bin.glb",
+      "height": 1.01
+    },
+    {
+      "name": "bus_stop",
+      "file": "models/mint/city/bus_stop.glb",
+      "height": 2.85
+    },
+    {
+      "name": "planter",
+      "file": "models/mint/city/planter.glb",
+      "height": 1.0
+    },
+    {
+      "name": "street_name",
+      "file": "models/mint/city/street_name.glb",
+      "height": 2.55
+    }
+  ]
+}
