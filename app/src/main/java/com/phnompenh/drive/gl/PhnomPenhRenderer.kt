@@ -891,7 +891,8 @@ class PhnomPenhRenderer(
             val filled = BooleanArray(3)
             for (l in 0 until lc) {
                 if (off + 8 > bytes.size) return
-                val vc = bb.getInt(off); val ic = bb.getInt(off + 4); off += 8
+                val ic = bb.getInt(off + 4)
+                off += 8
                 val vbytes = vc * 36
                 val ibytes = ic * 2
                 if (vc <= 0 || off + vbytes + ibytes > bytes.size) return
@@ -931,7 +932,10 @@ class PhnomPenhRenderer(
             }
             if (filled[0] && filled[1] && filled[2]) out.add(arr)
         }
-        if (out.isNotEmpty()) propPackData = out
+        if (out.isNotEmpty()) {
+            propPackData = out
+            if (bytes.size > 0) Log.i(TAG, "prop_pack: ${out.size} GLB city props loaded")
+        }
     }
 
     private fun uploadPbrLibraries() {
