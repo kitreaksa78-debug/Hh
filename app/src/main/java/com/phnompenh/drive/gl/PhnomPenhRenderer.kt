@@ -868,6 +868,72 @@ class PhnomPenhRenderer(
         }
     }
 
+    /** Real GLB city props (prop_pack.pppack) with per-vertex colours sampled from
+     *  tex/prop_pack_atlas.png (prop_colors.bin), so street furniture is drawn
+     *  from actual GLB geometry instead of the procedural stand-ins. */
+    private fun loadPropPack(bytes: ByteArray, colors: ByteArray) {
+        if (bytes.size < 16 || colors.size < 8) return
+        val magic = "PPPK0001"
+        for (i in 0 until 8) if (bytes[i] != magic[i].code.toByte()) return
+        val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        val cb = ByteBuffer.wrap(colors).order(ByteOrder.LITTLE_ENDIAN)
+        var off = 8
+        val cnt = bb.getInt(off); off += 4
+        if (cnt <= 0 || cnt > 256) return
+        var coff = 4
+        val out = ArrayList<Array<MeshData>>()
+        for (m in 0 until cnt) {
+            if (off + 4 > bytes.size) return
+            val lc = bb.getInt(off); off += 4
+            val clods = if (coff + 4 <= colors.size) cb.getInt(coff) else 0
+            coff += 4
+            val arr = Array(3) { MeshData() }
+            val filled = BooleanArray(3)
+            for (l in 0 until lc) {
+                if (off + 8 > bytes.size) return
+                val vc = bb.getInt(off); val ic = bb.getInt(off + 4); off += 8
+                val vbytes = vc * 36
+                val ibytes = ic * 2
+                if (vc <= 0 || off + vbytes + ibytes > bytes.size) return
+                var hasCol = false
+                if (l < clods && coff + 4 <= colors.size) {
+                    val n = cb.getInt(coff); coff += 4
+                    if (n != vc || coff + vc * 3 > colors.size) return
+                    hasCol = true
+                }
+                if (l < 3) {
+                    val md = arr[l]
+                    for (i in 0 until vc) {
+                        val base = off + i * 36
+                        var r = 1f
+                        var g = 1f
+                        var b = 1f
+                        if (hasCol) {
+                            val cbase = coff + i * 3
+                            r = (colors[cbase].toInt() and 0xFF) / 255f
+                            g = (colors[cbase + 1].toInt() and 0xFF) / 255f
+                            b = (colors[cbase + 2].toInt() and 0xFF) / 255f
+                        }
+                        md.addVertex(
+                            bb.getFloat(base), bb.getFloat(base + 4), bb.getFloat(base + 8),
+                            bb.getFloat(base + 12), bb.getFloat(base + 16), bb.getFloat(base + 20),
+                            bb.getFloat(base + 24), bb.getFloat(base + 28),
+                            r, g, b, 0.78f, 0.04f, 1f, 0f
+                        )
+                    }
+                    for (i in 0 until ic) {
+                        md.addIndex(bb.getShort(off + vbytes + i * 2).toInt() and 0xFFFF)
+                    }
+                    filled[l] = true
+                }
+                if (hasCol) coff += vc * 3
+                off += vbytes + ibytes
+            }
+            if (filled[0] && filled[1] && filled[2]) out.add(arr)
+        }
+        if (out.isNotEmpty()) propPackData = out
+    }
+
     private fun uploadPbrLibraries() {
             val a = vehLib.getByArch(i)
             val gpu = VehicleGpuLODs()
@@ -887,7 +953,7 @@ class PhnomPenhRenderer(
             if (p >= PropKind.COUNT) break
             val arr = propPackData[p]
             for (l in 0 until MeshLODLevel.LOD_COUNT) {
-                if (arr[l].vertexCount > 0) uploadGpuMesh(arr[l], propGpu[p][l])
+                uploadGpuMesh(arr[l], propGpu[p][l])
             }
         }
         for (l in 0 until MeshLODLevel.LOD_COUNT) {
