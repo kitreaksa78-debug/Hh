@@ -850,8 +850,8 @@ class PhnomPenhRenderer(
                         val lowTire = py < 0.34f
                         md.addVertex(
                             px, py, pz, nx, ny, nz, u, v, 1f, 1f, 1f,
-                            if (lowTire) 0.62f else 0.08f,
-                            if (lowTire) 0.08f else 0.42f, 1f, 0f
+                            if (lowTire) 0.62f else 0.34f,
+                            if (lowTire) 0.08f else 0.10f, 1f, 0f
                         )
                     }
                     for (i in 0 until ic) {

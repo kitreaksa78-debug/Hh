@@ -1,150 +1,328 @@
 #!/usr/bin/env python3
-"""Convert downloaded GLB geometry into the engine's native PPMESH/PPPK format.
-The renderer uses these native meshes at runtime; GLB files remain bundled as source assets.
+"""GLB -> PPMESH01 / PPPK0001 meshes, with each GLB's own textures baked into
+the atlases the renderer already looks for:
+  tex/human_pack_atlas.png and tex/vehicle_pack_atlas.png
 """
-import json, struct, sys
+import base64, io, json, math, struct, sys
 from pathlib import Path
 import numpy as np
-import trimesh
+from PIL import Image
+from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / 'app/src/main/assets'
 MANIFEST = ASSETS / 'models/mint/manifest.json'
+OVERRIDES = ROOT / 'tools/model_overrides.json'   # {"Model Name": yaw_degrees}
+ATLAS, PAD, MAX_REPEAT = 2048, 8, 4
+PEOPLE_FACES = (2500,)                  # all pedestrians are rebuilt on the CPU every frame
+VEHICLE_FACES = (12000, 5000, 1500)     # LOD0..2
+CTYPE = {5120: 'i1', 5121: 'u1', 5122: '<i2', 5123: '<u2', 5125: '<u4', 5126: '<f4'}
+NCOMP = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
 
 
-def load_mesh(path):
-    scene = trimesh.load(path, force='scene', process=False)
-    meshes = []
-    if isinstance(scene, trimesh.Trimesh):
-        meshes = [scene]
-    else:
-        for node in scene.graph.nodes_geometry:
-            transform, geom_name = scene.graph[node]
-            geom = scene.geometry.get(geom_name)
-            if geom is None or len(geom.vertices) == 0 or len(geom.faces) == 0:
-                continue
-            m = geom.copy()
-            m.apply_transform(transform)
-            meshes.append(m)
-    if not meshes:
-        raise ValueError(f'No triangle geometry in {path}')
-    merged = trimesh.util.concatenate(meshes)
-    merged.remove_unreferenced_vertices()
-    if len(merged.vertices) < 3 or len(merged.faces) < 1:
-        raise ValueError(f'Empty triangle mesh: {path}')
-    return merged
+class Glb:
+    def __init__(self, path):
+        data = Path(path).read_bytes()
+        if data[:4] != b'glTF':
+            raise ValueError('not a GLB')
+        off, self.js, self.bin = 12, None, b''
+        while off + 8 <= len(data):
+            n, kind = struct.unpack_from('<II', data, off)
+            chunk = data[off + 8:off + 8 + n]
+            if kind == 0x4E4F534A:
+                self.js = json.loads(chunk)
+            elif kind == 0x004E4942:
+                self.bin = chunk
+            off += 8 + n
+        bad = set(self.js.get('extensionsRequired', [])) & {
+            'KHR_draco_mesh_compression', 'EXT_meshopt_compression'}
+        if bad:
+            raise ValueError(f'compressed GLB not supported: {sorted(bad)}')
 
+    def view(self, i):
+        bv = self.js['bufferViews'][i]
+        s = bv.get('byteOffset', 0)
+        return self.bin[s:s + bv['byteLength']], bv.get('byteStride')
 
-def prepare(path, kind):
-    m = load_mesh(path)
-    v = np.asarray(m.vertices, dtype=np.float64).copy()
-    # glTF is Y-up for these catalog models. Center horizontally and place feet/wheels on y=0.
-    v[:, [1, 2]] = v[:, [2, 1]] * np.array([-1.0, 1.0]) if False else v[:, [1, 2]]
-    # Keep the glTF Y-up convention used by this game's renderer.
-    lo, hi = v.min(axis=0), v.max(axis=0)
-    extent = hi - lo
-    if kind == 'people':
-        target_height = 1.72
-        scale = target_height / max(float(extent[1]), 1e-5)
-    else:
-        target_length = 4.2
-        scale = target_length / max(float(max(extent[0], extent[2])), 1e-5)
-    v *= scale
-    lo, hi = v.min(axis=0), v.max(axis=0)
-    v[:, 0] -= (lo[0] + hi[0]) * 0.5
-    v[:, 2] -= (lo[2] + hi[2]) * 0.5
-    v[:, 1] -= lo[1]
-    m.vertices = v
-    try:
-        m.fix_normals()
-    except Exception:
-        pass
-    normals = np.asarray(m.vertex_normals, dtype=np.float32)
-    uv = None
-    try:
-        uv = np.asarray(m.visual.uv, dtype=np.float32)
-    except Exception:
-        pass
-    if uv is None or uv.shape[0] != len(v):
-        uv = np.zeros((len(v), 2), dtype=np.float32)
-    # The legacy runtime format stores 16-bit indices and one mesh per LOD.
-    # Decimate oversized catalog models during CI so they remain mobile-friendly.
-    if len(v) > 60000:
+    def acc(self, i):
+        a = self.js['accessors'][i]
+        if 'sparse' in a:
+            raise ValueError('sparse accessor not supported')
+        raw, stride = self.view(a['bufferView'])
+        dt = np.dtype(CTYPE[a['componentType']])
+        n, c = a['count'], NCOMP[a['type']]
+        size = dt.itemsize * c
+        stride = stride or size
+        b = np.frombuffer(raw, np.uint8, offset=a.get('byteOffset', 0))
+        rows = b[(np.arange(n) * stride)[:, None] + np.arange(size)]
+        out = np.frombuffer(rows.tobytes(), dt).reshape(n, c)
+        if a.get('normalized') and dt.kind in 'iu':
+            out = np.maximum(out / np.iinfo(dt).max, -1.0)
+        return out
+
+    def image(self, tex_index):
+        t = self.js['textures'][tex_index]
+        src = t.get('extensions', {}).get('EXT_texture_webp', {}).get('source', t.get('source'))
+        if src is None:
+            return None
+        im = self.js['images'][src]
+        if 'bufferView' in im:
+            raw = self.view(im['bufferView'])[0]
+        elif im.get('uri', '').startswith('data:'):
+            raw = base64.b64decode(im['uri'].split(',', 1)[1])
+        else:
+            print('  WARNING: external texture ignored')
+            return None
         try:
-            m = m.simplify_quadric_decimation(face_count=18000)
-            v = np.asarray(m.vertices, dtype=np.float64)
-            lo, hi = v.min(axis=0), v.max(axis=0)
-            v[:, 0] -= (lo[0] + hi[0]) * 0.5
-            v[:, 2] -= (lo[2] + hi[2]) * 0.5
-            v[:, 1] -= lo[1]
-            normals = np.asarray(m.vertex_normals, dtype=np.float32)
-            try: uv = np.asarray(m.visual.uv, dtype=np.float32)
-            except Exception: uv = None
-            if uv is None or uv.shape[0] != len(v): uv = np.zeros((len(v), 2), dtype=np.float32)
-        except Exception as exc:
-            raise ValueError(f'Model has {len(v)} vertices and CI decimation failed: {exc}')
-    if len(v) > 65535:
-        raise ValueError(f'Model still exceeds 16-bit vertex limit after decimation: {len(v)}')
-    return [(v, normals, uv, np.asarray(m.faces, dtype=np.uint32).reshape(-1))]
+            return Image.open(io.BytesIO(raw)).convert('RGB')
+        except Exception as e:
+            print(f'  WARNING: unreadable texture ({e}), using flat colour')
+            return None
 
 
-def write_lod(chunks, human=False):
-    # Engine vertex stride: position(3), normal(3), UV(2), bone(1 byte), weight(1 byte), pad(2).
-    # Static GLB geometry is attached to pelvis; the existing engine animation still drives the actor root.
-    out = bytearray()
-    for v, n, uv, idx in chunks:
-        out += struct.pack('<II', len(v), len(idx))
-        for p, normal, tex in zip(v, n, uv):
-            out += struct.pack('<8fBBH', float(p[0]), float(p[1]), float(p[2]),
-                               float(normal[0]), float(normal[1]), float(normal[2]),
-                               float(tex[0]), float(tex[1]), 0, 255, 0)
-        out += np.asarray(idx, dtype='<u2').tobytes()
-    return out
+def local_matrix(n):
+    if 'matrix' in n:
+        return np.array(n['matrix'], float).reshape(4, 4).T
+    x, y, z, w = n.get('rotation', [0, 0, 0, 1])
+    r = np.array([[1 - 2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)],
+                  [2*(x*y+z*w), 1 - 2*(x*x+z*z), 2*(y*z-x*w)],
+                  [2*(x*z-y*w), 2*(y*z+x*w), 1 - 2*(x*x+y*y)]])
+    m = np.eye(4)
+    m[:3, :3] = r * np.array(n.get('scale', [1, 1, 1]))
+    m[:3, 3] = n.get('translation', [0, 0, 0])
+    return m
 
 
-def write_single(path, chunks):
-    path.write_bytes(b'PPMESH01' + struct.pack('<I', 1) + write_lod(chunks, True))
+def normals_from_faces(v, f):
+    fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    n = np.zeros_like(v)
+    for k in range(3):
+        np.add.at(n, f[:, k], fn)
+    return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
 
 
-def write_pack(path, models, lod_count=1):
+def material_of(glb, prim):
+    m = glb.js.get('materials', [])
+    m = m[prim['material']] if 'material' in prim else {}
+    pbr = m.get('pbrMetallicRoughness', {})
+    spec = m.get('extensions', {}).get('KHR_materials_pbrSpecularGlossiness', {})
+    info = pbr.get('baseColorTexture') or spec.get('diffuseTexture')
+    factor = pbr.get('baseColorFactor') or spec.get('diffuseFactor') or [1, 1, 1, 1]
+    img = glb.image(info['index']) if info else None
+    return img, np.array(factor[:3], float), info or {}
+
+
+def load_parts(path):
+    """List of parts: dict(v, n, uv (top-left origin), f, img, factor)."""
+    g = Glb(path)
+    nodes = g.js.get('nodes', [])
+    world = {}
+
+    def walk(i, parent):
+        world[i] = parent @ local_matrix(nodes[i])
+        for c in nodes[i].get('children', []):
+            walk(c, world[i])
+
+    children = {c for n in nodes for c in n.get('children', [])}
+    scenes = g.js.get('scenes')
+    roots = scenes[g.js.get('scene', 0)]['nodes'] if scenes else [i for i in range(len(nodes)) if i not in children]
+    for r in roots:
+        walk(r, np.eye(4))
+
+    parts = []
+    for i, mat in list(world.items()):
+        node = nodes[i]
+        if 'mesh' not in node:
+            continue
+        for prim in g.js['meshes'][node['mesh']]['primitives']:
+            if prim.get('mode', 4) != 4:
+                continue
+            at = prim['attributes']
+            v = g.acc(at['POSITION']).astype(float)
+            f = (g.acc(prim['indices']).reshape(-1) if 'indices' in prim else np.arange(len(v))).astype(np.int64)
+            f = f[:len(f) // 3 * 3].reshape(-1, 3)
+            n = g.acc(at['NORMAL']).astype(float) if 'NORMAL' in at else normals_from_faces(v, f)
+            img, factor, info = material_of(g, prim)
+            tt = info.get('extensions', {}).get('KHR_texture_transform', {})
+            key = f"TEXCOORD_{tt.get('texCoord', info.get('texCoord', 0))}"
+            uv = g.acc(at[key]).astype(float) if key in at else np.zeros((len(v), 2))
+            if tt:
+                c, s = math.cos(tt.get('rotation', 0)), math.sin(tt.get('rotation', 0))
+                uv = uv * tt.get('scale', [1, 1])
+                uv = uv @ np.array([[c, -s], [s, c]]) + tt.get('offset', [0, 0])
+            # Skinned meshes are posed by their joints, not by the mesh node.
+            if 'skin' in node and 'JOINTS_0' in at:
+                skin = g.js['skins'][node['skin']]
+                ibm = (g.acc(skin['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1)
+                       if 'inverseBindMatrices' in skin else np.tile(np.eye(4), (len(skin['joints']), 1, 1)))
+                jm = np.stack([world[j] @ ibm[k] for k, j in enumerate(skin['joints'])])
+                w = g.acc(at['WEIGHTS_0']).astype(float)
+                w = w / np.maximum(w.sum(1, keepdims=True), 1e-8)
+                m = np.einsum('vk,vkij->vij', w, jm[g.acc(at['JOINTS_0']).astype(int)])
+            else:
+                m = np.broadcast_to(mat, (len(v), 4, 4))
+            v = np.einsum('vij,vj->vi', m[:, :3, :3], v) + m[:, :3, 3]
+            n = np.einsum('vij,vj->vi', np.linalg.pinv(m[:, :3, :3]).transpose(0, 2, 1), n)
+            n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+            if np.linalg.det(mat[:3, :3]) < 0 and 'skin' not in node:
+                f = f[:, ::-1]
+            if len(f):
+                parts.append(dict(v=v, n=n, uv=uv, f=f, img=img, factor=factor))
+    if not parts:
+        raise ValueError('no triangle geometry')
+    return parts
+
+
+def fit(parts, kind, yaw_deg):
+    def bounds():
+        a = np.concatenate([p['v'][np.unique(p['f'])] for p in parts])
+        return a.min(0), a.max(0)
+
+    lo, hi = bounds()
+    if yaw_deg is None:   # vehicles must be long along Z (front/back needs an override)
+        yaw_deg = 90 if kind == 'vehicles' and (hi - lo)[0] > (hi - lo)[2] else 0
+    c, s = math.cos(math.radians(yaw_deg)), math.sin(math.radians(yaw_deg))
+    r = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+    for p in parts:
+        p['v'], p['n'] = p['v'] @ r.T, p['n'] @ r.T
+    lo, hi = bounds()
+    ext = hi - lo
+    scale = 1.72 / max(ext[1], 1e-5) if kind == 'people' else 4.2 / max(ext[2], 1e-5)
+    shift = np.array([(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2])
+    for p in parts:
+        p['v'] = (p['v'] - shift) * scale
+
+
+def bake_atlas(models):
+    """One cell per part. Rewrites each part's UVs into atlas space."""
+    parts = [p for m in models for p in m]
+    grid = math.ceil(math.sqrt(len(parts)))
+    cell = ATLAS // grid
+    inner = cell - 2 * PAD
+    if inner < 16:
+        raise ValueError(f'too many materials for one atlas: {len(parts)}')
+    atlas = Image.new('RGBA', (ATLAS, ATLAS), (128, 128, 128, 255))
+    for i, p in enumerate(parts):
+        used = p['uv'][np.unique(p['f'])]
+        if p['img'] is None:
+            tile = np.full((inner, inner, 3), 255.0)
+            p['uv'] = np.full_like(p['uv'], 0.5)
+        else:
+            lo = np.floor(used.min(0) + 1e-4)
+            span = np.maximum(np.ceil(used.max(0) - 1e-4) - lo, 1)
+            if span.max() > MAX_REPEAT:
+                print(f'  WARNING: texture repeats {span.max():.0f}x, clamped to {MAX_REPEAT}x')
+                span = np.minimum(span, MAX_REPEAT)
+            nx, ny = int(span[0]), int(span[1])
+            one = p['img'].resize((max(inner // nx, 1), max(inner // ny, 1)), Image.LANCZOS)
+            rep = Image.new('RGB', (one.width * nx, one.height * ny))
+            for x in range(nx):
+                for y in range(ny):
+                    rep.paste(one, (x * one.width, y * one.height))
+            tile = np.asarray(rep.resize((inner, inner), Image.LANCZOS), float)
+            p['uv'] = np.clip((p['uv'] - lo) / span, 0, 1)
+        # glTF factors are linear, the texture is sRGB
+        tile = np.clip(tile * np.power(np.clip(p['factor'], 0, 1), 1 / 2.2), 0, 255).astype(np.uint8)
+        padded = np.pad(tile, ((PAD, PAD), (PAD, PAD), (0, 0)), mode='edge')
+        ox, oy = (i % grid) * cell, (i // grid) * cell
+        atlas.paste(Image.fromarray(padded, 'RGB'), (ox, oy))
+        p['uv'] = (np.array([ox + PAD, oy + PAD]) + p['uv'] * inner) / ATLAS
+    return atlas
+
+
+def simplify(part, target):
+    """Decimate one part; UVs and normals are re-projected from the source surface."""
+    v, f = part['v'], part['f']
+    if len(f) <= target:
+        return v, part['n'], part['uv'], f
+    import fast_simplification
+    wv, inv = np.unique(np.round(v, 5), axis=0, return_inverse=True)
+    wf = inv.reshape(-1)[f]
+    sv, sf = fast_simplification.simplify(wv.astype(np.float32), wf.astype(np.int32),
+                                          target_reduction=float(1 - target / len(f)))
+    sv, sf = sv.astype(float), sf.astype(np.int64)
+    _, src = cKDTree(v[f].mean(1)).query(sv[sf].mean(1))
+    tri = v[f[src]]
+    e0, e1 = tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
+    d00, d01, d11 = (e0*e0).sum(1), (e0*e1).sum(1), (e1*e1).sum(1)
+    den = np.maximum(d00*d11 - d01*d01, 1e-18)
+    out_v = sv[sf].reshape(-1, 3)
+    d = sv[sf] - tri[:, None, 0]
+    d20, d21 = (d * e0[:, None]).sum(2), (d * e1[:, None]).sum(2)
+    b1 = (d11[:, None]*d20 - d01[:, None]*d21) / den[:, None]
+    b2 = (d00[:, None]*d21 - d01[:, None]*d20) / den[:, None]
+    bary = np.clip(np.stack([1 - b1 - b2, b1, b2], 2), 0, 1)
+    bary /= np.maximum(bary.sum(2, keepdims=True), 1e-9)
+    uv = np.einsum('tck,tkj->tcj', bary, part['uv'][f[src]]).reshape(-1, 2)
+    n = np.einsum('tck,tkj->tcj', bary, part['n'][f[src]]).reshape(-1, 3)
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+    key = np.round(np.hstack([out_v, uv, n]), 5)
+    _, first, remap = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    return out_v[first], n[first], uv[first], remap.reshape(-1).reshape(-1, 3)
+
+
+def build_lod(parts, budget):
+    total = sum(len(p['f']) for p in parts)
+    vs, ns, uvs, fs, base = [], [], [], [], 0
+    for p in parts:
+        share = max(int(budget * len(p['f']) / total), 4)
+        v, n, uv, f = simplify(p, share)
+        used, remap = np.unique(f, return_inverse=True)
+        vs.append(v[used]); ns.append(n[used]); uvs.append(uv[used])
+        fs.append(remap.reshape(-1, 3) + base)
+        base += len(used)
+    if base > 65535:
+        raise ValueError(f'{base} vertices exceeds the 16-bit index limit')
+    return np.concatenate(vs), np.concatenate(ns), np.concatenate(uvs), np.concatenate(fs).reshape(-1)
+
+
+def write_lod(lod):
+    v, n, uv, idx = lod
+    rec = np.zeros(len(v), dtype=[('f', '<f4', 8), ('bone', 'u1'), ('weight', 'u1'), ('pad', '<u2')])
+    rec['f'] = np.hstack([v, n, uv])
+    rec['weight'] = 255   # bone 0: static, moved by the actor root only
+    return struct.pack('<II', len(v), len(idx)) + rec.tobytes() + idx.astype('<u2').tobytes()
+
+
+def write_pack(path, models):
     out = bytearray(b'PPPK0001' + struct.pack('<I', len(models)))
-    for chunks in models:
-        out += struct.pack('<I', lod_count)
-        lod = write_lod(chunks)
-        for _ in range(lod_count):
-            out += lod
+    for lods in models:
+        out += struct.pack('<I', len(lods))
+        for lod in lods:
+            out += write_lod(lod)
     path.write_bytes(out)
 
 
 def main():
     manifest = json.loads(MANIFEST.read_text(encoding='utf-8'))
-    converted = {'people': [], 'vehicles': []}
-    for group in ('people', 'vehicles'):
+    yaws = json.loads(OVERRIDES.read_text()) if OVERRIDES.is_file() else {}
+    (ASSETS / 'tex').mkdir(parents=True, exist_ok=True)
+    for group, budgets, pack, atlas_name in (
+            ('people', PEOPLE_FACES, 'human_pack.pppack', 'human_pack_atlas.png'),
+            ('vehicles', VEHICLE_FACES, 'vehicle_pack.pppack', 'vehicle_pack_atlas.png')):
+        models = []
         for rec in manifest.get(group, []):
-            src = ASSETS / rec['file']
-            if not src.is_file() or src.read_bytes()[:4] != b'glTF':
-                raise SystemExit(f'Missing/invalid GLB: {src}')
-            chunks = prepare(src, group)
-            converted[group].append(chunks)
-            rec['nativeMeshBytes'] = sum(len(write_lod([c])) for c in chunks)
-            print(f"Converted {group}: {rec['name']} ({sum(len(c[0]) for c in chunks):,} vertices)")
-    if not converted['people'] or not converted['vehicles']:
-        raise SystemExit('Need at least one converted person and one vehicle')
-    write_single(ASSETS / 'human_real.ppmesh', converted['people'][0])
-    write_pack(ASSETS / 'human_pack.pppack', converted['people'])
-    write_pack(ASSETS / 'vehicle_pack.pppack', converted['vehicles'], lod_count=3)
-    manifest['runtime_conversion'] = {
-        'format': 'PPMESH01 / PPPK0001',
-        'people_models': len(converted['people']),
-        'vehicle_models': len(converted['vehicles']),
-        'note': 'Converted from bundled GLB geometry for the custom OpenGL ES renderer; source GLBs retained.'
-    }
-    MANIFEST.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
-    for p in ('human_real.ppmesh', 'human_pack.pppack', 'vehicle_pack.pppack'):
-        f = ASSETS / p
-        if not f.is_file() or f.stat().st_size < 64:
-            raise SystemExit(f'Native mesh output invalid: {f}')
-        print(f'Wrote {f.relative_to(ROOT)}: {f.stat().st_size:,} bytes')
+            try:
+                parts = load_parts(ASSETS / rec['file'])
+                fit(parts, group, yaws.get(rec['name']))
+                models.append((rec, parts))
+            except Exception as e:
+                print(f"WARNING: skipped {rec['name']}: {e}")
+        if not models:
+            raise SystemExit(f'No usable {group} GLB')
+        bake_atlas([p for _, p in models]).save(ASSETS / 'tex' / atlas_name)
+        lods = []
+        for rec, parts in models:
+            lods.append([build_lod(parts, b) for b in budgets])
+            textured = sum(p['img'] is not None for p in parts)
+            print(f"{group}: {rec['name']} parts={len(parts)} textured={textured} "
+                  f"faces={[len(l[3]) // 3 for l in lods[-1]]}")
+        write_pack(ASSETS / pack, lods)
+        if group == 'people':
+            (ASSETS / 'human_real.ppmesh').write_bytes(
+                b'PPMESH01' + struct.pack('<I', 1) + write_lod(lods[0][0]))
+    print('Done')
+
 
 if __name__ == '__main__':
     main()

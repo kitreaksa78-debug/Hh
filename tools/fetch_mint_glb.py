@@ -111,6 +111,10 @@ def main():
         ranked.sort(key=lambda x: (-x[0], x[1][0].lower()))
         return [r for _, r in ranked[:limit]]
 
+    # Pack models replace car bodies only (moto/tuk-tuk are drawn by the engine) and are scaled to 4.2 m.
+    skip = ("motorcycle", "motorbike", "scooter", "bike", "bicycle", "tuk", "rickshaw", "bus", "wheel", "tire")
+    vehicles = [r for r in vehicles if not any(x in normalized(r[0]).split() for x in skip)]
+
     # Prefer broadly useful city traffic and pedestrian models.
     chosen_people = choose(people, ["asian", "delivery", "driver", "worker", "street", "casual"], 8)
     chosen_vehicles = choose(vehicles, ["sedan", "suv", "pickup", "tuk tuk", "tuk-tuk", "motorcycle", "scooter", "bus"], 8)

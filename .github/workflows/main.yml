@@ -58,7 +58,7 @@ jobs:
 
 
       - name: Install GLB conversion tools
-        run: python3 -m pip install --disable-pip-version-check numpy trimesh fast-simplification
+        run: python3 -m pip install --disable-pip-version-check numpy scipy pillow fast-simplification
 
       - name: Download Mint GLB models and convert for the game renderer
         run: |
@@ -66,6 +66,8 @@ jobs:
           python3 tools/convert_mint_glb.py
           test -s app/src/main/assets/human_pack.pppack
           test -s app/src/main/assets/vehicle_pack.pppack
+          test -s app/src/main/assets/tex/human_pack_atlas.png
+          test -s app/src/main/assets/tex/vehicle_pack_atlas.png
           test -s app/src/main/assets/models/mint/manifest.json
           test "$(find app/src/main/assets/models/mint -maxdepth 1 -name '*.glb' | wc -l)" -ge 2
           echo "Downloaded GLB source assets and generated runtime meshes:"
