@@ -611,6 +611,9 @@ class PhnomPenhRenderer(
         for (l in airplaneGpu.indices) {
             airplaneGpu[l].vbo = 0; airplaneGpu[l].ibo = 0; airplaneGpu[l].indexCount = 0
         }
+        val glVersion = GLES30.glGetString(GLES30.GL_VERSION) ?: "unknown"
+        val glRenderer = GLES30.glGetString(GLES30.GL_RENDERER) ?: "unknown"
+        Log.i(TAG, "OpenGL surface created. version=$glVersion renderer=$glRenderer")
         GLES30.glClearColor(0.08f, 0.11f, 0.16f, 1f)
     }
 
@@ -736,8 +739,10 @@ class PhnomPenhRenderer(
         humanTex = loadTextureAsset("tex/human_diffuse.png", true)
         readAssetOrNull("human_real.ppmesh")?.let { charRig.loadRealMesh(it) }
         humanPackTex = loadTextureAsset("tex/human_pack_atlas.png", true)
+        if (humanPackTex == 0) humanPackTex = actorTex
         readAssetOrNull("human_pack.pppack")?.let { charRig.loadRealPack(it) }
         vehPackTex = loadTextureAsset("tex/vehicle_pack_atlas.png", true)
+        if (vehPackTex == 0) vehPackTex = carTex
         readAssetOrNull("vehicle_pack.pppack")?.let { loadVehiclePack(it) }
 
         val bufs = IntArray(6)
@@ -901,7 +906,7 @@ class PhnomPenhRenderer(
                     initGameAndGl()
                 } catch (t: Throwable) {
                     Log.e(TAG, "initGameAndGl failed", t)
-                    onReadyChanged(false, t.message ?: "Initialization failed")
+                    onReadyChanged(false, "INIT_ERROR: ${t.javaClass.simpleName}: ${t.message ?: "no message"}")
                     false
                 }
                 if (!ok) {
@@ -934,7 +939,7 @@ class PhnomPenhRenderer(
                     Log.e(TAG, "Static world build failed", t)
                     failed = true
                     initStep = -1
-                    onReadyChanged(false, t.message ?: "World build failed")
+                    onReadyChanged(false, "WORLD_BUILD_ERROR: ${t.javaClass.simpleName}: ${t.message ?: "no message"}")
                 }
                 GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
                 return
