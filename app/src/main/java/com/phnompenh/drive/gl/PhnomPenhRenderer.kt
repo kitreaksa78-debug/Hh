@@ -1519,9 +1519,13 @@ class PhnomPenhRenderer(
             if (dist > 78f) continue
             renderedPeds++
             val lod = if (dist < 14f) MeshLODLevel.LOD0 else if (dist < 38f) MeshLODLevel.LOD1 else MeshLODLevel.LOD2
-            val st = if (p.running || p.speed > 2.4f) CharAnimState.RUN else CharAnimState.WALK
+            val st = if (p.waiting || p.knockTime > 0f) CharAnimState.IDLE else if (p.running || p.speed > 2.4f) CharAnimState.RUN else CharAnimState.WALK
             val pGroundY = game.map.roadSurfaceY(p.x, p.z)
-            val pRoot = M4.translate(p.x, pGroundY, p.z) * M4.rotY(p.heading)
+            val pRoot = if (p.knockTime > 0f) {
+                M4.translate(p.x, pGroundY + 0.18f, p.z) * (M4.rotY(p.heading) * M4.rotX(-1.5708f))
+            } else {
+                M4.translate(p.x, pGroundY, p.z) * M4.rotY(p.heading)
+            }
             charRig.emitPosedMesh(charBatch, lod, st, p.phase, pRoot, p.variant)
         }
 

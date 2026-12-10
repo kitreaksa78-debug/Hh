@@ -14,8 +14,8 @@ ASSETS = ROOT / 'app/src/main/assets'
 MANIFEST = ASSETS / 'models/mint/manifest.json'
 OVERRIDES = ROOT / 'tools/model_overrides.json'   # {"Model Name": yaw_degrees}
 ATLAS, PAD, MAX_REPEAT = 2048, 8, 4
-PEOPLE_FACES = (2500,)                  # all pedestrians are rebuilt on the CPU every frame
-VEHICLE_FACES = (12000, 5000, 1500)     # LOD0..2
+PEOPLE_FACES = (9000, 2500, 900)        # player / near / far; rebuilt on the CPU every frame
+VEHICLE_FACES = (16000, 6000, 1800)     # LOD0..2
 CTYPE = {5120: 'i1', 5121: 'u1', 5122: '<i2', 5123: '<u2', 5125: '<u4', 5126: '<f4'}
 NCOMP = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
 
@@ -261,12 +261,36 @@ def simplify(part, target):
     return out_v[first], n[first], uv[first], remap.reshape(-1).reshape(-1, 3)
 
 
+def smooth_normals(v, n, f, crease=0.35):
+    """Average normals across welded positions, keeping edges sharper than ~70 degrees."""
+    _, weld = np.unique(np.round(v, 4), axis=0, return_inverse=True)
+    weld = weld.reshape(-1)
+    avg = normals_from_faces(v[np.unique(weld, return_index=True)[1]], weld[f])[weld]
+    keep = (avg * n).sum(1) > crease
+    return np.where(keep[:, None], avg, n)
+
+
+def limb_weights(v):
+    """Bone ids used by CharacterRig: 1/2 left/right arm, 3/4 left/right leg (+X is left)."""
+    x, y = v[:, 0], v[:, 1]
+    arm = (np.abs(x) > 0.21) & (y > 0.65) & (y < 1.45)
+    leg = ~arm & (y < 0.92)
+    bone = np.zeros(len(v), np.uint8)
+    weight = np.zeros(len(v))
+    bone[arm] = np.where(x[arm] > 0, 1, 2)
+    weight[arm] = np.clip((np.abs(x[arm]) - 0.21) / 0.07, 0, 1)
+    bone[leg] = np.where(x[leg] > 0, 3, 4)
+    weight[leg] = np.clip((0.92 - y[leg]) / 0.16, 0, 1)
+    return bone, np.round(weight * 255).astype(np.uint8)
+
+
 def build_lod(parts, budget):
     total = sum(len(p['f']) for p in parts)
     vs, ns, uvs, fs, base = [], [], [], [], 0
     for p in parts:
         share = max(int(budget * len(p['f']) / total), 4)
         v, n, uv, f = simplify(p, share)
+        n = smooth_normals(v, n, f)
         used, remap = np.unique(f, return_inverse=True)
         vs.append(v[used]); ns.append(n[used]); uvs.append(uv[used])
         fs.append(remap.reshape(-1, 3) + base)
@@ -276,20 +300,23 @@ def build_lod(parts, budget):
     return np.concatenate(vs), np.concatenate(ns), np.concatenate(uvs), np.concatenate(fs).reshape(-1)
 
 
-def write_lod(lod):
+def write_lod(lod, human=False):
     v, n, uv, idx = lod
     rec = np.zeros(len(v), dtype=[('f', '<f4', 8), ('bone', 'u1'), ('weight', 'u1'), ('pad', '<u2')])
     rec['f'] = np.hstack([v, n, uv])
-    rec['weight'] = 255   # bone 0: static, moved by the actor root only
+    if human:
+        rec['bone'], rec['weight'] = limb_weights(v)
+    else:
+        rec['weight'] = 255
     return struct.pack('<II', len(v), len(idx)) + rec.tobytes() + idx.astype('<u2').tobytes()
 
 
-def write_pack(path, models):
+def write_pack(path, models, human=False):
     out = bytearray(b'PPPK0001' + struct.pack('<I', len(models)))
     for lods in models:
         out += struct.pack('<I', len(lods))
         for lod in lods:
-            out += write_lod(lod)
+            out += write_lod(lod, human)
     path.write_bytes(out)
 
 
@@ -317,10 +344,10 @@ def main():
             textured = sum(p['img'] is not None for p in parts)
             print(f"{group}: {rec['name']} parts={len(parts)} textured={textured} "
                   f"faces={[len(l[3]) // 3 for l in lods[-1]]}")
-        write_pack(ASSETS / pack, lods)
+        write_pack(ASSETS / pack, lods, group == 'people')
         if group == 'people':
             (ASSETS / 'human_real.ppmesh').write_bytes(
-                b'PPMESH01' + struct.pack('<I', 1) + write_lod(lods[0][0]))
+                b'PPMESH01' + struct.pack('<I', 1) + write_lod(lods[0][0], True))
     print('Done')
 
 
