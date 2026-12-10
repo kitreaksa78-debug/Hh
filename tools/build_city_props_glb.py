@@ -52,8 +52,9 @@ def cyl(r0, r1, h, seg=14, cx=0.0, cy=0.0, cz=0.0):
         j = (i + 1) % seg
         f.append((i, j, seg + j))
         f.append((i, seg + j, seg + i))
-    f.append(tuple(range(seg - 1, -1, -1)))
-    f.append(tuple(range(seg, 2 * seg)))
+    for i in range(1, seg - 1):
+        f.append((0, i + 1, i))
+        f.append((seg, seg + i, seg + i + 1))
     return np.asarray(v, float), np.asarray(f, np.int64)
 
 
@@ -189,8 +190,6 @@ def p_utility_pole():
 
 
 def p_barrier():
-    parts = [(box(1.90, 0.55, 0.50, 0, 0.275, 0), CONCRETE)]
-    parts.append((move(box(1.90, 0.45, 0.30, 0, 0.78, 0), CONCRETE),))
     parts = [(box(1.90, 0.55, 0.50, 0, 0.275, 0), CONCRETE),
              (move(box(1.90, 0.48, 0.28), 0, 0.79, 0), CONCRETE),
              (move(box(1.90, 0.08, 0.52), 0, 0.05, 0), (0.52, 0.51, 0.48))]
