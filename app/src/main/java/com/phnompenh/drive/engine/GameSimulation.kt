@@ -134,6 +134,14 @@ class Game {
     val peds = ArrayList<Pedestrian>()
     val planes = ArrayList<Airplane>()
 
+    /** The aircraft the player can actually board, taxi and fly. */
+    val playerPlane = Airplane()
+
+    @JvmField var inPlane: Boolean = false
+    @JvmField var planeSpeed: Float = 0f
+    @JvmField var planePitch: Float = 0f
+    @JvmField var planeBank: Float = 0f
+
     val roadGraph = RoadGraph(map)
     @Volatile @JvmField var activeRoute: ActiveRoute? = null
     @Volatile @JvmField var routeWaypointIdx: Int = 0
@@ -235,6 +243,7 @@ class Game {
         planes.add(Airplane(0f, 108f, 0f, 0f, -0.15f, 580f, 0.2f, 0.055f, 0f, 0f))
         planes.add(Airplane(0f, 142f, 0f, 0f, 0.14f, 820f, 2.3f, -0.042f, 220f, -150f))
         planes.add(Airplane(0f, 178f, 0f, 0f, -0.12f, 1080f, 4.4f, 0.036f, -220f, 180f))
+        parkAirportPlane()
         spawnPeds(96)
         return true
     }
@@ -259,6 +268,8 @@ class Game {
     }
 
     fun teleportToLatLon(lat: Double, lon: Double, preferOnFoot: Boolean = true, headingOverride: Float? = null) {
+        inPlane = false
+        planeSpeed = 0f
         val xz = FloatArray(2)
         map.worldFromLatLon(lat, lon, xz)
         var tx = clampf(xz[0], map.minX - 600f, map.maxX + 100f)
@@ -1130,6 +1141,7 @@ class Game {
 
     fun nearVehicle(maxDist: Float = 6f): Boolean {
         if (!onFoot) return true
+        if (nearPlane(max(maxDist, 18f))) return true
         val maxD2 = maxDist * maxDist
         val dCar2 = (px - carX) * (px - carX) + (pz - carZ) * (pz - carZ)
         if (dCar2 <= maxD2) return true
@@ -1178,9 +1190,136 @@ class Game {
         pz = clampf(pz, map.minZ - 650f, map.maxZ + 120f)
     }
 
+    /* ------------------------------------------------------------------
+     * Flyable aircraft
+     * ------------------------------------------------------------------ */
+
+    private fun parkAirportPlane() {
+        val p = playerPlane
+        p.x = map.runwayAX
+        p.z = map.runwayAZ + 180f
+        p.y = map.roadSurfaceY(p.x, p.z) + 3.4f
+        p.heading = map.airportHeading
+        p.bank = 0f
+        p.orbitR = 0f
+        p.omega = 0f
+        p.centerX = p.x
+        p.centerZ = p.z
+        if (!planes.contains(p)) planes.add(p)
+    }
+
+    fun nearPlane(maxDist: Float = 18f): Boolean {
+        val dx = px - playerPlane.x
+        val dz = pz - playerPlane.z
+        return dx * dx + dz * dz <= maxDist * maxDist
+    }
+
+    private fun groundY(p: Airplane): Float = map.roadSurfaceY(p.x, p.z) + 3.4f
+
+    private fun boardPlane() {
+        val p = playerPlane
+        inPlane = true
+        onFoot = false
+        px = p.x
+        pz = p.z
+        py = p.y
+        heading = p.heading
+        speed = 0f
+        planeSpeed = 0f
+        planePitch = 0f
+        planeBank = 0f
+        camFov = 0.95f
+        currentStreetName = "ព្រលានយន្តហោះ"
+    }
+
+    private fun leavePlane() {
+        val p = playerPlane
+        inPlane = false
+        onFoot = true
+        speed = 0f
+        planeSpeed = 0f
+        planePitch = 0f
+        val rightX = -cos(p.heading)
+        val rightZ = sin(p.heading)
+        px = p.x + rightX * 10f
+        pz = p.z + rightZ * 10f
+        py = map.roadSurfaceY(px, pz)
+        heading = p.heading
+        if (p.y < groundY(p)) p.y = groundY(p)
+        camFov = 0.80f
+    }
+
+    private fun updatePlayerPlane(dt: Float, steerIn: Float, moveYIn: Float, throttleIn: Float, brakeIn: Float) {
+        val p = playerPlane
+        val g = groundY(p)
+        val liftSpeed = 46f
+
+        if (throttleIn > 0.05f) {
+            planeSpeed += 30f * throttleIn * dt
+        } else if (brakeIn > 0.05f) {
+            planeSpeed -= (if (p.y > g + 2f) 18f else 42f) * brakeIn * dt
+        } else {
+            planeSpeed -= 1.6f * dt
+        }
+        planeSpeed = clampf(planeSpeed, 0f, 96f)
+
+        val turnAuthority = 0.30f + clampf(planeSpeed / 70f, 0f, 1f) * 1.25f
+        p.heading -= steerIn * turnAuthority * dt
+        planeBank = lerpf(planeBank, -steerIn * 0.62f, clampf(dt * 3f, 0f, 1f))
+        p.bank = planeBank
+        planePitch = approach(planePitch, clampf(moveYIn, -1f, 1f) * 0.42f, dt * 2.4f)
+
+        val fwdX = sin(p.heading)
+        val fwdZ = cos(p.heading)
+        p.x += fwdX * planeSpeed * dt
+        p.z += fwdZ * planeSpeed * dt
+
+        if (planeSpeed > liftSpeed) {
+            val climb = (planeSpeed - liftSpeed) * 0.42f + planePitch * planeSpeed * 1.35f
+            p.y += climb * dt
+        } else {
+            p.y -= 9f * dt
+        }
+        if (p.y < g) p.y = g
+        if (p.y > 1400f) p.y = 1400f
+
+        p.x = clampf(p.x, map.minX - 2500f, map.maxX + 2500f)
+        p.z = clampf(p.z, map.minZ - 2500f, map.maxZ + 2500f)
+
+        px = p.x
+        pz = p.z
+        py = p.y
+        heading = p.heading
+        speed = planeSpeed
+        carHeading = p.heading
+        distanceDriven += planeSpeed * dt
+
+        timeOfDay += dt * (24f / 1440f)
+        if (timeOfDay >= 24f) timeOfDay -= 24f
+        updateTraffic(dt)
+        updatePeds(dt)
+        updatePlanes(dt)
+
+        val back = 24f + planeSpeed * 0.22f
+        val height = p.y + 9f + planeSpeed * 0.02f
+        camX = lerpf(camX, p.x - fwdX * back, clampf(dt * 3.4f, 0f, 1f))
+        camZ = lerpf(camZ, p.z - fwdZ * back, clampf(dt * 3.4f, 0f, 1f))
+        camY = lerpf(camY, height, clampf(dt * 3f, 0f, 1f))
+        camYaw += angleDelta(camYaw, p.heading) * clampf(dt * 4f, 0f, 1f)
+        camFov = lerpf(camFov, 0.92f + clampf(planeSpeed / 96f, 0f, 1f) * 0.16f, clampf(dt * 2f, 0f, 1f))
+
+        if (!p.x.isFinite() || !p.y.isFinite() || !p.z.isFinite() || !planeSpeed.isFinite()) {
+            p.x = map.runwayAX
+            p.z = map.runwayAZ + 180f
+            p.y = g
+            planeSpeed = 0f
+        }
+    }
+
     private fun updatePlanes(dt: Float) {
         for (i in planes.indices) {
             val a = planes[i]
+            if (a === playerPlane) continue
             a.orbitAngle += a.omega * dt
             a.x = a.centerX + cos(a.orbitAngle) * a.orbitR
             a.z = a.centerZ + sin(a.orbitAngle) * a.orbitR
@@ -1249,7 +1388,11 @@ class Game {
         elapsed += dt
 
         if (rawIn.enterExit) {
-            if (!onFoot) {
+            if (inPlane) {
+                leavePlane()
+            } else if (onFoot && nearPlane(18f)) {
+                boardPlane()
+            } else if (!onFoot) {
                 carX = px
                 carZ = pz
                 carHeading = heading
@@ -1296,6 +1439,11 @@ class Game {
         }
 
         steerSmooth = approach(steerSmooth, clampf(steerIn, -1f, 1f), dt * 7f)
+
+        if (inPlane) {
+            updatePlayerPlane(dt, steerSmooth, moveYIn, throttleIn, brakeIn)
+            return
+        }
 
         if (onFoot) {
             heading -= steerSmooth * 2.6f * dt

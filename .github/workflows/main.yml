@@ -2,7 +2,7 @@ name: Build Hh Android APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, appjet ]
   workflow_dispatch:
 
 permissions:
