@@ -2055,7 +2055,7 @@ class PhnomPenhRenderer(
                     continue
                 }
             }
-            if (p.kind == PropKind.LAMP && glbLamps.isNotEmpty() && dist2 <= 105f * 105f) {
+            if (p.kind == PropKind.STREET_LAMP && glbLamps.isNotEmpty() && dist2 <= 105f * 105f) {
                 val lg = pickGlb(glbLamps, i)
                 if (lg != null) {
                     val lm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
