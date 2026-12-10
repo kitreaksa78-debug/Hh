@@ -95,8 +95,13 @@ def vehicle_class(name, hint=""):
             return "sedan"
     return "unknown"
 
-TREE_WORDS = ("tree", "palm", "plant", "vegetation", "foliage", "nature")
-TREE_EXCLUDE = ("stump", "log", "logs", "christmas", "dead", "burnt", "firewood", "house", "treehouse")
+TREE_WORDS = ("tree", "palm", "pine", "oak", "birch", "maple", "willow", "bamboo", "coconut", "banyan", "cypress", "spruce", "cedar")
+TREE_EXCLUDE = (
+    "crystal", "gem", "agave", "aloe", "cactus", "succulent", "mushroom", "fungus",
+    "rock", "stone", "coral", "lily", "flower", "pot", "potted", "planter", "vase",
+    "stump", "log", "logs", "christmas", "dead", "burnt", "firewood", "house", "treehouse",
+    "sapling", "seedling", "bonsai", "bush", "shrub", "grass", "fern"
+)
 
 def main():
     catalog = None
@@ -168,9 +173,9 @@ def main():
             continue
         nt = tokens(name)
         ct = tokens(cat + " " + page)
-        if any(x in nt for x in TREE_EXCLUDE):
+        if any(x in nt for x in TREE_EXCLUDE) or any(x in ct for x in ("crystal", "rock", "mushroom", "cactus")):
             continue
-        if any(w in nt for w in TREE_WORDS) or any(w in ct for w in ("tree", "trees", "plant", "plants", "vegetation", "nature")):
+        if any(w in nt for w in TREE_WORDS) or any(w in ct for w in ("tree", "trees")):
             tree_seen.add(url)
             trees.append((name, url, d))
     palms = [r for r in trees if "palm" in tokens(r[0])]

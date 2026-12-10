@@ -16,7 +16,8 @@ object PropKind {
     const val BENCH = 7
     const val SHOP_SIGN = 8
     const val PALM_TREE = 9
-    const val COUNT = 10
+    const val GRASS_TUFT = 10
+    const val COUNT = 11
 }
 
 class PropInstance(
@@ -105,6 +106,32 @@ class EnvironmentMeshLibrary {
             grp.lods[l].computeBounds()
         }
         grp.collision = CollisionBox(V3(0f, 3f, 0f), V3(0.32f, 3f, 0.32f))
+    }
+
+    private fun buildGrassTuftLODs(grp: LODGroup) {
+        grp.name = "GrassTuft3D"
+        grp.lodDistances[0] = 28f; grp.lodDistances[1] = 60f; grp.lodDistances[2] = 95f
+        val gDark = Materials.foliage(V3(0.13f, 0.38f, 0.11f))
+        val gMid = Materials.foliage(V3(0.18f, 0.49f, 0.15f))
+        val gTip = Materials.foliage(V3(0.25f, 0.58f, 0.18f))
+        for (l in 0 until MeshLODLevel.LOD_COUNT) {
+            val mb = MeshBuilder(grp.lods[l])
+            val blades = when (l) { 0 -> 12; 1 -> 7; 2 -> 4; else -> 3 }
+            for (i in 0 until blades) {
+                val ang = i * (TWO_PI_F / blades) + (i % 3) * 0.21f
+                val rad = if (i % 3 == 0) 0.04f else if (i % 3 == 1) 0.14f else 0.24f
+                val lean = 0.22f + (i % 4) * 0.12f
+                val bh = 0.28f + (i % 3) * 0.11f
+                val bw = 0.045f
+                val mat = when (i % 3) { 0 -> gDark; 1 -> gMid; else -> gTip }
+                mb.setMaterial(mat)
+                val ox = kotlin.math.cos(ang) * rad
+                val oz = kotlin.math.sin(ang) * rad
+                val xf = M4.translate(ox, 0f, oz) * (M4.rotY(-ang + 1.5707963f) * M4.rotX(lean))
+                mb.addBox(V3(0f, bh * 0.5f, 0f), V3(bw, bh, 0.025f), xf)
+            }
+            grp.lods[l].computeBounds()
+        }
     }
 
     private fun buildStreetLampLODs(grp: LODGroup) {
@@ -314,6 +341,7 @@ class EnvironmentMeshLibrary {
         buildBenchLODs(props[PropKind.BENCH])
         buildShopSignLODs(props[PropKind.SHOP_SIGN])
         buildPalmTreeLODs(props[PropKind.PALM_TREE])
+        buildGrassTuftLODs(props[PropKind.GRASS_TUFT])
         buildAirplaneLODs(airplane)
     }
 
@@ -483,6 +511,82 @@ class EnvironmentMeshLibrary {
                 val bzp = kotlin.math.sin(ang) * br
                 if (!map.isOnRoad(bxp, bzp, 1.5f)) {
                     outProps.add(PropInstance(PropKind.BENCH, V3(bxp, 0f, bzp), ang + PI_F * 0.5f, 1f))
+                }
+            }
+        }
+
+        // Roadside grass tufts along boulevards and residential streets
+        for (ri in map.roads.indices) {
+            val r = map.roads[ri]
+            if (r.ptCount < 2 || r.cls > RoadClass.RESIDENTIAL) continue
+            val roadHalfW = map.roadWidth(r.cls) * 0.5f
+            for (pi in 0 until r.ptCount - 1) {
+                val i0 = r.firstPt + pi
+                val i1 = i0 + 1
+                val ax = map.roadPtsX[i0]; val az = map.roadPtsZ[i0]
+                val bx = map.roadPtsX[i1]; val bz = map.roadPtsZ[i1]
+                val dx = bx - ax; val dz = bz - az
+                val segLen = sqrt(dx * dx + dz * dz)
+                if (segLen < 8f) continue
+                val nx = -dz / segLen
+                val nz = dx / segLen
+                val grassStep = if (r.cls <= RoadClass.SECONDARY) 10f else 18f
+                val gn = (segLen / grassStep).toInt()
+                for (k in 0 until gn) {
+                    if (rnd() > 0.72f) continue
+                    val t = (k + rnd()) / max(1, gn)
+                    val px = lerpf(ax, bx, t)
+                    val pz = lerpf(az, bz, t)
+                    val side = if (((k + ri) and 1) != 0) 1f else -1f
+                    val off = roadHalfW + 1.15f + rnd() * 1.4f
+                    val gx = px + nx * off * side
+                    val gz = pz + nz * off * side
+                    if (!insideAnyBuilding(map, gx, gz, 0.9f, tmp) && !map.isOnRoad(gx, gz, 0.45f) && !map.inWater(gx, gz)) {
+                        outProps.add(PropInstance(PropKind.GRASS_TUFT, V3(gx, 0f, gz), rnd() * 6.28f, 0.85f + rnd() * 0.65f))
+                    }
+                }
+            }
+        }
+
+        // Lush park grass, palms, shade trees, benches, and park lamps in Phnom Penh's major parks
+        val parkCenters = arrayOf(
+            doubleArrayOf(11.55638, 104.92821, 38.0, 80.0, 6.0),  // Independence Monument roundabout lawn
+            doubleArrayOf(11.55656, 104.93086, 42.0, 95.0, 14.0), // Neak Banh Tuek Park
+            doubleArrayOf(11.55860, 104.93290, 68.0, 160.0, 26.0),// Wat Botum Park
+            doubleArrayOf(11.56480, 104.93280, 54.0, 110.0, 18.0),// Royal Palace / Sisowath Quay Riverfront Park
+            doubleArrayOf(11.57610, 104.92310, 48.0, 95.0, 18.0), // Wat Phnom Park
+            doubleArrayOf(11.55580, 104.93580, 64.0, 140.0, 22.0),// Samdech Hun Sen Park (NagaWorld)
+            doubleArrayOf(11.57180, 104.91460, 36.0, 65.0, 12.0), // Two Deer Park (Kdan Pi)
+            doubleArrayOf(11.55860, 104.91220, 58.0, 75.0, 12.0)  // Olympic Stadium Lawns
+        )
+        val parkXZ = FloatArray(2)
+        for (pk in parkCenters) {
+            map.worldFromLatLon(pk[0], pk[1], parkXZ)
+            val rad = pk[2].toFloat()
+            val grassCount = pk[3].toInt()
+            val treeCount = pk[4].toInt()
+            for (i in 0 until grassCount) {
+                val ang = rnd() * TWO_PI_F
+                val dist = 12f + sqrt(rnd()) * (rad - 12f)
+                val gx = parkXZ[0] + kotlin.math.cos(ang) * dist
+                val gz = parkXZ[1] + kotlin.math.sin(ang) * dist
+                if (!insideAnyBuilding(map, gx, gz, 1.0f, tmp) && !map.isOnRoad(gx, gz, 0.65f) && !map.inWater(gx, gz)) {
+                    outProps.add(PropInstance(PropKind.GRASS_TUFT, V3(gx, 0f, gz), rnd() * 6.28f, 0.95f + rnd() * 0.75f))
+                }
+            }
+            for (i in 0 until treeCount) {
+                val ang = i * (TWO_PI_F / max(1, treeCount)) + rnd() * 0.35f
+                val dist = 16f + rnd() * (rad - 18f)
+                val tx = parkXZ[0] + kotlin.math.cos(ang) * dist
+                val tz = parkXZ[1] + kotlin.math.sin(ang) * dist
+                if (!insideAnyBuilding(map, tx, tz, 2.2f, tmp) && !map.isOnRoad(tx, tz, 1.4f) && !map.inWater(tx, tz)) {
+                    val pKind = if (i % 3 == 0) PropKind.PALM_TREE else PropKind.TREE
+                    outProps.add(PropInstance(pKind, V3(tx, 0f, tz), rnd() * 6.28f, 0.90f + rnd() * 0.35f))
+                    if (i % 3 == 1) {
+                        outProps.add(PropInstance(PropKind.BENCH, V3(tx + 2.2f, 0f, tz), ang + PI_F * 0.5f, 1f))
+                    } else if (i % 4 == 2) {
+                        outProps.add(PropInstance(PropKind.STREET_LAMP, V3(tx - 2.0f, 0f, tz), ang, 1f))
+                    }
                 }
             }
         }

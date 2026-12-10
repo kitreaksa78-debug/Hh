@@ -100,7 +100,15 @@ object PlaceCatalog {
         CuratedPlaceSpec("សារមន្ទីរទួលស្លែង • Tuol Sleng (S-21)", "St 113, Boeung Keng Kang 3", 11.54940, 104.91755, PlaceCategory.LANDMARK),
         CuratedPlaceSpec("ផ្សារទួលទំពូង • Russian Market", "St 163 & St 440, TTP", 11.54065, 104.91435, PlaceCategory.MARKET),
         CuratedPlaceSpec("ផ្សាររាត្រី • Phnom Penh Night Market", "Sisowath Quay & St 106", 11.57405, 104.92865, PlaceCategory.MARKET),
-        CuratedPlaceSpec("ផ្សារអូរឫស្សី • Orussey Market", "St 182 & St 141", 11.56370, 104.91715, PlaceCategory.MARKET)
+        CuratedPlaceSpec("ផ្សារអូរឫស្សី • Orussey Market", "St 182 & St 141", 11.56370, 104.91715, PlaceCategory.MARKET),
+        CuratedPlaceSpec("វិមានមិត្តភាព • Friendship Monument", "Wat Botum Park, Daun Penh", 11.55820, 104.93330, PlaceCategory.LANDMARK),
+        CuratedPlaceSpec("ប្រៃសណីយ៍កម្ពុជា • Phnom Penh Post Office", "St 13 & St 102, Wat Phnom", 11.57620, 104.92620, PlaceCategory.LANDMARK),
+        CuratedPlaceSpec("សាលាឆទានមាត់ទន្លេ • Riverfront Pavilion", "Sisowath Quay Park", 11.56480, 104.93320, PlaceCategory.LANDMARK),
+        CuratedPlaceSpec("សួននាគបាញ់ទឹក • Neak Banh Tuek Park", "Preah Sihanouk Blvd", 11.55656, 104.93086, PlaceCategory.LANDMARK),
+        CuratedPlaceSpec("សួនសម្តេចហ៊ុនសែន • Samdech Hun Sen Park", "Tonle Bassac & NagaWorld", 11.55580, 104.93580, PlaceCategory.LANDMARK),
+        CuratedPlaceSpec("រដ្ឋសភា • National Assembly", "Samdech Techo Hun Sen St", 11.55420, 104.93550, PlaceCategory.LANDMARK),
+        CuratedPlaceSpec("សួនក្តាន់ពីរ • Two Deer Park (Kdan Pi)", "Russian Confed Blvd", 11.57180, 104.91460, PlaceCategory.LANDMARK),
+        CuratedPlaceSpec("នាឡិកាវត្តភ្នំ • Wat Phnom Giant Clock", "Wat Phnom Park", 11.57505, 104.92310, PlaceCategory.LANDMARK)
     )
 
     fun buildFromMap(map: MapData): List<PlaceEntry> {

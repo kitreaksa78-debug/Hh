@@ -558,29 +558,47 @@ class CharacterRig {
 
         when (state) {
             CharAnimState.WALK -> {
-                pelvisOffY = abs(s) * 0.035f
-                ry[BoneId.SPINE] = s * 0.08f
-                rx[BoneId.L_THIGH] = s * 0.52f
-                rx[BoneId.R_THIGH] = -s * 0.52f
-                rx[BoneId.L_SHIN] = max(0f, -c) * 0.55f
-                rx[BoneId.R_SHIN] = max(0f, c) * 0.55f
-                rx[BoneId.L_UPPER_ARM] = -s * 0.44f
-                rx[BoneId.R_UPPER_ARM] = s * 0.44f
-                rx[BoneId.L_FOREARM] = -0.25f - max(0f, -s) * 0.25f
-                rx[BoneId.R_FOREARM] = -0.25f - max(0f, s) * 0.25f
+                // Natural human gait: double-frequency vertical bounce, hip sway/yaw, knee bend, ankle push-off, counter-swinging arms
+                pelvisOffY = -0.025f + abs(s) * 0.042f
+                rz[BoneId.PELVIS] = s * 0.035f
+                ry[BoneId.PELVIS] = -s * 0.075f
+                rx[BoneId.SPINE] = 0.04f
+                ry[BoneId.SPINE] = s * 0.06f
+                ry[BoneId.CHEST] = s * 0.11f
+                ry[BoneId.HEAD] = -s * 0.06f
+                rx[BoneId.HEAD] = -0.02f
+                rx[BoneId.L_THIGH] = s * 0.56f
+                rx[BoneId.R_THIGH] = -s * 0.56f
+                rx[BoneId.L_SHIN] = 0.08f + max(0f, -c) * 0.68f
+                rx[BoneId.R_SHIN] = 0.08f + max(0f, c) * 0.68f
+                rx[BoneId.L_FOOT] = -s * 0.24f - max(0f, c) * 0.18f
+                rx[BoneId.R_FOOT] = s * 0.24f - max(0f, -c) * 0.18f
+                rx[BoneId.L_UPPER_ARM] = -s * 0.48f
+                rx[BoneId.R_UPPER_ARM] = s * 0.48f
+                rz[BoneId.L_UPPER_ARM] = -0.05f
+                rz[BoneId.R_UPPER_ARM] = 0.05f
+                rx[BoneId.L_FOREARM] = -0.22f - max(0f, -s) * 0.34f
+                rx[BoneId.R_FOREARM] = -0.22f - max(0f, s) * 0.34f
             }
             CharAnimState.RUN -> {
-                pelvisOffY = abs(s) * 0.07f
+                pelvisOffY = -0.04f + abs(s) * 0.085f
+                rz[BoneId.PELVIS] = s * 0.045f
+                ry[BoneId.PELVIS] = -s * 0.11f
                 rx[BoneId.SPINE] = 0.16f
                 rx[BoneId.CHEST] = 0.10f
-                rx[BoneId.L_THIGH] = s * 0.92f
-                rx[BoneId.R_THIGH] = -s * 0.92f
-                rx[BoneId.L_SHIN] = 0.25f + max(0f, -c) * 0.95f
-                rx[BoneId.R_SHIN] = 0.25f + max(0f, c) * 0.95f
-                rx[BoneId.L_UPPER_ARM] = -s * 0.85f
-                rx[BoneId.R_UPPER_ARM] = s * 0.85f
-                rx[BoneId.L_FOREARM] = -0.95f
-                rx[BoneId.R_FOREARM] = -0.95f
+                ry[BoneId.CHEST] = s * 0.15f
+                ry[BoneId.HEAD] = -s * 0.08f
+                rx[BoneId.HEAD] = -0.18f
+                rx[BoneId.L_THIGH] = s * 0.96f
+                rx[BoneId.R_THIGH] = -s * 0.96f
+                rx[BoneId.L_SHIN] = 0.24f + max(0f, -c) * 1.05f
+                rx[BoneId.R_SHIN] = 0.24f + max(0f, c) * 1.05f
+                rx[BoneId.L_FOOT] = -s * 0.32f - max(0f, c) * 0.22f
+                rx[BoneId.R_FOOT] = s * 0.32f - max(0f, -c) * 0.22f
+                rx[BoneId.L_UPPER_ARM] = -s * 0.90f
+                rx[BoneId.R_UPPER_ARM] = s * 0.90f
+                rx[BoneId.L_FOREARM] = -1.05f - max(0f, -s) * 0.25f
+                rx[BoneId.R_FOREARM] = -1.05f - max(0f, s) * 0.25f
             }
             CharAnimState.JUMP -> {
                 pelvisOffY = 0.35f * max(0f, s)
@@ -613,9 +631,13 @@ class CharacterRig {
                 rx[BoneId.R_UPPER_ARM] = -1.4f - s * 0.7f; rz[BoneId.R_UPPER_ARM] = 0.4f
             }
             CharAnimState.IDLE -> {
-                rx[BoneId.CHEST] = sin(phase) * 0.02f
-                rz[BoneId.L_UPPER_ARM] = -0.06f
-                rz[BoneId.R_UPPER_ARM] = 0.06f
+                val breath = sin(phase * 0.9f)
+                rx[BoneId.CHEST] = breath * 0.025f
+                ry[BoneId.HEAD] = sin(phase * 0.35f) * 0.06f
+                rz[BoneId.L_UPPER_ARM] = -0.07f - breath * 0.015f
+                rz[BoneId.R_UPPER_ARM] = 0.07f + breath * 0.015f
+                rx[BoneId.L_FOREARM] = -0.12f
+                rx[BoneId.R_FOREARM] = -0.12f
             }
         }
 

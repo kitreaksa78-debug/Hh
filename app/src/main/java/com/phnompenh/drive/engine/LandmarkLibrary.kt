@@ -72,7 +72,17 @@ private val kLandmarkSpecs = listOf(
     LandmarkSpec(11.54800, 104.93370, 0.02f, ::buildAeonMall, 31f, 22f, false),        // Aeon Mall 1
     LandmarkSpec(11.55297, 104.93824, 0.10f, ::buildThePeakTower, 25f, 21f, false),    // The Peak & Shangri-La (220m)
     LandmarkSpec(11.55307, 104.94024, 0.12f, ::buildMorganTower, 18f, 17f, false),     // Morgan Tower Koh Pich (210m)
-    LandmarkSpec(11.55195, 104.93985, 0.15f, ::buildKohPichTower, 18f, 18f, false)     // Diamond Twin Tower (126m)
+    LandmarkSpec(11.55195, 104.93985, 0.15f, ::buildKohPichTower, 18f, 18f, false),    // Diamond Twin Tower (126m)
+    LandmarkSpec(11.55820, 104.93330, 0.08f, ::buildFriendshipMonument, 18f, 18f, true), // Cambodia-Vietnam Friendship Monument (Wat Botum Park)
+    LandmarkSpec(11.57620, 104.92620, 0.04f, ::buildPostOfficeHeritage, 18f, 14f, false),// Phnom Penh Post Office (Wat Phnom)
+    LandmarkSpec(11.56480, 104.93320, 0.12f, ::buildRiverfrontPavilion, 12f, 12f, false), // Sisowath Quay Waterfront Pavilion
+    LandmarkSpec(11.55656, 104.93086, 0.05f, ::buildNeakBanhTuekFountain, 14f, 14f, true), // Neak Banh Tuek Park Fountain
+    LandmarkSpec(11.55940, 104.93310, 0.08f, ::buildBotumParkPlaza, 16f, 16f, true),       // Wat Botum Park Dancing Fountain & Plaza
+    LandmarkSpec(11.55695, 104.93360, 0.06f, ::buildChuonNathStatue, 8f, 8f, true),        // Samdech Chuon Nath Statue
+    LandmarkSpec(11.55580, 104.93580, 0.04f, ::buildHunSenParkPromenade, 14f, 38f, false),// Samdech Hun Sen Park Promenade & Fountain
+    LandmarkSpec(11.55420, 104.93550, 0.04f, ::buildNationalAssembly, 28f, 18f, false),   // National Assembly of Cambodia
+    LandmarkSpec(11.57505, 104.92310, 0.00f, ::buildWatPhnomClock, 12f, 12f, true),        // Wat Phnom Giant Lawn Clock (20m)
+    LandmarkSpec(11.57180, 104.91460, 0.02f, ::buildTwoDeerPark, 12f, 12f, true)           // Two Deer Park (Kdan Pi)
 )
 
 private fun buildWatTemple(grp: LODGroup) {
@@ -785,6 +795,292 @@ private fun buildFlatironTower(grp: LODGroup) {
         grp.lods[l].computeBounds()
     }
     grp.collision = CollisionBox(V3(0f, 70f, 0f), V3(16f, 70f, 20f))
+}
+
+private fun buildFriendshipMonument(grp: LODGroup) {
+    grp.name = "FriendshipMonument"
+    grp.lodDistances[0] = 80f; grp.lodDistances[1] = 180f; grp.lodDistances[2] = 360f
+    val stoneLight = Materials.stone(V3(0.86f, 0.84f, 0.79f))
+    val stoneMid = Materials.stone(V3(0.72f, 0.70f, 0.65f))
+    for (l in 0 until MeshLODLevel.LOD_COUNT) {
+        val mb = MeshBuilder(grp.lods[l])
+        val segs = if (l <= 1) 18 else 10
+        mb.setMaterial(stoneMid)
+        mb.addCylinder(V3(), 16.5f, 16.0f, 0.35f, segs)
+        mb.setMaterial(stoneLight)
+        mb.addCylinder(V3(0f, 0.35f, 0f), 11.5f, 11.0f, 0.70f, segs)
+        mb.setMaterial(Materials.terracotta())
+        mb.addCylinder(V3(0f, 1.05f, 0f), 6.2f, 5.8f, 1.10f, segs)
+        // Tall concrete/stone obelisk stele
+        mb.setMaterial(stoneLight)
+        mb.addBeveledBox(V3(0f, 11.5f, 0f), V3(2.8f, 19.5f, 2.8f), if (l <= 1) 0.15f else 0f)
+        mb.setMaterial(Materials.gold())
+        mb.addCylinder(V3(0f, 21.2f, 0f), 0.75f, 0.08f, 2.4f, if (l <= 1) 8 else 5)
+        if (l <= MeshLODLevel.LOD1) {
+            mb.setMaterial(stoneMid)
+            for (k in 0 until 4) {
+                val rot = M4.rotY(k * 1.5707963f)
+                mb.addBox(V3(0f, 2.4f, 3.6f), V3(1.6f, 2.2f, 1.4f), rot)
+            }
+        }
+        grp.lods[l].computeBounds()
+    }
+    grp.collision = CollisionBox(V3(0f, 10f, 0f), V3(6f, 10f, 6f))
+}
+
+private fun buildPostOfficeHeritage(grp: LODGroup) {
+    grp.name = "PhnomPenhPostOffice"
+    grp.lodDistances[0] = 75f; grp.lodDistances[1] = 170f; grp.lodDistances[2] = 340f
+    val ochre = Materials.concrete(V3(0.94f, 0.78f, 0.36f))
+    val trimWhite = Materials.concrete(V3(0.96f, 0.95f, 0.91f))
+    for (l in 0 until MeshLODLevel.LOD_COUNT) {
+        val mb = MeshBuilder(grp.lods[l])
+        mb.setMaterial(trimWhite)
+        mb.addBox(V3(0f, 0.35f, 0f), V3(30f, 0.70f, 20f))
+        mb.setMaterial(ochre)
+        mb.addBox(V3(0f, 5.2f, 0f), V3(28f, 9.0f, 18f))
+        mb.setMaterial(trimWhite)
+        mb.addBox(V3(0f, 5.0f, 9.2f), V3(10f, 8.6f, 1.6f))
+        if (l <= MeshLODLevel.LOD1) {
+            for (i in -4..4) {
+                mb.addCylinder(V3(i * 2.8f, 0.70f, 9.5f), 0.24f, 0.22f, 4.4f, 8)
+            }
+            mb.setMaterial(Materials.darkTrim())
+            for (i in -3..3) {
+                mb.addBox(V3(i * 3.4f, 7.2f, 9.05f), V3(1.4f, 2.2f, 0.15f))
+            }
+        }
+        mb.setMaterial(Materials.terracotta())
+        mb.addGableRoof(V3(0f, 9.7f, 0f), 29.6f, 19.6f, 3.6f, 0.6f)
+        mb.setMaterial(trimWhite)
+        mb.addCylinder(V3(0f, 13.0f, 4.5f), 1.4f, 1.4f, 2.2f, 10)
+        mb.setMaterial(Materials.gold())
+        mb.addCylinder(V3(0f, 15.2f, 4.5f), 1.5f, 0.1f, 2.4f, 10)
+        grp.lods[l].computeBounds()
+    }
+    grp.collision = CollisionBox(V3(0f, 5f, 0f), V3(15f, 5f, 10f))
+}
+
+private fun buildRiverfrontPavilion(grp: LODGroup) {
+    grp.name = "RiverfrontPavilion"
+    grp.lodDistances[0] = 65f; grp.lodDistances[1] = 150f; grp.lodDistances[2] = 300f
+    for (l in 0 until MeshLODLevel.LOD_COUNT) {
+        val mb = MeshBuilder(grp.lods[l])
+        mb.setMaterial(Materials.stone(V3(0.84f, 0.80f, 0.72f)))
+        mb.addBeveledBox(V3(0f, 0.45f, 0f), V3(14f, 0.9f, 14f), 0.10f)
+        mb.setMaterial(Materials.terracotta())
+        for (sx in floatArrayOf(-4.5f, 4.5f)) {
+            for (sz in floatArrayOf(-4.5f, 4.5f)) {
+                mb.addCylinder(V3(sx, 0.9f, sz), 0.30f, 0.26f, 4.2f, if (l <= 1) 8 else 5)
+            }
+        }
+        mb.setMaterial(Materials.gold())
+        mb.addGableRoof(V3(0f, 5.1f, 0f), 12.6f, 12.6f, 2.8f, 0.5f)
+        mb.addGableRoof(V3(0f, 6.8f, 0f), 8.2f, 8.2f, 2.2f, 0.4f)
+        mb.addCylinder(V3(0f, 8.8f, 0f), 0.65f, 0.06f, 3.2f, if (l <= 1) 8 else 5)
+        grp.lods[l].computeBounds()
+    }
+    grp.collision = CollisionBox(V3(0f, 3f, 0f), V3(6f, 3f, 6f))
+}
+
+private fun buildNeakBanhTuekFountain(grp: LODGroup) {
+    grp.name = "NeakBanhTuekFountain"
+    grp.lodDistances[0] = 70f; grp.lodDistances[1] = 160f; grp.lodDistances[2] = 320f
+    val stone = Materials.stone(V3(0.82f, 0.79f, 0.72f))
+    val waterMat = PbrMat(V3(0.14f, 0.56f, 0.76f), 0.12f, 0.05f, 0.90f, 0f)
+    val sprayMat = Materials.neonSign(V3(0.82f, 0.94f, 1.0f))
+    for (l in 0 until MeshLODLevel.LOD_COUNT) {
+        val mb = MeshBuilder(grp.lods[l])
+        val segs = if (l <= 1) 20 else 10
+        // Outer stone plaza & radiating park walkways
+        mb.setMaterial(stone)
+        mb.addCylinder(V3(), 13.5f, 13.0f, 0.22f, segs)
+        mb.addBox(V3(0f, 0.08f, 0f), V3(3.6f, 0.14f, 44f))
+        mb.addBox(V3(0f, 0.08f, 0f), V3(44f, 0.14f, 3.6f))
+        // Fountain rim & water pool
+        mb.addCylinder(V3(0f, 0.22f, 0f), 9.2f, 8.9f, 0.68f, segs)
+        mb.setMaterial(waterMat)
+        mb.addCylinder(V3(0f, 0.65f, 0f), 8.2f, 8.2f, 0.12f, segs)
+        // Central tiered lotus & Naga fountain column
+        mb.setMaterial(Materials.gold())
+        mb.addCylinder(V3(0f, 0.75f, 0f), 2.4f, 1.8f, 1.4f, segs)
+        mb.addCylinder(V3(0f, 2.15f, 0f), 1.1f, 0.45f, 2.2f, segs)
+        if (l <= MeshLODLevel.LOD1) {
+            for (k in 0 until 4) {
+                val rot = M4.rotY(k * 1.5707963f)
+                mb.setMaterial(Materials.gold())
+                mb.addBeveledBox(V3(0f, 1.8f, 3.6f), V3(0.7f, 1.4f, 1.8f), 0.08f, rot)
+                mb.setMaterial(sprayMat)
+                mb.addCylinder(V3(0f, 2.3f, 5.0f), 0.10f, 0.22f, 1.6f, 6, true, true, rot)
+            }
+        }
+        mb.setMaterial(sprayMat)
+        mb.addCylinder(V3(0f, 4.3f, 0f), 0.18f, 0.55f, 2.4f, 8)
+        grp.lods[l].computeBounds()
+    }
+    grp.collision = CollisionBox(V3(0f, 1.5f, 0f), V3(9.2f, 1.5f, 9.2f))
+}
+
+private fun buildBotumParkPlaza(grp: LODGroup) {
+    grp.name = "BotumParkPlaza"
+    grp.lodDistances[0] = 75f; grp.lodDistances[1] = 175f; grp.lodDistances[2] = 350f
+    val paving = Materials.stone(V3(0.80f, 0.77f, 0.70f))
+    val waterMat = PbrMat(V3(0.16f, 0.60f, 0.80f), 0.12f, 0.05f, 0.90f, 0f)
+    val sprayMat = Materials.neonSign(V3(0.85f, 0.95f, 1.0f))
+    for (l in 0 until MeshLODLevel.LOD_COUNT) {
+        val mb = MeshBuilder(grp.lods[l])
+        val segs = if (l <= 1) 20 else 10
+        mb.setMaterial(paving)
+        mb.addCylinder(V3(), 16.0f, 15.6f, 0.18f, segs)
+        mb.addBox(V3(0f, 0.07f, 0f), V3(4.2f, 0.14f, 76f))
+        mb.addBox(V3(0f, 0.07f, 0f), V3(64f, 0.14f, 4.2f))
+        mb.addCylinder(V3(0f, 0.18f, 0f), 10.5f, 10.2f, 0.55f, segs)
+        mb.setMaterial(waterMat)
+        mb.addCylinder(V3(0f, 0.52f, 0f), 9.4f, 9.4f, 0.10f, segs)
+        mb.setMaterial(paving)
+        mb.addCylinder(V3(0f, 0.60f, 0f), 2.2f, 1.6f, 1.1f, segs)
+        mb.setMaterial(sprayMat)
+        mb.addCylinder(V3(0f, 1.70f, 0f), 0.20f, 0.65f, 3.2f, 8)
+        if (l <= MeshLODLevel.LOD1) {
+            for (k in 0 until 8) {
+                val ang = k * (TWO_PI_F / 8f)
+                mb.addCylinder(V3(cos(ang) * 5.6f, 0.62f, sin(ang) * 5.6f), 0.10f, 0.25f, 1.8f, 6)
+            }
+        }
+        grp.lods[l].computeBounds()
+    }
+    grp.collision = CollisionBox(V3(0f, 1.2f, 0f), V3(10.5f, 1.2f, 10.5f))
+}
+
+private fun buildChuonNathStatue(grp: LODGroup) {
+    grp.name = "ChuonNathStatue"
+    grp.lodDistances[0] = 65f; grp.lodDistances[1] = 150f; grp.lodDistances[2] = 300f
+    val stone = Materials.stone(V3(0.84f, 0.80f, 0.72f))
+    val bronze = Materials.gold()
+    for (l in 0 until MeshLODLevel.LOD_COUNT) {
+        val mb = MeshBuilder(grp.lods[l])
+        val segs = if (l <= 1) 14 else 8
+        mb.setMaterial(stone)
+        mb.addCylinder(V3(), 6.8f, 6.4f, 0.45f, segs)
+        mb.addBeveledBox(V3(0f, 1.8f, 0f), V3(3.2f, 2.7f, 3.2f), 0.12f)
+        mb.setMaterial(bronze)
+        mb.addCylinder(V3(0f, 3.2f, 0f), 1.1f, 0.9f, 1.6f, segs)
+        mb.addCylinder(V3(0f, 4.8f, 0f), 0.65f, 0.55f, 1.8f, segs)
+        mb.addEllipsoid(V3(0f, 6.85f, 0f), V3(0.45f, 0.52f, 0.45f), 8, 6)
+        grp.lods[l].computeBounds()
+    }
+    grp.collision = CollisionBox(V3(0f, 3f, 0f), V3(3.5f, 3f, 3.5f))
+}
+
+private fun buildHunSenParkPromenade(grp: LODGroup) {
+    grp.name = "HunSenParkPromenade"
+    grp.lodDistances[0] = 75f; grp.lodDistances[1] = 175f; grp.lodDistances[2] = 350f
+    val stone = Materials.stone(V3(0.82f, 0.79f, 0.74f))
+    val waterMat = PbrMat(V3(0.16f, 0.58f, 0.78f), 0.12f, 0.05f, 0.90f, 0f)
+    for (l in 0 until MeshLODLevel.LOD_COUNT) {
+        val mb = MeshBuilder(grp.lods[l])
+        val segs = if (l <= 1) 18 else 10
+        mb.setMaterial(stone)
+        mb.addBox(V3(0f, 0.08f, 0f), V3(12f, 0.16f, 76f))
+        mb.addCylinder(V3(0f, 0.16f, 0f), 10.5f, 10.2f, 0.45f, segs)
+        mb.setMaterial(waterMat)
+        mb.addCylinder(V3(0f, 0.45f, 0f), 9.0f, 9.0f, 0.10f, segs)
+        mb.setMaterial(Materials.gold())
+        mb.addCylinder(V3(0f, 0.55f, 0f), 1.4f, 0.25f, 2.8f, segs)
+        if (l <= MeshLODLevel.LOD1) {
+            // Two Khmer-style park welcome arches at north/south ends
+            for (sz in floatArrayOf(-30f, 30f)) {
+                mb.setMaterial(Materials.terracotta())
+                mb.addBox(V3(-3.8f, 2.4f, sz), V3(0.65f, 4.8f, 0.65f))
+                mb.addBox(V3(3.8f, 2.4f, sz), V3(0.65f, 4.8f, 0.65f))
+                mb.setMaterial(Materials.gold())
+                mb.addGableRoof(V3(0f, 4.8f, sz), 9.4f, 2.2f, 1.8f, 0.4f)
+            }
+        }
+        grp.lods[l].computeBounds()
+    }
+    grp.collision = CollisionBox(V3(0f, 1.2f, 0f), V3(9.5f, 1.2f, 9.5f))
+}
+
+private fun buildNationalAssembly(grp: LODGroup) {
+    grp.name = "NationalAssembly"
+    grp.lodDistances[0] = 85f; grp.lodDistances[1] = 190f; grp.lodDistances[2] = 380f
+    val cream = Materials.concrete(V3(0.96f, 0.94f, 0.88f))
+    for (l in 0 until MeshLODLevel.LOD_COUNT) {
+        val mb = MeshBuilder(grp.lods[l])
+        mb.setMaterial(Materials.stone(V3(0.84f, 0.80f, 0.72f)))
+        mb.addBox(V3(0f, 0.55f, 0f), V3(52f, 1.1f, 32f))
+        mb.setMaterial(cream)
+        mb.addBox(V3(0f, 6.2f, 0f), V3(46f, 10.2f, 26f))
+        if (l <= MeshLODLevel.LOD1) {
+            mb.setMaterial(Materials.gold())
+            for (i in -5..5) {
+                mb.addCylinder(V3(i * 3.8f, 1.1f, 13.4f), 0.34f, 0.28f, 9.8f, 8)
+            }
+        }
+        mb.setMaterial(Materials.terracotta())
+        mb.addGableRoof(V3(0f, 11.3f, 0f), 49f, 28f, 4.5f, 0.6f)
+        mb.setMaterial(Materials.gold())
+        mb.addGableRoof(V3(0f, 14.5f, 0f), 26f, 16f, 3.8f, 0.5f)
+        mb.addCylinder(V3(0f, 17.8f, 0f), 1.4f, 0.12f, 6.5f, if (l <= 1) 10 else 6)
+        grp.lods[l].computeBounds()
+    }
+    grp.collision = CollisionBox(V3(0f, 6f, 0f), V3(26f, 6f, 16f))
+}
+
+private fun buildWatPhnomClock(grp: LODGroup) {
+    grp.name = "WatPhnomGiantClock"
+    grp.lodDistances[0] = 65f; grp.lodDistances[1] = 150f; grp.lodDistances[2] = 300f
+    val lawn = Materials.foliage(V3(0.18f, 0.50f, 0.16f))
+    val dial = Materials.concrete(V3(0.95f, 0.94f, 0.90f))
+    val gold = Materials.gold()
+    for (l in 0 until MeshLODLevel.LOD_COUNT) {
+        val mb = MeshBuilder(grp.lods[l])
+        val segs = if (l <= 1) 24 else 12
+        val tilt = M4.translate(0f, 1.35f, 0f) * M4.rotX(0.24f)
+        mb.setMaterial(lawn)
+        mb.addCylinder(V3(), 10.5f, 9.8f, 0.45f, segs, true, true, tilt)
+        mb.setMaterial(dial)
+        mb.addCylinder(V3(0f, 0.35f, 0f), 8.2f, 8.2f, 0.20f, segs, true, true, tilt)
+        mb.setMaterial(gold)
+        for (h in 0 until 12) {
+            val a = h * (TWO_PI_F / 12f)
+            mb.addBox(V3(cos(a) * 6.8f, 0.55f, sin(a) * 6.8f), V3(0.65f, 0.25f, 0.65f), tilt)
+        }
+        // Clock hands
+        mb.setMaterial(Materials.darkTrim())
+        mb.addBox(V3(0f, 0.62f, -2.4f), V3(0.45f, 0.18f, 5.2f), tilt)
+        mb.addBox(V3(1.8f, 0.66f, 0f), V3(3.8f, 0.18f, 0.45f), tilt)
+        grp.lods[l].computeBounds()
+    }
+    grp.collision = CollisionBox(V3(0f, 1.5f, 0f), V3(10f, 1.5f, 10f))
+}
+
+private fun buildTwoDeerPark(grp: LODGroup) {
+    grp.name = "TwoDeerPark"
+    grp.lodDistances[0] = 65f; grp.lodDistances[1] = 150f; grp.lodDistances[2] = 300f
+    val stone = Materials.stone(V3(0.84f, 0.80f, 0.72f))
+    val bronze = Materials.gold()
+    for (l in 0 until MeshLODLevel.LOD_COUNT) {
+        val mb = MeshBuilder(grp.lods[l])
+        val segs = if (l <= 1) 16 else 8
+        mb.setMaterial(stone)
+        mb.addCylinder(V3(), 9.5f, 9.0f, 0.35f, segs)
+        mb.addBeveledBox(V3(0f, 1.1f, 0f), V3(4.8f, 1.5f, 3.4f), 0.10f)
+        mb.setMaterial(bronze)
+        for (sx in floatArrayOf(-1.2f, 1.2f)) {
+            mb.addBeveledBox(V3(sx, 2.55f, 0f), V3(0.65f, 0.75f, 1.7f), 0.08f)
+            mb.addCylinder(V3(sx, 2.95f, 0.75f), 0.18f, 0.14f, 0.95f, 6)
+            mb.addEllipsoid(V3(sx, 3.95f, 0.90f), V3(0.24f, 0.22f, 0.36f), 6, 5)
+            for (lx in floatArrayOf(-0.20f, 0.20f)) {
+                for (lz in floatArrayOf(-0.55f, 0.55f)) {
+                    mb.addCylinder(V3(sx + lx, 1.85f, lz), 0.08f, 0.06f, 0.75f, 5)
+                }
+            }
+        }
+        grp.lods[l].computeBounds()
+    }
+    grp.collision = CollisionBox(V3(0f, 2f, 0f), V3(5f, 2f, 5f))
 }
 
 private fun buildCambodianFlag(grp: LODGroup) {

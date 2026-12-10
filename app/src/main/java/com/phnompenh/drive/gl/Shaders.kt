@@ -154,10 +154,11 @@ float noise(vec2 p) {
 void main() {
   vec2 p = vWorld.xz;
   float n = noise(p * 0.35) * 0.5 + noise(p * 1.7) * 0.3 + noise(p * 9.0) * 0.2;
-  vec3 dirt = vec3(0.20, 0.18, 0.15);
-  vec3 paving = vec3(0.30, 0.29, 0.27);
-  vec3 grass = texture(uGrassTex, p * 0.09).rgb;
-  vec3 col = mix(dirt, mix(paving, grass * 1.15, 0.65), smoothstep(0.28, 0.72, n));
+  vec3 dirt = vec3(0.16, 0.22, 0.12);
+  vec3 lush = vec3(0.17, 0.40, 0.14);
+  vec3 grass = texture(uGrassTex, p * 0.11).rgb;
+  vec3 grassMix = mix(grass * vec3(0.95, 1.18, 0.88), lush, 0.42);
+  vec3 col = mix(dirt, grassMix, smoothstep(0.20, 0.65, n));
   vec2 g = abs(fract(p / 3.0) - 0.5);
   col *= 0.93 + 0.07 * step(0.45, max(g.x, g.y));
   col *= 0.88 + 0.22 * n;

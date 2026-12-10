@@ -119,6 +119,21 @@ object GlbLibraryBuilder {
                     val name = rec["name"] as? String ?: file
                     val classHint = rec["class"] as? String
 
+                    if (group == "trees") {
+                        val tTokens = tokens((classHint ?: "") + " " + name)
+                        val badPlant = tTokens.any {
+                            it in setOf(
+                                "crystal", "gem", "agave", "aloe", "cactus", "succulent",
+                                "mushroom", "fungus", "rock", "stone", "coral", "flower",
+                                "pot", "potted", "planter", "vase", "stump", "log", "dead",
+                                "bush", "shrub", "grass", "fern"
+                            )
+                        }
+                        if (badPlant) {
+                            log.add("$file ($name): skipped non-tree plant/crystal")
+                            continue
+                        }
+                    }
                     val kind: Int = when (group) {
                         "people" -> GlbKind.PERSON
                         "vehicles" -> classifyVehicle(classHint, name)

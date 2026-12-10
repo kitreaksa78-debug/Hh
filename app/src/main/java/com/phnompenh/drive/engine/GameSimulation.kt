@@ -39,7 +39,10 @@ class InputState(
     @JvmField var brake: Float = 0f,
     @JvmField var handbrake: Boolean = false,
     @JvmField var jump: Boolean = false,
-    @JvmField var enterExit: Boolean = false
+    @JvmField var enterExit: Boolean = false,
+    @JvmField var lookYawDelta: Float = 0f,
+    @JvmField var lookPitchDelta: Float = 0f,
+    @JvmField var isLooking: Boolean = false
 )
 
 class TrafficCar(
@@ -111,7 +114,9 @@ class Game {
     @JvmField var camY: Float = 8f
     @JvmField var camZ: Float = 14f
     @JvmField var camYaw: Float = 0f
+    @JvmField var camPitch: Float = 0.06f
     @JvmField var camFov: Float = 1.02f
+    private var lookIdleTimer: Float = 99f
 
     @JvmField var elapsed: Float = 0f
     @JvmField var timeOfDay: Float = 14.42f
@@ -975,22 +980,53 @@ class Game {
             }
         }
 
+        if (abs(rawIn.lookYawDelta) > 1e-5f || abs(rawIn.lookPitchDelta) > 1e-5f || rawIn.isLooking) {
+            camYaw = wrapAngle(camYaw - rawIn.lookYawDelta)
+            camPitch = clampf(camPitch - rawIn.lookPitchDelta, -0.55f, 0.85f)
+            lookIdleTimer = 0f
+        } else {
+            lookIdleTimer += dt
+        }
+
         steerSmooth = approach(steerSmooth, clampf(steerIn, -1f, 1f), dt * 7f)
 
         if (onFoot) {
-            heading -= steerSmooth * 2.6f * dt
-            var moveAxis = if (abs(moveYIn) > 0.05f) moveYIn else throttleIn
-            if (abs(moveYIn) <= 0.05f && throttleIn <= 0.05f && abs(steerIn) > 0.18f) {
-                moveAxis = min(0.85f, abs(steerIn) * 0.85f)
-            }
-            val sprinting = (throttleIn > 0.5f && abs(moveYIn) > 0.05f) || (throttleIn > 0.85f)
+            // Camera-relative 360-degree walking so joystick up/down/left/right matches the screen view
+            val joyMag = hypot(steerIn, moveYIn)
+            val sprinting = (throttleIn > 0.5f && joyMag > 0.05f) || (throttleIn > 0.85f)
             swimming = map.inWater(px, pz)
             val maxWalk = if (swimming) {
                 if (sprinting) 3.2f else 2.1f
             } else {
                 if (sprinting) 6.8f else 3.4f
             }
-            val targetSpd = moveAxis * maxWalk
+
+            val moveInputX: Float
+            val moveInputZ: Float
+            val moveStrength: Float
+            if (joyMag > 0.06f) {
+                val jx = clampf(steerIn, -1f, 1f)
+                val jy = clampf(moveYIn, -1f, 1f)
+                val invMag = min(1f, joyMag) / max(0.001f, joyMag)
+                val sx = jx * invMag
+                val sy = jy * invMag
+                moveInputX = sin(camYaw) * sy - cos(camYaw) * sx
+                moveInputZ = cos(camYaw) * sy + sin(camYaw) * sx
+                moveStrength = min(1f, joyMag)
+                val targetHeading = atan2(moveInputX, moveInputZ)
+                heading = wrapAngle(heading + angleDelta(heading, targetHeading) * clampf(dt * 12f, 0f, 1f))
+            } else if (throttleIn > 0.05f) {
+                moveInputX = sin(camYaw)
+                moveInputZ = cos(camYaw)
+                moveStrength = throttleIn
+                heading = wrapAngle(heading + angleDelta(heading, camYaw) * clampf(dt * 10f, 0f, 1f))
+            } else {
+                moveInputX = sin(heading)
+                moveInputZ = cos(heading)
+                moveStrength = 0f
+            }
+
+            val targetSpd = moveStrength * maxWalk
             speed = approach(speed, targetSpd, dt * 10f)
 
             val surfY = map.roadSurfaceY(px, pz)
@@ -1007,11 +1043,15 @@ class Game {
                 }
             }
 
-            val fwdX = sin(heading)
-            val fwdZ = cos(heading)
-            px += fwdX * speed * dt
-            pz += fwdZ * speed * dt
-            if (abs(speed) > 0.15f) walkPhase += dt * (2.5f + abs(speed) * 2.2f)
+            val moveDirX = if (moveStrength > 0.02f) moveInputX else sin(heading)
+            val moveDirZ = if (moveStrength > 0.02f) moveInputZ else cos(heading)
+            px += moveDirX * speed * dt
+            pz += moveDirZ * speed * dt
+            if (abs(speed) > 0.15f) {
+                walkPhase += dt * (2.5f + abs(speed) * 2.2f)
+            } else {
+                walkPhase += dt * 1.6f
+            }
 
             map.grid.query(px, pz, 5f) { index ->
                 if (pushCircleOutOfPolygon(map, map.buildings[index], px, pz, 0.55f, pushTmp)) {
@@ -1028,22 +1068,23 @@ class Game {
             updatePeds(dt)
             updatePlanes(dt)
 
-            val back = 2.55f
-            val height = 1.62f + py * 0.6f
-            val wantX = px - fwdX * back
-            val wantZ = pz - fwdZ * back
-            val k = clampf(dt * 7.5f, 0f, 1f)
+            val back = 2.75f
+            val pivotY = max(surfY, py) + 1.38f
+            val horDist = back * cos(camPitch)
+            val wantX = px - sin(camYaw) * horDist
+            val wantZ = pz - cos(camYaw) * horDist
+            val wantY = max(surfY + 0.35f, pivotY - sin(camPitch) * back + 0.28f)
+            val k = clampf(dt * 12f, 0f, 1f)
             camX = lerpf(camX, wantX, k)
             camZ = lerpf(camZ, wantZ, k)
-            camY = lerpf(camY, height, clampf(dt * 6f, 0f, 1f))
+            camY = lerpf(camY, wantY, clampf(dt * 10f, 0f, 1f))
             var bIter = 0
             while (bIter < 8 && cameraBlocked(camX, camZ)) {
                 camX = lerpf(camX, px, 0.34f)
                 camZ = lerpf(camZ, pz, 0.34f)
-                camY = lerpf(camY, height + 1.4f, 0.30f)
+                camY = lerpf(camY, wantY + 1.2f, 0.30f)
                 bIter++
             }
-            camYaw += angleDelta(camYaw, heading) * clampf(dt * 7.5f, 0f, 1f)
             camFov = lerpf(camFov, 0.80f, clampf(dt * 4f, 0f, 1f))
             return
         }
@@ -1114,25 +1155,30 @@ class Game {
             speed = 0f
         }
 
+        if (!rawIn.isLooking && lookIdleTimer > 1.8f && sp > 1.5f) {
+            camYaw = wrapAngle(camYaw + angleDelta(camYaw, heading) * clampf(dt * 3.6f, 0f, 1f))
+            camPitch = lerpf(camPitch, 0.04f, clampf(dt * 2.5f, 0f, 1f))
+        }
         val surfY = map.roadSurfaceY(px, pz)
         val twoWheel = (model == VehicleModel.MOTO || model == VehicleModel.TUKTUK)
         val back = if (twoWheel) (4.1f + sp * 0.04f) else (5.8f + sp * 0.05f)
-        val height = surfY + (if (twoWheel) 2.15f else 2.55f) + sp * 0.018f
-        val wantX = px - fwdX * back
-        val wantZ = pz - fwdZ * back
-        val k = clampf(dt * (5f + sp * 0.12f), 0f, 1f)
+        val baseHeight = surfY + (if (twoWheel) 2.15f else 2.55f) + sp * 0.018f
+        val horDist = back * cos(camPitch)
+        val wantX = px - sin(camYaw) * horDist
+        val wantZ = pz - cos(camYaw) * horDist
+        val wantY = max(surfY + 0.55f, baseHeight - sin(camPitch) * back * 0.7f)
+        val k = clampf(dt * (8f + sp * 0.12f), 0f, 1f)
         camX = lerpf(camX, wantX, k)
         camZ = lerpf(camZ, wantZ, k)
-        camY = lerpf(camY, height, clampf(dt * 3.5f, 0f, 1f))
+        camY = lerpf(camY, wantY, clampf(dt * 6f, 0f, 1f))
 
         var bIter = 0
         while (bIter < 12 && cameraBlocked(camX, camZ)) {
             camX = lerpf(camX, px, 0.34f)
             camZ = lerpf(camZ, pz, 0.34f)
-            camY = lerpf(camY, height + 2.2f, 0.30f)
+            camY = lerpf(camY, wantY + 2.2f, 0.30f)
             bIter++
         }
-        camYaw += angleDelta(camYaw, heading) * clampf(dt * 5.2f, 0f, 1f)
         camFov = lerpf(camFov, 0.86f + clampf(sp / maxSpeed, 0f, 1f) * 0.18f, clampf(dt * 2.5f, 0f, 1f))
 
         if (!camX.isFinite() || !camY.isFinite() || !camZ.isFinite() || !camYaw.isFinite() || !camFov.isFinite()) {

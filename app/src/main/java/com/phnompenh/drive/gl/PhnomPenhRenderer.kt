@@ -88,6 +88,13 @@ class DriveInputController {
     private var mapPanLastX = 0f
     private var mapPanLastY = 0f
 
+    private var joyPointerId = -1
+    private var lookPointerId = -1
+    private var lookLastX = 0f
+    private var lookLastY = 0f
+    private var lookYawDelta = 0f
+    private var lookPitchDelta = 0f
+
     var viewWidth: Int = 1
     var viewHeight: Int = 1
 
@@ -132,6 +139,10 @@ class DriveInputController {
             brake = false
             steer = 0f
             moveY = 0f
+            joyPointerId = -1
+            lookPointerId = -1
+            lookYawDelta = 0f
+            lookPitchDelta = 0f
         }
     }
 
@@ -145,6 +156,11 @@ class DriveInputController {
             outInput.handbrake = false
             outInput.enterExit = enterExit
             enterExit = false
+            outInput.lookYawDelta = lookYawDelta
+            outInput.lookPitchDelta = lookPitchDelta
+            outInput.isLooking = lookPointerId != -1
+            lookYawDelta = 0f
+            lookPitchDelta = 0f
 
             outHud.gasHeld = gas
             outHud.brakeHeld = brake
@@ -230,10 +246,6 @@ class DriveInputController {
                 }
             }
 
-            var newSteer = 0f
-            var newMoveY = 0f
-            var newGas = false
-            var newBrake = false
             val onFoot = simOnFoot
             val canCar = simNearVehicle
             val joyX = -ax + 0.34f; val joyY = -0.58f
@@ -245,38 +257,89 @@ class DriveInputController {
             val carX = if (onFoot) ax - 0.42f else ax - 0.40f
             val carY = if (onFoot) -0.30f else -0.26f
 
+            if (isDown && index in 0 until count) {
+                val pid = event.getPointerId(index)
+                val sx = event.getX(index)
+                val sy = event.getY(index)
+                val hx = (2f * sx / w - 1f) * ax
+                val hy = 1f - 2f * sy / h
+
+                var hitControl = false
+                if (onFoot && joyPointerId == -1 && hypot(hx - joyX, hy - joyY) < 0.36f) {
+                    joyPointerId = pid
+                    hitControl = true
+                } else if (!onFoot && (hypot(hx - leftSteerX, hy - steerY) < 0.24f || hypot(hx - rightSteerX, hy - steerY) < 0.24f)) {
+                    hitControl = true
+                } else if (canCar && hypot(hx - carX, hy - carY) < 0.20f) {
+                    enterExit = true
+                    hitControl = true
+                } else if (hypot(hx - gasX, hy - gasY) < 0.28f || hypot(hx - brkX, hy - brkY) < 0.24f) {
+                    hitControl = true
+                }
+
+                if (!hitControl && lookPointerId == -1) {
+                    lookPointerId = pid
+                    lookLastX = sx
+                    lookLastY = sy
+                }
+            }
+
+            if (masked == MotionEvent.ACTION_MOVE && lookPointerId != -1) {
+                val li = event.findPointerIndex(lookPointerId)
+                if (li >= 0 && li < count) {
+                    val sx = event.getX(li)
+                    val sy = event.getY(li)
+                    val dx = sx - lookLastX
+                    val dy = sy - lookLastY
+                    lookLastX = sx
+                    lookLastY = sy
+                    lookYawDelta += (dx / h) * 3.4f
+                    lookPitchDelta += (dy / h) * 2.4f
+                }
+            }
+
+            if (masked == MotionEvent.ACTION_POINTER_UP && index in 0 until count) {
+                val upId = event.getPointerId(index)
+                if (upId == joyPointerId) joyPointerId = -1
+                if (upId == lookPointerId) lookPointerId = -1
+            }
+
+            var newSteer = 0f
+            var newMoveY = 0f
+            var newGas = false
+            var newBrake = false
+
             for (i in 0 until count) {
                 if (masked == MotionEvent.ACTION_POINTER_UP && i == index) continue
+                val pid = event.getPointerId(i)
                 val sx = event.getX(i)
                 val sy = event.getY(i)
                 val hx = (2f * sx / w - 1f) * ax
                 val hy = 1f - 2f * sy / h
 
-                if (hx < 0f) {
-                    if (onFoot) {
-                        newSteer = clampf((hx - joyX) / 0.22f, -1f, 1f)
-                        newMoveY = clampf((hy - joyY) / 0.22f, -1f, 1f)
-                    } else {
-                        val dL = hypot(hx - leftSteerX, hy - steerY)
-                        val dR = hypot(hx - rightSteerX, hy - steerY)
-                        if (dL < 0.22f) newSteer = -1f
-                        else if (dR < 0.22f) newSteer = 1f
-                    }
-                } else {
-                    val dCar = hypot(hx - carX, hy - carY)
+                if (pid == joyPointerId && onFoot) {
+                    newSteer = clampf((hx - joyX) / 0.22f, -1f, 1f)
+                    newMoveY = clampf((hy - joyY) / 0.22f, -1f, 1f)
+                    continue
+                }
+                if (pid == lookPointerId) continue
+
+                if (!onFoot && hx < 0f) {
+                    val dL = hypot(hx - leftSteerX, hy - steerY)
+                    val dR = hypot(hx - rightSteerX, hy - steerY)
+                    if (dL < 0.24f) newSteer = -1f
+                    else if (dR < 0.24f) newSteer = 1f
+                } else if (hx >= 0f) {
                     val dGas = hypot(hx - gasX, hy - gasY)
                     val dBrk = hypot(hx - brkX, hy - brkY)
-                    if (canCar && isDown && i == index && dCar < 0.20f) {
-                        enterExit = true
-                    } else if (dGas < 0.28f) {
-                        newGas = true
-                    } else if (dBrk < 0.24f) {
-                        newBrake = true
-                    }
+                    if (dGas < 0.28f) newGas = true
+                    else if (dBrk < 0.24f) newBrake = true
                 }
             }
 
             if (masked == MotionEvent.ACTION_UP || masked == MotionEvent.ACTION_CANCEL) {
+                joyPointerId = -1
+                lookPointerId = -1
                 newSteer = 0f
                 newMoveY = 0f
                 newGas = false
@@ -1033,8 +1096,14 @@ class PhnomPenhRenderer(
         val ax = aspect()
         val proj = M4.perspective(game.camFov, ax, 0.4f, 1600f)
         val eye = V3(game.camX, game.camY, game.camZ)
-        val atY = game.map.roadSurfaceY(game.px, game.pz) + (if (game.onFoot) 1.18f else 1.25f)
-        val at = V3(game.px + sin(game.camYaw) * 9f, atY, game.pz + cos(game.camYaw) * 9f)
+        val surfY = game.map.roadSurfaceY(game.px, game.pz)
+        val pivotY = if (game.onFoot) max(surfY, game.py) + 1.38f else surfY + 1.25f
+        val cosP = cos(game.camPitch)
+        val at = V3(
+            game.px + sin(game.camYaw) * cosP * 9f,
+            pivotY + sin(game.camPitch) * 9f,
+            game.pz + cos(game.camYaw) * cosP * 9f
+        )
         val view = M4.lookAt(eye, at, V3(0f, 1f, 0f))
         val vp = proj * view
         val sunPos = v3(game.px, 0f, game.pz) + normalize(v3(sunDir.x, max(0.35f, sunDir.y), sunDir.z)) * 120f
@@ -1630,7 +1699,6 @@ class PhnomPenhRenderer(
 
     private fun buildCharacterBatch(timeSeconds: Float) {
         charBatch.clear()
-        if (glbPeople.isNotEmpty()) return   // people come from GLB models; the old rig is only a fallback
         if (game.onFoot) {
             val pState = when {
                 game.swimming -> CharAnimState.SWIM
@@ -1746,6 +1814,7 @@ class PhnomPenhRenderer(
         }
         for (i in propInstances.indices) {
             val p = propInstances[i]
+            if (p.kind == PropKind.GRASS_TUFT) continue
             val dx = p.pos.x - game.px; val dz = p.pos.z - game.pz
             if (dx * dx + dz * dz > 54f * 54f) continue
             if (p.kind == PropKind.TREE || p.kind == PropKind.PALM_TREE) {
@@ -1892,6 +1961,7 @@ class PhnomPenhRenderer(
             val p = propInstances[i]
             val dx = p.pos.x - game.camX; val dz = p.pos.z - game.camZ
             val dist2 = dx * dx + dz * dz
+            if (p.kind == PropKind.GRASS_TUFT && dist2 > 85f * 85f) continue
             if (dist2 > 280f * 280f) continue
             val dist = sqrt(dist2)
             if (p.kind == PropKind.TREE || p.kind == PropKind.PALM_TREE) {
@@ -1993,10 +2063,7 @@ class PhnomPenhRenderer(
             drawGpuMesh(airplaneGpu[lod], planeMat, vp)
         }
 
-        if (glbPeople.isNotEmpty()) {
-            GLES30.glUniform1f(uPbrUsePaint, 0f)
-            drawGlbPeople(vp)
-        }
+        // Articulated 17-bone CharacterRig renders realistic walking/running/driving people in charBatch.
 
         if (!charBatch.empty()) {
             if (charRig.hasRealPack() && humanPackTex != 0) {
