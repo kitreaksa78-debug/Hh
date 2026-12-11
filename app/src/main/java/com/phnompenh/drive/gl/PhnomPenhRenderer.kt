@@ -54,10 +54,10 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-private const val FOG_DENSITY = 0.00038f
-private const val VIEW_DISTANCE = 1000.0f
+private const val FOG_DENSITY = 0.00055f
+private const val VIEW_DISTANCE = 320.0f
 private const val VERTEX_PBR_BYTES = 60
-private const val GLB_TREE_DRAW_DISTANCE = 1000f
+private const val GLB_TREE_DRAW_DISTANCE = 300f
 
 private class GpuMesh(
     var vbo: Int = 0,
@@ -1109,7 +1109,7 @@ class PhnomPenhRenderer(
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
 
         val ax = aspect()
-        val proj = M4.perspective(game.camFov, ax, 0.4f, 2200f)
+        val proj = M4.perspective(game.camFov, ax, 0.4f, 1200f)
         val eye = V3(game.camX, game.camY, game.camZ)
         val surfY = game.map.roadSurfaceY(game.px, game.pz)
         val pivotY = if (game.onFoot) max(surfY, game.py) + 1.38f else surfY + 1.25f
@@ -2222,10 +2222,10 @@ class PhnomPenhRenderer(
             GLES30.glUniform1f(uPbrUsePaint, -1f)
             var drawnBld = 0
             for (i in glbBuildingPlacements.indices) {
-                if (drawnBld >= 1200) break
+                if (drawnBld >= 500) break
                 val bp = glbBuildingPlacements[i]
                 val dx = bp.x - game.camX; val dz = bp.z - game.camZ
-                if (dx * dx + dz * dz > 1000f * 1000f) continue
+                if (dx * dx + dz * dz > 300f * 300f) continue
                 val bm = M4.translate(bp.x, game.map.terrainY(bp.x, bp.z), bp.z) * (M4.rotY(bp.yaw) * M4.scale(bp.sx, bp.sy, bp.sz))
                 drawGlbModel(glbBuildings[bp.modelIdx], bm, vp)
                 drawnBld++
@@ -2238,7 +2238,7 @@ class PhnomPenhRenderer(
             val dist2 = dx * dx + dz * dz
             if (p.kind == PropKind.GRASS_TUFT && dist2 > 75f * 75f) continue
             if (p.kind == PropKind.SHRUB && dist2 > 125f * 125f) continue
-            if (dist2 > 1000f * 1000f) continue
+            if (dist2 > 300f * 300f) continue
             val dist = sqrt(dist2)
             val windAmp = when (p.kind) {
                 PropKind.TREE, PropKind.PALM_TREE -> if (dist2 < 120f * 120f) 0.075f else 0f
