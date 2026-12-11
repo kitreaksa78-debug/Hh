@@ -1572,11 +1572,7 @@ class PhnomPenhRenderer(
                 val gpu = uploadGlbModel(m)
                 when {
                     m.kind == GlbKind.PERSON -> {
-                        // Keep only mesh data for skeletal animation; drop raw image byte arrays from Java heap.
-                        glbPeopleSrc.add(
-                            GlbBuiltModel(m.kind, m.file, m.name, m.parts, emptyList(), m.width, m.height, m.length)
-                        )
-                        glbPeople.add(gpu)
+                        // City-only GLB mode: keep player procedural until city is finalized
                     }
                     m.kind == GlbKind.TREE -> glbTrees.add(gpu)
                     m.kind == GlbKind.PALM -> glbPalms.add(gpu)
@@ -1594,8 +1590,7 @@ class PhnomPenhRenderer(
                         }
                     }
                     m.kind in 0 until VehicleModel.COUNT -> {
-                        glbVehicles[m.kind].add(gpu)
-                        glbVehicleTotal++
+                        // City-only GLB mode: keep player vehicle procedural until city is finalized
                     }
                 }
                 uploadedCount++

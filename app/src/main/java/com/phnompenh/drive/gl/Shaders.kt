@@ -208,6 +208,10 @@ void main() {
 
   float grassMask = smoothstep(0.32, 0.62, patchN + (grain - 0.5) * 0.22);
   vec3 col = mix(soil, grassCol, grassMask);
+  // Golden sandy beach / riverfront shoreline transition near water level
+  float beachMask = 1.0 - smoothstep(-0.25, 0.72, vWorld.y + (macro - 0.5) * 0.25);
+  vec3 beachSand = vec3(0.68, 0.58, 0.40) * (0.86 + 0.20 * grain + 0.10 * grit);
+  col = mix(col, beachSand, clamp(beachMask, 0.0, 1.0));
 
   // Close-range micro-relief sun shading (3D turf blades & dirt clods)
   float d = length(uCam - vWorld);

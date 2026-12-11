@@ -433,7 +433,7 @@ def main():
 
     manifest = {"source": "Mint public CC0 catalog", "license": "Check each model page/license before redistribution",
                 "people": [], "vehicles": [], "trees": [], "buildings": [], "props": []}
-    for group, records in (("people", chosen_people), ("vehicles", chosen_vehicles), ("trees", chosen_trees), ("buildings", chosen_buildings), ("props", chosen_props)):
+    for group, records in (("trees", chosen_trees), ("buildings", chosen_buildings), ("props", chosen_props)):
         for i, (name, url, raw) in enumerate(records, 1):
             filename = f"{group[:-1] if group != 'people' else 'person'}_{i:02d}.glb"
             target = OUT / filename
@@ -459,7 +459,7 @@ def main():
             manifest[group].append(rec_out)
             print(f"Downloaded {group}: {name} -> {filename} ({len(data):,} bytes)")
     (OUT / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    for group in ("people", "vehicles"):
+    for group in ("buildings",):
         if not manifest[group]:
             raise SystemExit(f"ERROR: no {group} GLB models downloaded")
     if not manifest["trees"]:

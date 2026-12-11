@@ -292,7 +292,7 @@ class Game {
         }
 
         resetPlayer(x, z, h)
-        spawnTraffic(100)
+        traffic.clear()
         planes.clear()
         // 10 modern 2026 commercial airliners cruising & orbiting across Phnom Penh & Airport
         planes.add(Airplane(0f, 108f, 0f, 0f, -0.15f, 580f, 0.2f, 0.055f, 0f, 0f))
@@ -305,8 +305,8 @@ class Game {
         planes.add(Airplane(0f, 165f, 0f, 0f, 0.12f, 980f, 2.8f, 0.040f, -2100f, -350f))
         planes.add(Airplane(0f, 212f, 0f, 0f, -0.09f, 1380f, 4.0f, -0.028f, 120f, -1200f))
         planes.add(Airplane(0f, 232f, 0f, 0f, 0.09f, 1520f, 5.8f, 0.025f, -320f, 850f))
-        spawnPeds(100)
-        spawnBoats()
+        peds.clear()
+        boats.clear()
         return true
     }
 
@@ -1336,9 +1336,9 @@ class Game {
             }
             map.grid.query(px, pz, 3f) { index ->
                 val b = map.buildings[index]
-                if (b.height <= 3.5f) {
+                if (b.height <= 4.5f) {
                     val bTop = map.terrainY(px, pz) + b.height
-                    if (py >= bTop - 0.80f && pointInPolygon(map.buildPtsX, map.buildPtsZ, b.firstPt, b.ptCount, px, pz)) {
+                    if (py >= bTop - 1.15f && pointInPolygon(map.buildPtsX, map.buildPtsZ, b.firstPt, b.ptCount, px, pz)) {
                         surfY = max(surfY, bTop)
                     }
                 }
@@ -1370,8 +1370,8 @@ class Game {
             map.grid.query(px, pz, 5f) { index ->
                 val b = map.buildings[index]
                 val bTop = map.terrainY(px, pz) + b.height
-                if (b.height <= 3.5f && py >= bTop - 0.80f) return@query
-                if (pushCircleOutOfPolygon(map, b, px, pz, 0.55f, pushTmp)) {
+                if (b.height <= 4.5f && py >= bTop - 1.15f) return@query
+                if (pushCircleOutOfPolygon(map, b, px, pz, 0.28f, pushTmp)) {
                     px += pushTmp[0]
                     pz += pushTmp[1]
                 }
