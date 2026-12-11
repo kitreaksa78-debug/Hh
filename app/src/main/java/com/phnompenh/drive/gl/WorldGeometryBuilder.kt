@@ -1853,21 +1853,164 @@ internal object WorldGeometryBuilder {
                 }
             }
 
-            val prop = ((bh2 ushr 12) % 5L).toInt()
-            if (!isTemple && !hasPitchedRoof && height > 6.5f) {
-                val propOffX = (hFrac(bh2, 18) - 0.5f) * min(3.0f, (maxBx - minBx) * 0.22f)
-                val propOffZ = (hFrac(bh2, 26) - 0.5f) * min(3.0f, (maxBz - minBz) * 0.22f)
-                if (prop == 0) {
-                    val r = 0.65f + hFrac(bh, 4) * 0.35f
-                    val th = 1.35f + hFrac(bh, 12) * 0.60f
+            fun addBox3(ox: Float, oz: Float, bw: Float, bd: Float, y0: Float, y1: Float, t: Int, col: V3) {
+                val x0 = ox - bw * 0.5f; val x1 = ox + bw * 0.5f
+                val z0 = oz - bd * 0.5f; val z1 = oz + bd * 0.5f
+                faceC(x0, z0, x1, z0, y0, y1, 0f, -1f, 0f, t, baseLight * 0.92f, col)
+                faceC(x1, z0, x1, z1, y0, y1, 1f, 0f, 0f, t, baseLight * 0.76f, col)
+                faceC(x1, z1, x0, z1, y0, y1, 0f, 1f, 0f, t, baseLight * 1.02f, col)
+                faceC(x0, z1, x0, z0, y0, y1, -1f, 0f, 0f, t, baseLight * 0.82f, col)
+                cap(x0, z0, x1, z1, y1, t, lightTop, col)
+            }
+
+            fun addAntenna(ax: Float, az: Float, baseY: Float, mastH: Float, style: Int) {
+                val mastCol = V3(0.84f, 0.86f, 0.90f)
+                val darkMetal = V3(0.28f, 0.31f, 0.36f)
+                val redBeacon = V3(0.95f, 0.18f, 0.14f)
+                val dishCol = V3(0.92f, 0.93f, 0.95f)
+                val r = if (style == 0) 0.11f else 0.06f
+                // Central vertical mast
+                addBox3(ax, az, r * 2f, r * 2f, baseY, baseY + mastH, kMetal, mastCol)
+                if (style == 0) {
+                    // Telecom / TV tower with crossbars & aviation beacon tip
+                    val tiers = if (mastH > 6f) 3 else 2
+                    for (tr in 0 until tiers) {
+                        val ty = baseY + mastH * (0.42f + tr * 0.22f)
+                        val span = (1.65f - tr * 0.38f) * (if (mastH > 6f) 1.25f else 0.85f)
+                        addBox3(ax, az, span, 0.10f, ty, ty + 0.10f, kMetal, mastCol)
+                        addBox3(ax, az, 0.10f, span, ty, ty + 0.10f, kMetal, mastCol)
+                        // Small vertical dipole tips at crossbar ends
+                        addBox3(ax - span * 0.45f, az, 0.06f, 0.06f, ty - 0.18f, ty + 0.34f, kMetal, darkMetal)
+                        addBox3(ax + span * 0.45f, az, 0.06f, 0.06f, ty - 0.18f, ty + 0.34f, kMetal, darkMetal)
+                    }
+                    // Red aviation beacon light at top
+                    addBox3(ax, az, 0.28f, 0.28f, baseY + mastH, baseY + mastH + 0.28f, kGold, redBeacon)
+                } else if (style == 1) {
+                    // Classic Phnom Penh rooftop TV Yagi antenna
+                    val yTop = baseY + mastH * 0.88f
+                    addBox3(ax, az, 1.35f, 0.06f, yTop, yTop + 0.06f, kMetal, mastCol)
+                    for (dIdx in -1..1) {
+                        val dx = dIdx * 0.42f
+                        addBox3(ax + dx, az, 0.05f, 0.85f - abs(dIdx) * 0.16f, yTop - 0.02f, yTop + 0.08f, kMetal, darkMetal)
+                    }
+                } else {
+                    // Satellite dish on base mount
+                    val dy = baseY + mastH * 0.72f
+                    addBox3(ax, az, 0.36f, 0.36f, baseY, baseY + 0.22f, kConcrete, darkMetal)
+                    val dr = 0.58f
+                    tileUV(kMetal)
+                    val u0 = uvTmp[0]; val v0 = uvTmp[1]; val u1 = uvTmp[2]; val v1 = uvTmp[3]
+                    val cr = lightTop * dishCol.x; val cg = lightTop * dishCol.y; val cb = lightTop * dishCol.z
+                    mesh.tri8(ax - dr, dy, az - dr * 0.4f, u0, v0, ax + dr, dy, az - dr * 0.4f, u1, v0, ax + dr, dy + dr * 1.15f, az + dr * 0.6f, u1, v1, cr, cg, cb)
+                    mesh.tri8(ax - dr, dy, az - dr * 0.4f, u0, v0, ax + dr, dy + dr * 1.15f, az + dr * 0.6f, u1, v1, ax - dr, dy + dr * 1.15f, az + dr * 0.6f, u0, v1, cr, cg, cb)
+                }
+            }
+
+            // Add rooftop crown, structures & antennas so buildings are never plain flat boxes
+            if (!isTemple && !hasPitchedRoof && height > 4.5f) {
+                val spanX = max(2.5f, maxBx - minBx)
+                val spanZ = max(2.5f, maxBz - minBz)
+                val safeR = min(spanX, spanZ) * 0.26f
+                val propOffX = (hFrac(bh2, 18) - 0.5f) * min(2.6f, safeR)
+                val propOffZ = (hFrac(bh2, 26) - 0.5f) * min(2.6f, safeR)
+                var roofTopY = height
+
+                // 1. Stepped architectural setback crown on taller buildings (breaks up boxy silhouette)
+                if (isHighRise || isCommercialMid || (height > 11.5f && footprintArea > 90f && (bh and 1L) == 0L)) {
+                    val crownH = if (isHighRise) 2.2f + hFrac(bh, 14) * 2.0f else 1.15f + hFrac(bh, 14) * 0.9f
+                    val inset = 0.78f
+                    for (k in 0 until n) {
+                        val k2 = (k + 1) % n
+                        val ax0 = cxs + (px.data[k] - cxs) * inset
+                        val az0 = czs + (pz.data[k] - czs) * inset
+                        val ax1 = cxs + (px.data[k2] - cxs) * inset
+                        val az1 = czs + (pz.data[k2] - czs) * inset
+                        var ex = ax1 - ax0; var ez = az1 - az0
+                        val elen = hypot(ex, ez)
+                        if (elen < 0.25f) continue
+                        ex /= elen; ez /= elen
+                        var nx = -ez; var nz = ex
+                        if (nx * (ax0 - cxs) + nz * (az0 - czs) < 0f) { nx = -nx; nz = -nz }
+                        val ndl = max(0f, nx * SUN_DIR.x + nz * SUN_DIR.z)
+                        val lt = (0.64f + 0.36f * ndl) * shadeBase
+                        val crownTile = if (isHighRise) kGlass else kTrim
+                        face(ax0, az0, ax1, az1, height, height + crownH, nx, nz, 0f, crownTile, lt)
+                        ledge(ax0, az0, ax1, az1, height + crownH, nx, nz, 0.22f, kTrim, lightTop)
+                    }
+                    // Cap the setback crown
+                    triangulate(px, pz, idxScratch, tris)
+                    tileUV(kRoofFlat)
+                    val ru0 = uvTmp[0]; val rv0 = uvTmp[1]; val ru1 = uvTmp[2]; val rv1 = uvTmp[3]
+                    var t = 0
+                    while (t + 2 < tris.size) {
+                        for (c in 0 until 3) {
+                            val i = tris.data[t + c]
+                            val vx = cxs + (px.data[i] - cxs) * inset
+                            val vz = czs + (pz.data[i] - czs) * inset
+                            mesh.push8(vx, height + crownH, vz, (ru0 + ru1) * 0.5f, (rv0 + rv1) * 0.5f, lightTop * roofCol.x, lightTop * roofCol.y, lightTop * roofCol.z)
+                        }
+                        t += 3
+                    }
+                    roofTopY = height + crownH
+                }
+
+                // 2. Staircase / elevator penthouse or rooftop pergola
+                val structKind = ((bh2 ushr 12) % 4L).toInt()
+                val ox = cxs + propOffX; val oz = czs + propOffZ
+                if (isHighRise || structKind == 0 || (height > 10f && footprintArea > 75f)) {
+                    val bw = if (isHighRise) clampf(spanX * 0.38f, 2.8f, 6.2f) else clampf(spanX * 0.32f, 1.8f, 3.4f)
+                    val bd = if (isHighRise) clampf(spanZ * 0.38f, 2.4f, 5.4f) else clampf(spanZ * 0.32f, 1.6f, 3.0f)
+                    val bhBox = if (isHighRise) 2.2f + hFrac(bh, 36) * 1.8f else 1.55f + hFrac(bh, 36) * 0.75f
+                    val phCol = if (isHighRise) tintJitter(V3(0.76f, 0.78f, 0.82f), bh2, 0.05f, 0.10f) else wallCol
+                    addBox3(ox, oz, bw, bd, roofTopY, roofTopY + bhBox, kConcrete, phCol)
+                    // Overhanging penthouse cap
+                    addBox3(ox, oz, bw + 0.36f, bd + 0.36f, roofTopY + bhBox, roofTopY + bhBox + 0.18f, kTrim, trimCol)
+                    // Telecom / TV antenna mounted on penthouse
+                    val antH = if (isHighRise) 6.5f + hFrac(bh2, 42) * 5.5f else 2.6f + hFrac(bh2, 42) * 1.8f
+                    val antStyle = if (isHighRise || height > 16f) 0 else ((bh ushr 7) % 2L).toInt() + 1
+                    addAntenna(ox, oz, roofTopY + bhBox + 0.18f, antH, antStyle)
+                } else if (structKind == 1 && footprintArea > 55f) {
+                    // Rooftop shade pergola (4 posts + canopy) + TV antenna
+                    val pw = clampf(spanX * 0.42f, 2.0f, 3.8f)
+                    val pd = clampf(spanZ * 0.42f, 1.8f, 3.4f)
+                    val ph = 2.05f
+                    val postCol = trimCol
+                    val canCol = roofCol
+                    for (sx in -1..1 step 2) {
+                        for (sz in -1..1 step 2) {
+                            addBox3(ox + sx * (pw * 0.44f), oz + sz * (pd * 0.44f), 0.16f, 0.16f, roofTopY, roofTopY + ph, kConcrete, postCol)
+                        }
+                    }
+                    addBox3(ox, oz, pw + 0.25f, pd + 0.25f, roofTopY + ph, roofTopY + ph + 0.18f, kRoofZinc, canCol)
+                    addAntenna(ox + pw * 0.3f, oz - pd * 0.3f, roofTopY + ph + 0.18f, 2.2f, 1)
+                } else {
+                    // Direct rooftop antenna / satellite dish
+                    addAntenna(ox, oz, roofTopY, 2.4f + hFrac(bh, 40) * 1.6f, ((bh ushr 7) % 3L).toInt())
+                }
+
+                // 3. Secondary rooftop details: elevated water tank on steel frame + AC chillers / solar
+                val secX = cxs - propOffX * 0.85f + (if (abs(propOffX) < 0.4f) min(1.5f, safeR) else 0f)
+                val secZ = czs - propOffZ * 0.85f
+                if ((bh2 and 1L) == 0L || structKind == 2) {
+                    // Iconic Phnom Penh stainless/blue water tank on 4-leg steel stand
+                    val r = 0.56f + hFrac(bh, 4) * 0.24f
+                    val standH = 0.75f
+                    val th = 1.25f + hFrac(bh, 12) * 0.45f
+                    val standCol = V3(0.32f, 0.35f, 0.40f)
+                    val tankCol = if ((bh2 and 2L) == 0L) V3(0.86f, 0.89f, 0.92f) else V3(0.18f, 0.46f, 0.78f)
+                    for (lx in -1..1 step 2) {
+                        for (lz in -1..1 step 2) {
+                            addBox3(secX + lx * r * 0.6f, secZ + lz * r * 0.6f, 0.10f, 0.10f, roofTopY, roofTopY + standH, kMetal, standCol)
+                        }
+                    }
+                    addBox3(secX, secZ, r * 1.6f, r * 1.6f, roofTopY + standH, roofTopY + standH + 0.08f, kMetal, standCol)
                     val sidesCnt = 8
-                    val tankCol = if ((bh2 and 1L) == 0L) V3(0.86f, 0.88f, 0.90f) else V3(0.24f, 0.46f, 0.72f)
-                    val tx = cxs + propOffX; val tz = czs + propOffZ
+                    val ty0 = roofTopY + standH + 0.08f
                     for (i in 0 until sidesCnt) {
                         val a0 = 6.2831853f * i / sidesCnt
                         val a1 = 6.2831853f * (i + 1) / sidesCnt
                         val am = (a0 + a1) * 0.5f
-                        faceC(tx + cos(a0) * r, tz + sin(a0) * r, tx + cos(a1) * r, tz + sin(a1) * r, height, height + th, cos(am), sin(am), 0f, kMetal, lightTop * 0.95f, tankCol)
+                        faceC(secX + cos(a0) * r, secZ + sin(a0) * r, secX + cos(a1) * r, secZ + sin(a1) * r, ty0, ty0 + th, cos(am), sin(am), 0f, kMetal, lightTop * 0.95f, tankCol)
                     }
                     tileUV(kMetal)
                     val au = (uvTmp[0] + uvTmp[2]) * 0.5f; val av = (uvTmp[1] + uvTmp[3]) * 0.5f
@@ -1875,61 +2018,42 @@ internal object WorldGeometryBuilder {
                         val a0 = 6.2831853f * i / sidesCnt
                         val a1 = 6.2831853f * (i + 1) / sidesCnt
                         mesh.tri8(
-                            tx, height + th, tz, au, av,
-                            tx + cos(a0) * r, height + th, tz + sin(a0) * r, au, av,
-                            tx + cos(a1) * r, height + th, tz + sin(a1) * r, au, av,
+                            secX, ty0 + th, secZ, au, av,
+                            secX + cos(a0) * r, ty0 + th, secZ + sin(a0) * r, au, av,
+                            secX + cos(a1) * r, ty0 + th, secZ + sin(a1) * r, au, av,
                             lightTop * tankCol.x, lightTop * tankCol.y, lightTop * tankCol.z
                         )
                     }
-                } else if (isHighRise || (prop == 1 && height > 12f)) {
-                    val bw = if (isHighRise) max(3.6f, (maxBx - minBx) * 0.46f) else 2.4f + hFrac(bh, 20) * 1.4f
-                    val bd = if (isHighRise) max(3.6f, (maxBz - minBz) * 0.46f) else 2.0f + hFrac(bh, 28) * 1.2f
-                    val bhBox = if (isHighRise) 2.4f + hFrac(bh, 36) * 2.2f else 1.25f + hFrac(bh, 36) * 0.75f
-                    val ox = cxs + propOffX; val oz = czs + propOffZ
-                    val x0 = ox - bw * 0.5f; val x1 = ox + bw * 0.5f
-                    val z0 = oz - bd * 0.5f; val z1 = oz + bd * 0.5f
-                    val metalCol = tintJitter(V3(0.76f, 0.78f, 0.82f), bh2, 0.06f, 0.12f)
-                    faceC(x0, z0, x1, z0, height, height + bhBox, 0f, -1f, 0f, kMetal, baseLight * 0.92f, metalCol)
-                    faceC(x1, z0, x1, z1, height, height + bhBox, 1f, 0f, 0f, kMetal, baseLight * 0.75f, metalCol)
-                    faceC(x1, z1, x0, z1, height, height + bhBox, 0f, 1f, 0f, kMetal, baseLight * 1.02f, metalCol)
-                    faceC(x0, z1, x0, z0, height, height + bhBox, -1f, 0f, 0f, kMetal, baseLight * 0.80f, metalCol)
-                    cap(x0, z0, x1, z1, height + bhBox, kMetal, lightTop, metalCol)
-                    if (isHighRise && height > 48f) {
-                        val spR = 0.22f
-                        val spH = 6.5f + hFrac(bh2, 42) * 5.5f
-                        val spTop = height + bhBox + spH
-                        val spCol = V3(0.84f, 0.88f, 0.94f)
-                        faceC(ox - spR, oz - spR, ox + spR, oz - spR, height + bhBox, spTop, 0f, -1f, 0f, kMetal, lightTop, spCol)
-                        faceC(ox + spR, oz - spR, ox + spR, oz + spR, height + bhBox, spTop, 1f, 0f, 0f, kMetal, lightTop, spCol)
-                        faceC(ox + spR, oz + spR, ox - spR, oz + spR, height + bhBox, spTop, 0f, 1f, 0f, kMetal, lightTop, spCol)
-                        faceC(ox - spR, oz + spR, ox - spR, oz - spR, height + bhBox, spTop, -1f, 0f, 0f, kMetal, lightTop, spCol)
-                    }
-                } else if (prop == 2 && footprintArea > 80f) {
-                    // Compact twin AC / utility units
-                    val acCol = V3(0.78f, 0.80f, 0.82f)
-                    for (u in 0..1) {
-                        val ox = cxs + propOffX + (u - 0.5f) * 1.35f
-                        val oz = czs + propOffZ
-                        val x0 = ox - 0.45f; val x1 = ox + 0.45f
-                        val z0 = oz - 0.35f; val z1 = oz + 0.35f
-                        val hAc = height + 0.75f
-                        faceC(x0, z0, x1, z0, height, hAc, 0f, -1f, 0f, kMetal, baseLight * 0.92f, acCol)
-                        faceC(x1, z0, x1, z1, height, hAc, 1f, 0f, 0f, kMetal, baseLight * 0.75f, acCol)
-                        faceC(x1, z1, x0, z1, height, hAc, 0f, 1f, 0f, kMetal, baseLight * 1.02f, acCol)
-                        faceC(x0, z1, x0, z0, height, hAc, -1f, 0f, 0f, kMetal, baseLight * 0.80f, acCol)
-                        cap(x0, z0, x1, z1, hAc, kMetal, lightTop, acCol)
-                    }
-                } else if (prop == 3 && footprintArea > 90f) {
-                    // Angled solar / skylight panel
-                    val solCol = V3(0.16f, 0.28f, 0.48f)
-                    val ox = cxs + propOffX; val oz = czs + propOffZ
-                    val x0 = ox - 1.2f; val x1 = ox + 1.2f
-                    val z0 = oz - 0.8f; val z1 = oz + 0.8f
+                } else if (footprintArea > 65f) {
+                    // Twin rooftop HVAC units
+                    val acCol = V3(0.84f, 0.86f, 0.88f)
+                    addBox3(secX - 0.58f, secZ, 0.82f, 0.64f, roofTopY, roofTopY + 0.72f, kMetal, acCol)
+                    addBox3(secX + 0.58f, secZ, 0.82f, 0.64f, roofTopY, roofTopY + 0.72f, kMetal, acCol)
+                }
+
+                // 4. Angled solar panels on larger roofs
+                if (footprintArea > 110f && ((bh2 ushr 5) and 1L) == 0L) {
+                    val solCol = V3(0.14f, 0.26f, 0.46f)
+                    val sx = cxs + (if (propOffX > 0f) -1.2f else 1.2f)
+                    val sz = czs + (if (propOffZ > 0f) -1.0f else 1.0f)
+                    val x0 = sx - 1.1f; val x1 = sx + 1.1f
+                    val z0 = sz - 0.7f; val z1 = sz + 0.7f
                     tileUV(kGlass)
                     val u0 = uvTmp[0]; val v0 = uvTmp[1]; val u1 = uvTmp[2]; val v1 = uvTmp[3]
                     val r = lightTop * solCol.x; val g = lightTop * solCol.y; val bl = lightTop * solCol.z
-                    mesh.tri8(x0, height + 0.15f, z0, u0, v0, x1, height + 0.15f, z0, u1, v0, x1, height + 0.65f, z1, u1, v1, r, g, bl)
-                    mesh.tri8(x0, height + 0.15f, z0, u0, v0, x1, height + 0.65f, z1, u1, v1, x0, height + 0.65f, z1, u0, v1, r, g, bl)
+                    mesh.tri8(x0, roofTopY + 0.15f, z0, u0, v0, x1, roofTopY + 0.15f, z0, u1, v0, x1, roofTopY + 0.62f, z1, u1, v1, r, g, bl)
+                    mesh.tri8(x0, roofTopY + 0.15f, z0, u0, v0, x1, roofTopY + 0.62f, z1, u1, v1, x0, roofTopY + 0.62f, z1, u0, v1, r, g, bl)
+                }
+            } else if (hasPitchedRoof && !isTemple && footprintArea > 50f) {
+                // Add rooftop ridge ornament / TV antenna on pitched-roof villas & houses
+                val spanX = max(1f, maxBx - minBx)
+                val spanZ = max(1f, maxBz - minBz)
+                val pitchFactor = 0.18f + hFrac(bh, 48) * 0.18f
+                val ridgeH = clampf(min(spanX, spanZ) * pitchFactor, 1.15f, 3.85f)
+                val ridgeY = height + ridgeH
+                addBox3(cxs, czs, if (spanX >= spanZ) min(spanX * 0.55f, 4.2f) else 0.28f, if (spanX >= spanZ) 0.28f else min(spanZ * 0.55f, 4.2f), ridgeY - 0.04f, ridgeY + 0.20f, kTrim, trimCol)
+                if ((bh and 1L) == 0L) {
+                    addAntenna(cxs + min(spanX * 0.18f, 1.2f), czs, ridgeY + 0.10f, 1.85f, 1)
                 }
             }
 
