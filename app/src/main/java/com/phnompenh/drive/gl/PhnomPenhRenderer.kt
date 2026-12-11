@@ -1934,9 +1934,6 @@ class PhnomPenhRenderer(
                 PropKind.BENCH -> {
                     game.staticObstacles.add(com.phnompenh.drive.engine.StaticObstacle(p.pos.x, p.pos.z, 0.78f, p.pos.y + 0.62f, true))
                 }
-                PropKind.PARK_PROP -> {
-                    game.staticObstacles.add(com.phnompenh.drive.engine.StaticObstacle(p.pos.x, p.pos.z, 0.85f, p.pos.y + 0.75f, true))
-                }
             }
         }
         game.rebuildObstacleGrid()
