@@ -302,7 +302,7 @@ def main():
         return -s, rec[0].lower()
     palms = sorted([r for r in trees if "palm" in tokens(r[0]) or "coconut" in tokens(r[0])], key=tree_score)
     others = sorted([r for r in trees if r not in palms], key=tree_score)
-    chosen_trees = palms[:4] + others[:8]
+    chosen_trees = palms[:15] + others[:45]
 
     buildings, bld_seen = [], set()
     for d in walk(catalog):
@@ -328,7 +328,7 @@ def main():
                 s += 2
         return -s, rec[0].lower()
 
-    bld_caps = {"house": 18, "shop": 14, "tower": 12, "building": 6}
+    bld_caps = {"house": 170, "shop": 140, "tower": 110, "building": 80}
     bld_by_cls = {k: [] for k in bld_caps}
     ranked_blds = sorted(buildings, key=bld_score)
     for rec in ranked_blds:
@@ -336,10 +336,10 @@ def main():
         if len(bld_by_cls[bc]) < bld_caps[bc]:
             bld_by_cls[bc].append(rec)
     chosen_buildings = [r for k in ("house", "shop", "tower", "building") for r in bld_by_cls[k]]
-    if len(chosen_buildings) < 50:
+    if len(chosen_buildings) < 500:
         picked_b = {r[1] for r in chosen_buildings}
         for rec in ranked_blds:
-            if len(chosen_buildings) >= 50:
+            if len(chosen_buildings) >= 500:
                 break
             if rec[1] not in picked_b:
                 chosen_buildings.append(rec)
@@ -428,37 +428,53 @@ def main():
             return "bench"
         return "park"
     chosen_props = []
-    for want_cls, quota in (("boat", 6), ("bench", 6), ("lamp", 6), ("park", 6)):
+    for want_cls, quota in (("boat", 10), ("bench", 12), ("lamp", 12), ("park", 14)):
         cands = [r for r in sorted(props, key=lambda x: x[0].lower()) if prop_class(r[0]) == want_cls]
         chosen_props.extend(cands[:quota])
 
     manifest = {"source": "Mint public CC0 catalog", "license": "Check each model page/license before redistribution",
                 "people": [], "vehicles": [], "trees": [], "buildings": [], "props": []}
+    jobs = []
     for group, records in (("trees", chosen_trees), ("buildings", chosen_buildings), ("props", chosen_props)):
         for i, (name, url, raw) in enumerate(records, 1):
-            filename = f"{group[:-1] if group != 'people' else 'person'}_{i:02d}.glb"
-            target = OUT / filename
-            data = get(url, timeout=90, attempts=5)
+            filename = f"{group[:-1] if group != 'people' else 'person'}_{i:03d}.glb"
+            jobs.append((group, i, name, url, raw, filename))
+
+    def _fetch_one(job):
+        group, i, name, url, raw, filename = job
+        try:
+            data = get(url, timeout=90, attempts=4)
             if len(data) < 20 or data[:4] != b"glTF":
-                raise SystemExit(f"Invalid GLB response for {name}: {len(data)} bytes, header={data[:4]!r}")
-            target.write_bytes(data)
-            rec_out = {
-                "file": f"models/mint/{filename}",
-                "name": name,
-                "url": url,
-                "bytes": len(data),
-                "triangles": raw.get("triangles") or raw.get("triangleCount")
-            }
-            if group == "vehicles":
-                rec_out["class"] = vehicle_classes.get(url, "sedan")
-            elif group == "trees":
-                rec_out["class"] = "palm" if "palm" in tokens(name) else "tree"
-            elif group == "buildings":
-                rec_out["class"] = building_class(name)
-            elif group == "props":
-                rec_out["class"] = prop_class(name)
-            manifest[group].append(rec_out)
-            print(f"Downloaded {group}: {name} -> {filename} ({len(data):,} bytes)")
+                return (group, i, name, url, raw, filename, None, f"invalid header {data[:4]!r}")
+            (OUT / filename).write_bytes(data)
+            return (group, i, name, url, raw, filename, len(data), None)
+        except Exception as ex:
+            return (group, i, name, url, raw, filename, None, str(ex))
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(_fetch_one, jobs))
+
+    for group, i, name, url, raw, filename, size_b, err in results:
+        if err is not None:
+            print(f"SKIP {group}: {name} ({err})")
+            continue
+        rec_out = {
+            "file": f"models/mint/{filename}",
+            "name": name,
+            "url": url,
+            "bytes": size_b,
+            "triangles": raw.get("triangles") or raw.get("triangleCount")
+        }
+        if group == "vehicles":
+            rec_out["class"] = vehicle_classes.get(url, "sedan")
+        elif group == "trees":
+            rec_out["class"] = "palm" if "palm" in tokens(name) else "tree"
+        elif group == "buildings":
+            rec_out["class"] = building_class(name)
+        elif group == "props":
+            rec_out["class"] = prop_class(name)
+        manifest[group].append(rec_out)
+        print(f"Downloaded {group}: {name} -> {filename} ({size_b:,} bytes)")
     (OUT / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     for group in ("buildings",):
         if not manifest[group]:

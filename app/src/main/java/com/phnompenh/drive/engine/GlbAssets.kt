@@ -36,7 +36,7 @@ object GlbConfig {
 
     /** Largest side of a decoded texture on the GPU (larger images are subsampled while decoding). */
     const val MAX_TEXTURE_DIM = 384
-    const val MAX_TEXTURE_DIM_BUILDING = 512
+    const val MAX_TEXTURE_DIM_BUILDING = 384
     const val MAX_TEXTURE_DIM_VEHICLE = 512
 
     fun maxTextureDimFor(kind: Int): Int = when {

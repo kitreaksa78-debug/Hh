@@ -57,7 +57,7 @@ import kotlin.math.sqrt
 private const val FOG_DENSITY = 0.00105f
 private const val VIEW_DISTANCE = 380.0f
 private const val VERTEX_PBR_BYTES = 60
-private const val GLB_TREE_DRAW_DISTANCE = 165f
+private const val GLB_TREE_DRAW_DISTANCE = 250f
 
 private class GpuMesh(
     var vbo: Int = 0,
@@ -2224,7 +2224,7 @@ class PhnomPenhRenderer(
             val dist2 = dx * dx + dz * dz
             if (p.kind == PropKind.GRASS_TUFT && dist2 > 75f * 75f) continue
             if (p.kind == PropKind.SHRUB && dist2 > 125f * 125f) continue
-            if (dist2 > 170f * 170f) continue
+            if (dist2 > 250f * 250f) continue
             val dist = sqrt(dist2)
             val windAmp = when (p.kind) {
                 PropKind.TREE, PropKind.PALM_TREE -> if (dist2 < 120f * 120f) 0.075f else 0f
