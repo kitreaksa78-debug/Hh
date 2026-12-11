@@ -254,7 +254,12 @@ object GlbLibraryBuilder {
                                 "gate", "chimney", "container", "crate", "box",
                                 "bench", "lamp", "balcony", "terrace", "facade",
                                 "helicopter", "helipad", "chopper", "aircraft", "airplane", "plane",
-                                "abstract", "diorama", "isometric", "lowpoly", "stylized", "cartoon"
+                                "abstract", "diorama", "isometric", "lowpoly", "stylized", "cartoon",
+                                "rock", "cliff", "cave", "boulder", "stone", "mountain", "hill",
+                                "abandoned", "derelict", "damaged", "broken", "moss", "overgrown",
+                                "dirty", "grunge", "rust", "rusty", "slum", "shanty", "hut", "cabin",
+                                "stall", "stand", "vendor", "cart", "awning", "door", "entrance",
+                                "arch", "pillar", "column", "prop", "asset"
                             )
                         }
                         if (badBld) {
@@ -306,7 +311,10 @@ object GlbLibraryBuilder {
                                     "cone", "pylon", "lamp", "lantern", "helicopter", "chopper",
                                     "crystal", "gem", "mushroom", "fungus", "stump", "log",
                                     "rock", "stone", "flower", "pot", "potted", "vase", "bonsai",
-                                    "christmas", "snowman", "snowman", "person", "man", "woman"
+                                    "christmas", "snowman", "person", "man", "woman",
+                                    "leaf", "leaves", "foliage", "frond", "branch", "twig",
+                                    "lowpoly", "stylized", "cartoon", "toon", "voxel",
+                                    "cube", "block", "blocky", "icon", "symbol", "flat"
                                 )
                             }
                             if (badTree) {
@@ -345,6 +353,10 @@ object GlbLibraryBuilder {
                         val built = convert(glb, kind, file, name)
                         if (built == null) {
                             log.add("$file: degenerate bounds, skipped")
+                            continue
+                        }
+                        if ((kind == GlbKind.TREE || kind == GlbKind.PALM) && kotlin.math.min(built.width, built.length) < 0.16f) {
+                            log.add("$file ($name): skipped flat/leaf-like tree")
                             continue
                         }
                         var tris = 0
@@ -612,30 +624,36 @@ fun emitAnimatedGlbPart(
         val emissive = sv[o + 14]
 
         if (isDrive) {
-            // Seated driving pose: bend thighs forward at hips, lower legs down at knees, arms forward
-            if (ly < 0.84f) {
-                val dy = ly - 0.84f
-                val hipAng = -1.35f
+            // Seated driving pose: bend thighs forward (+Z) at hips, lower legs down at knees, arms forward (+Z)
+            if (ly < 0.86f) {
+                val thighW = kotlin.math.min(1f, (0.86f - ly) / 0.14f)
+                val dy = ly - 0.86f
+                val hipAng = 1.18f * thighW
                 val ch = kotlin.math.cos(hipAng); val sh = kotlin.math.sin(hipAng)
                 var nz2 = lz * ch - dy * sh
-                var ny2 = 0.84f + (lz * sh + dy * ch)
-                if (ly < 0.44f) {
-                    val kAng = 1.30f
+                var ny2 = 0.86f + (lz * sh + dy * ch)
+                lx += (if (lx >= 0f) 0.09f else -0.09f) * thighW
+                if (ly < 0.46f) {
+                    val kneeW = kotlin.math.min(1f, (0.46f - ly) / 0.10f)
+                    val kAng = -1.28f * kneeW
                     val ck = kotlin.math.cos(kAng); val sk = kotlin.math.sin(kAng)
-                    val kdz = nz2 - 0.38f; val kdy = ny2 - 0.80f
-                    nz2 = 0.38f + (kdz * ck - kdy * sk)
-                    ny2 = 0.80f + (kdz * sk + kdy * ck)
+                    val kdz = nz2 - 0.36f; val kdy = ny2 - 0.72f
+                    nz2 = 0.36f + (kdz * ck - kdy * sk)
+                    ny2 = 0.72f + (kdz * sk + kdy * ck)
                 }
-                lz = nz2; ly = ny2 - 0.46f
+                lz = nz2; ly = ny2 - 0.42f
             } else {
-                if (ly in 0.88f..1.44f && kotlin.math.abs(lx) > 0.15f) {
+                if (ly in 0.86f..1.44f && kotlin.math.abs(lx) > 0.14f) {
+                    val armW = kotlin.math.min(1f, (kotlin.math.abs(lx) - 0.14f) / 0.10f)
                     val dy = ly - 1.38f
-                    val armAng = -0.95f
+                    val armAng = 0.92f * armW
                     val ca = kotlin.math.cos(armAng); val sa = kotlin.math.sin(armAng)
-                    lz = lz * ca - dy * sa
-                    ly = 1.38f + (lz * sa + dy * ca)
+                    val nz2 = lz * ca - dy * sa
+                    val ny2 = 1.38f + (lz * sa + dy * ca)
+                    lz = nz2
+                    ly = ny2
                 }
-                ly -= 0.46f
+                ly -= 0.42f
             }
         } else if (isSwim) {
             // Horizontal freestyle swimming pose

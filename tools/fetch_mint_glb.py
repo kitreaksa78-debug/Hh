@@ -150,7 +150,11 @@ BUILDING_EXCLUDE = (
     "doghouse", "treehouse", "greenhouse", "warehouse_kit", "destroyed", "burned",
     "lowpoly", "stylized", "cartoon", "isometric", "diorama", "abstract",
     "billboard", "sign", "awning", "booth", "tent", "shed", "barn", "windmill",
-    "lighthouse", "pyramid", "cathedral", "helicopter", "helipad", "chopper", "aircraft", "airplane", "plane"
+    "lighthouse", "pyramid", "cathedral", "helicopter", "helipad", "chopper", "aircraft", "airplane", "plane",
+    "rock", "cliff", "cave", "boulder", "stone", "mountain", "hill", "abandoned", "derelict",
+    "damaged", "broken", "moss", "overgrown", "dirty", "grunge", "rust", "rusty", "slum",
+    "shanty", "hut", "cabin", "stall", "stand", "vendor", "cart", "door", "entrance",
+    "photogrammetry", "scan", "raw", "stilt", "stilts"
 )
 
 def building_class(name):
@@ -176,7 +180,8 @@ TREE_EXCLUDE = (
     "lowpoly", "stylized", "cartoon", "leafless", "snow", "winter", "autumn", "bare",
     "frog", "toad", "lizard", "gecko", "snake", "turtle", "bird", "fish", "crab",
     "insect", "bug", "butterfly", "spider", "animal", "creature", "monster",
-    "dinosaur", "dragon", "gnome", "fairy", "cone", "lamp", "helicopter"
+    "dinosaur", "dragon", "gnome", "fairy", "cone", "lamp", "helicopter",
+    "leaf", "leaves", "foliage", "frond", "branch", "twig", "voxel", "cube", "block", "blocky", "toon", "flat"
 )
 
 def main():

@@ -71,32 +71,37 @@ Java_com_phnompenh_drive_engine_NativeEngine_animateGlbPersonNative(
         float nz = sv[o + 5];
 
         if (isDrive) {
-            if (ly < 0.84f) {
-                const float dy = ly - 0.84f;
-                const float hipAng = -1.35f;
+            if (ly < 0.86f) {
+                const float thighW = std::min(1.0f, (0.86f - ly) / 0.14f);
+                const float dy = ly - 0.86f;
+                const float hipAng = 1.18f * thighW;
                 const float ch = std::cos(hipAng), sh = std::sin(hipAng);
                 float nz2 = lz * ch - dy * sh;
-                float ny2 = 0.84f + (lz * sh + dy * ch);
-                if (ly < 0.44f) {
-                    const float kAng = 1.30f;
+                float ny2 = 0.86f + (lz * sh + dy * ch);
+                // Straddle seat/tank cleanly
+                lx += (lx >= 0.0f ? 0.09f : -0.09f) * thighW;
+                if (ly < 0.46f) {
+                    const float kneeW = std::min(1.0f, (0.46f - ly) / 0.10f);
+                    const float kAng = -1.28f * kneeW;
                     const float ck = std::cos(kAng), sk = std::sin(kAng);
-                    const float kdz = nz2 - 0.38f, kdy = ny2 - 0.80f;
-                    nz2 = 0.38f + (kdz * ck - kdy * sk);
-                    ny2 = 0.80f + (kdz * sk + kdy * ck);
+                    const float kdz = nz2 - 0.36f, kdy = ny2 - 0.72f;
+                    nz2 = 0.36f + (kdz * ck - kdy * sk);
+                    ny2 = 0.72f + (kdz * sk + kdy * ck);
                 }
                 lz = nz2;
-                ly = ny2 - 0.46f;
+                ly = ny2 - 0.42f;
             } else {
-                if (ly >= 0.88f && ly <= 1.44f && std::abs(lx) > 0.22f) {
+                if (ly >= 0.86f && ly <= 1.44f && std::abs(lx) > 0.14f) {
+                    const float armW = std::min(1.0f, (std::abs(lx) - 0.14f) / 0.10f);
                     const float dy = ly - 1.38f;
-                    const float armAng = -0.95f;
+                    const float armAng = 0.92f * armW;
                     const float ca = std::cos(armAng), sa = std::sin(armAng);
                     const float nz2 = lz * ca - dy * sa;
                     const float ny2 = 1.38f + (lz * sa + dy * ca);
                     lz = nz2;
                     ly = ny2;
                 }
-                ly -= 0.46f;
+                ly -= 0.42f;
             }
         } else if (isSwim) {
             if (activeSwim) {

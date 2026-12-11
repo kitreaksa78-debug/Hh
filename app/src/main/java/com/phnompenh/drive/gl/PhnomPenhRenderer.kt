@@ -953,7 +953,6 @@ class PhnomPenhRenderer(
             vehGpu.add(gpu)
         }
         for (p in 0 until PropKind.COUNT) {
-            if (p == PropKind.TREE || p == PropKind.PALM_TREE) continue
             for (l in 0 until MeshLODLevel.LOD_COUNT) {
                 uploadGpuMesh(envLib.getProp(p).lods[l], propGpu[p][l])
             }
@@ -1784,7 +1783,7 @@ class PhnomPenhRenderer(
             val s = sin(game.heading); val c = cos(game.heading)
             val fwdOff = when (game.model) {
                 VehicleModel.TUKTUK -> 0.35f
-                VehicleModel.MOTO -> -0.15f
+                VehicleModel.MOTO -> -0.22f
                 VehicleModel.BOAT -> 0.15f
                 else -> -0.35f
             }
@@ -1792,14 +1791,15 @@ class PhnomPenhRenderer(
             val baseY = if (isWatercraft(game.model)) {
                 0.02f + sin(game.elapsed * 2.3f) * 0.05f + (if (game.model == VehicleModel.BOAT) 0.52f else 0.30f)
             } else {
-                game.map.roadSurfaceY(game.px, game.pz) + 0.56f
+                game.map.roadSurfaceY(game.px, game.pz) + (if (game.model == VehicleModel.MOTO) 0.48f else 0.54f)
             }
             val dx = game.px + s * fwdOff - c * sideOff
             val dz = game.pz + c * fwdOff + s * sideOff
             val riderRoll = if (game.model == VehicleModel.MOTO) {
                 -hudState.steer * clampf(abs(game.speed) / 10f, 0f, 1f) * 0.26f
             } else 0f
-            val rootMat = M4.translate(dx, baseY, dz) * (M4.rotY(game.heading) * M4.rotZ(riderRoll))
+            val riderPitch = if (game.model == VehicleModel.MOTO) 0.18f else 0f
+            val rootMat = M4.translate(dx, baseY, dz) * (M4.rotY(game.heading) * (M4.rotZ(riderRoll) * M4.rotX(riderPitch)))
             if (src != null) {
                 drawAnimatedGlbPerson(src, gpu, rootMat, CharAnimState.DRIVE, game.elapsed, vp)
             }
@@ -1822,10 +1822,8 @@ class PhnomPenhRenderer(
             val rz = c.z + cs * fwdOff
             val rootMat = M4.translate(rx, baseY, rz) * M4.rotY(c.heading)
             trafficRiders++
-            if (src != null && td2 < 38f * 38f) {
+            if (src != null && td2 < 75f * 75f) {
                 drawAnimatedGlbPerson(src, gpu, rootMat, CharAnimState.DRIVE, game.elapsed + ti * 0.4f, vp)
-            } else {
-                drawGlbModel(gpu, rootMat, vp)
             }
         }
         var rendered = 0
@@ -2148,8 +2146,9 @@ class PhnomPenhRenderer(
                 if (tg != null && dist2 <= GLB_TREE_DRAW_DISTANCE * GLB_TREE_DRAW_DISTANCE) {
                     val tm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
                     drawGlbModel(tg, tm, vp)
+                    continue
                 }
-                continue
+                if (tg != null) continue
             }
             if (p.kind == PropKind.BENCH && glbBenches.isNotEmpty() && dist2 <= 85f * 85f) {
                 val bg = pickGlb(glbBenches, i)

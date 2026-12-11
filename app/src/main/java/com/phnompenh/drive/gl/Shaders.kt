@@ -577,8 +577,8 @@ void main() {
       float lum = dot(texCol, vec3(0.299, 0.587, 0.114));
       float sat = max(texCol.r, max(texCol.g, texCol.b)) - min(texCol.r, min(texCol.g, texCol.b));
       float neutral = 1.0 - smoothstep(0.10, 0.28, sat);
-      float mask = smoothstep(0.13, 0.30, lum) * mix(0.25, 1.0, neutral);
-      albedo = mix(texCol, uPaint * (0.52 + 0.90 * lum), mask * 0.88);
+      float mask = smoothstep(0.035, 0.16, lum) * mix(0.20, 1.0, neutral);
+      albedo = mix(texCol, uPaint * (0.48 + 1.35 * lum), mask * 0.90);
     } else {
       albedo = texCol;
     }
