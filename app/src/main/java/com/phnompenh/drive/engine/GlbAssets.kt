@@ -248,7 +248,7 @@ object GlbLibraryBuilder {
                                 "kitchen", "bathroom", "stair", "stairs", "spiral", "diagram", "exploded",
                                 "unfinished", "construction", "scaffold", "pavilion", "gazebo", "tent",
                                 "shed", "shack", "barn", "stable", "scan", "photogrammetry", "raw",
-                                "stilt", "stilts", "monument", "statue", "sculpture", "stage", "platform",
+                                "stilt", "stilts", "carport", "parking", "garage", "victorian", "gothic", "farmhouse", "silo", "igloo", "monument", "statue", "sculpture", "stage", "platform",
                                 "booth", "kiosk", "billboard", "sign", "signboard",
                                 "hoarding", "banner", "poster", "wall", "fence",
                                 "gate", "chimney", "container", "crate", "box",

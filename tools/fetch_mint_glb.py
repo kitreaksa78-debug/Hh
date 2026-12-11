@@ -154,7 +154,9 @@ BUILDING_EXCLUDE = (
     "rock", "cliff", "cave", "boulder", "stone", "mountain", "hill", "abandoned", "derelict",
     "damaged", "broken", "moss", "overgrown", "dirty", "grunge", "rust", "rusty", "slum",
     "shanty", "hut", "cabin", "stall", "stand", "vendor", "cart", "door", "entrance",
-    "photogrammetry", "scan", "raw", "stilt", "stilts"
+    "photogrammetry", "scan", "raw", "stilt", "stilts", "carport", "parking", "garage",
+    "victorian", "gothic", "pagoda", "japanese", "chinese", "igloo", "silo", "farmhouse",
+    "unfinished", "construction", "scaffold", "container", "cutaway", "section", "floorplan", "exploded"
 )
 
 def building_class(name):
@@ -321,12 +323,12 @@ def main():
     def bld_score(rec):
         t = set(tokens(rec[0]))
         s = 0
-        for kw in ("realistic", "photoreal", "modern", "city", "urban", "shophouse", "house", "villa", "apartment", "commercial", "office", "tower", "shop", "cafe", "hotel", "townhouse", "building"):
+        for kw in ("realistic", "photoreal", "modern", "city", "urban", "shophouse", "tropical", "asian", "house", "villa", "apartment", "condo", "commercial", "office", "tower", "shop", "storefront", "cafe", "bakery", "hotel", "townhouse", "building"):
             if kw in t:
                 s += 2
         return -s, rec[0].lower()
 
-    bld_caps = {"house": 14, "shop": 10, "tower": 10, "building": 6}
+    bld_caps = {"house": 18, "shop": 14, "tower": 12, "building": 6}
     bld_by_cls = {k: [] for k in bld_caps}
     ranked_blds = sorted(buildings, key=bld_score)
     for rec in ranked_blds:
@@ -334,10 +336,10 @@ def main():
         if len(bld_by_cls[bc]) < bld_caps[bc]:
             bld_by_cls[bc].append(rec)
     chosen_buildings = [r for k in ("house", "shop", "tower", "building") for r in bld_by_cls[k]]
-    if len(chosen_buildings) < 40:
+    if len(chosen_buildings) < 50:
         picked_b = {r[1] for r in chosen_buildings}
         for rec in ranked_blds:
-            if len(chosen_buildings) >= 40:
+            if len(chosen_buildings) >= 50:
                 break
             if rec[1] not in picked_b:
                 chosen_buildings.append(rec)

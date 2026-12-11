@@ -2189,10 +2189,10 @@ class PhnomPenhRenderer(
             GLES30.glUniform1f(uPbrWindAmp, 0f)
             var drawnBld = 0
             for (i in glbBuildingPlacements.indices) {
-                if (drawnBld >= 90) break
+                if (drawnBld >= 220) break
                 val bp = glbBuildingPlacements[i]
                 val dx = bp.x - game.camX; val dz = bp.z - game.camZ
-                if (dx * dx + dz * dz > 220f * 220f) continue
+                if (dx * dx + dz * dz > 260f * 260f) continue
                 val bm = M4.translate(bp.x, game.map.terrainY(bp.x, bp.z), bp.z) * (M4.rotY(bp.yaw) * M4.scale(bp.sx, bp.sy, bp.sz))
                 drawGlbModel(glbBuildings[bp.modelIdx], bm, vp)
                 drawnBld++

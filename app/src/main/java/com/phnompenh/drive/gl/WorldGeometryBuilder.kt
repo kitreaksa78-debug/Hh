@@ -1101,7 +1101,7 @@ internal object WorldGeometryBuilder {
         hh = hh xor (hh ushr 13)
         hh = (hh * 2246822519L) and 0xFFFFFFFFL
         hh = hh xor (hh ushr 15)
-        if (isTemple || isGovHeritage || isNamedHouse) return false
+        if (isTemple) return false
 
         val cbdDist = hypot(cxs, czs)
         val inHeritageZone = (cxs in -240f..640f && czs in -1180f..240f) || cbdDist < 340f
@@ -1142,8 +1142,7 @@ internal object WorldGeometryBuilder {
                 }
             }
         }
-        if (inHeritageZone || height <= 26f || !inHighRiseZone || (hh and 3L) != 0L) return false
-        if (height < 3.5f || height > 65f) return false
+        if (height < 2.5f || height > 120f) return false
 
         val midU = (minU + maxU) * 0.5f
         val midV = (minV + maxV) * 0.5f
@@ -1154,9 +1153,9 @@ internal object WorldGeometryBuilder {
         outFit[4] = height
         outFit[5] = spanV * 0.88f
         outFit[6] = when {
-            height > 18f || isNamedTower -> 2f // tower
-            b.kind == BuildingKind.SHOP || b.kind == BuildingKind.MARKET -> 1f // shop
-            isNamedHouse || height <= 9.5f -> 0f // house
+            (height > 22f || isNamedTower) && !inHeritageZone -> 2f // tower
+            b.kind == BuildingKind.SHOP || b.kind == BuildingKind.MARKET || (height in 11.1f..22f && !isNamedHouse) -> 1f // shop / shophouse
+            isNamedHouse || height <= 11f -> 0f // house / villa
             else -> 3f // general building
         }
         return true
