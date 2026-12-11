@@ -873,15 +873,33 @@ class PhnomPenhRenderer(
             Log.e(TAG, "GLB loading failed, falling back to built-in models", t)
         }
 
-        val groundQuad = floatArrayOf(
-            -4500f, 0f, -4500f,
-            4500f, 0f, -4500f,
-            4500f, 0f, 4500f,
-            -4500f, 0f, 4500f
-        )
-        groundVertCount = 4
+        val gN = 140
+        val gSpan = 9000f
+        val gHalf = gSpan * 0.5f
+        val gStep = gSpan / gN
+        val gArr = FloatArray(gN * gN * 6 * 3)
+        var gi = 0
+        for (gz in 0 until gN) {
+            val z0 = -gHalf + gz * gStep
+            val z1 = z0 + gStep
+            for (gx in 0 until gN) {
+                val x0 = -gHalf + gx * gStep
+                val x1 = x0 + gStep
+                val y00 = game.map.terrainY(x0, z0)
+                val y10 = game.map.terrainY(x1, z0)
+                val y01 = game.map.terrainY(x0, z1)
+                val y11 = game.map.terrainY(x1, z1)
+                gArr[gi++] = x0; gArr[gi++] = y00; gArr[gi++] = z0
+                gArr[gi++] = x1; gArr[gi++] = y10; gArr[gi++] = z0
+                gArr[gi++] = x1; gArr[gi++] = y11; gArr[gi++] = z1
+                gArr[gi++] = x0; gArr[gi++] = y00; gArr[gi++] = z0
+                gArr[gi++] = x1; gArr[gi++] = y11; gArr[gi++] = z1
+                gArr[gi++] = x0; gArr[gi++] = y01; gArr[gi++] = z1
+            }
+        }
+        groundVertCount = gN * gN * 6
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, groundVbo)
-        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, groundQuad.size * 4, upload.asFloatBuffer(groundQuad, groundQuad.size), GLES30.GL_STATIC_DRAW)
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, gArr.size * 4, upload.asFloatBuffer(gArr, gArr.size), GLES30.GL_STATIC_DRAW)
 
         val fullQuad = floatArrayOf(-1f, -1f, 1f, -1f, 1f, 1f, -1f, 1f)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, fullVbo)
@@ -1134,7 +1152,7 @@ class PhnomPenhRenderer(
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, groundVbo)
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 0, 0)
-        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_FAN, 0, 4)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, groundVertCount)
         GLES30.glDisableVertexAttribArray(0)
 
         // Water
@@ -1891,6 +1909,39 @@ class PhnomPenhRenderer(
                 )
             }
         }
+        game.staticObstacles.clear()
+        for (lm in landmarkLib.instances) {
+            val nm = lm.lodGroup.name
+            if (nm == "WatPhnom" || nm == "CambodianFlag" || nm == "ForestMountain" ||
+                nm == "PhnomPenhAirport" || nm == "WatPhnomClock" || nm == "RiversidePier" ||
+                nm == "HunSenParkPromenade"
+            ) continue
+            val r = min(lm.clearHalfX, lm.clearHalfZ) * 0.55f
+            if (r > 1.0f) {
+                if (nm == "IndependenceMonument") {
+                    game.staticObstacles.add(com.phnompenh.drive.engine.StaticObstacle(lm.worldPos.x, lm.worldPos.z, 6.2f, 18f, false))
+                } else {
+                    game.staticObstacles.add(com.phnompenh.drive.engine.StaticObstacle(lm.worldPos.x, lm.worldPos.z, min(r, 18f), 14f, false))
+                }
+            }
+        }
+        for (p in propInstances) {
+            when (p.kind) {
+                PropKind.TREE, PropKind.PALM_TREE -> {
+                    game.staticObstacles.add(com.phnompenh.drive.engine.StaticObstacle(p.pos.x, p.pos.z, 0.45f * p.scale, 8f, false))
+                }
+                PropKind.STREET_LAMP -> {
+                    game.staticObstacles.add(com.phnompenh.drive.engine.StaticObstacle(p.pos.x, p.pos.z, 0.28f, 6f, false))
+                }
+                PropKind.BENCH -> {
+                    game.staticObstacles.add(com.phnompenh.drive.engine.StaticObstacle(p.pos.x, p.pos.z, 0.78f, p.pos.y + 0.62f, true))
+                }
+                PropKind.PARK_PROP -> {
+                    game.staticObstacles.add(com.phnompenh.drive.engine.StaticObstacle(p.pos.x, p.pos.z, 0.85f, p.pos.y + 0.75f, true))
+                }
+            }
+        }
+        game.rebuildObstacleGrid()
         envPopulated = true
     }
 
@@ -2159,9 +2210,10 @@ class PhnomPenhRenderer(
 
         val playerSpin = game.distanceDriven / 0.39f
         val pArch = vehLib.archForModel(game.model)
-        val pUsePaint = 0f
+        val pUsePaint = 2f
+        val pColor = if (game.playerVariant > 0) getVehicleVariant(game.playerVariant).paintColor else V3(0.76f, 0.11f, 0.13f)
         GLES30.glUniform1f(uPbrUsePaint, pUsePaint)
-        GLES30.glUniform3f(uPbrPaint, 0.82f, 0.12f, 0.14f)
+        GLES30.glUniform3f(uPbrPaint, pColor.x, pColor.y, pColor.z)
         if (game.onFoot) {
             drawVehicle(pArch, game.playerVariant, game.carX, game.carZ, game.carHeading, 0f, playerSpin, game.model)
         } else {
@@ -2188,7 +2240,7 @@ class PhnomPenhRenderer(
         for (i in game.traffic.indices) {
             val c = game.traffic[i]
             val vv = getVehicleVariant(c.variant)
-            val cUsePaint = 0f
+            val cUsePaint = 2f
             GLES30.glUniform1f(uPbrUsePaint, cUsePaint)
             GLES30.glUniform3f(uPbrPaint, vv.paintColor.x, vv.paintColor.y, vv.paintColor.z)
             val cSpin = (c.s * c.dir) / 0.35f

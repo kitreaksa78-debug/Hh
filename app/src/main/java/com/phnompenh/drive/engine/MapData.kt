@@ -815,7 +815,17 @@ class MapData {
         val landW = lerpf(w0, w1, tz)
         if (landW <= 0.002f) return 0f
 
-        return 0f
+        // Keep downtown Phnom Penh (r <= 960m) 100% flat so urban buildings and monuments sit flush;
+        // smoothly rise into GTA-style rolling hills on outer/countryside roads (r > 960m).
+        val distFromCenter = hypot(x, z)
+        if (distFromCenter <= 960f) return 0f
+        val ct = clampf((distFromCenter - 960f) / 420f, 0f, 1f)
+        val cityMask = ct * ct * (3f - 2f * ct)
+        val h1 = kotlin.math.sin(x * 0.0042f + 0.6f) * kotlin.math.cos(z * 0.0038f - 0.4f)
+        val h2 = kotlin.math.sin((x + z) * 0.0075f + 1.4f) * 0.48f
+        val h3 = kotlin.math.cos((x - z) * 0.0115f) * 0.22f
+        val rawHill = max(0f, (h1 + h2 + h3 + 0.55f) * 7.8f)
+        return rawHill * cityMask * landW
     }
 
     fun watPhnomSurfaceY(x: Float, z: Float): Float {

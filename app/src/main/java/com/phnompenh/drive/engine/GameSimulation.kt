@@ -102,8 +102,59 @@ class WaterCraft(
     @JvmField var bobPhase: Float = 0f
 )
 
+class StaticObstacle(
+    @JvmField val x: Float,
+    @JvmField val z: Float,
+    @JvmField val radius: Float,
+    @JvmField val topY: Float,
+    @JvmField val climbable: Boolean
+)
+
 class Game {
     val map = MapData()
+
+    val staticObstacles = ArrayList<StaticObstacle>()
+    private val obsCellSize = 40f
+    private val obsGrid = HashMap<Long, IntArray>()
+
+    fun rebuildObstacleGrid() {
+        obsGrid.clear()
+        val buckets = HashMap<Long, ArrayList<Int>>()
+        for (i in staticObstacles.indices) {
+            val o = staticObstacles[i]
+            val r = o.radius
+            val gx0 = kotlin.math.floor((o.x - r) / obsCellSize).toInt()
+            val gx1 = kotlin.math.floor((o.x + r) / obsCellSize).toInt()
+            val gz0 = kotlin.math.floor((o.z - r) / obsCellSize).toInt()
+            val gz1 = kotlin.math.floor((o.z + r) / obsCellSize).toInt()
+            for (gz in gz0..gz1) {
+                for (gx in gx0..gx1) {
+                    val key = (gx.toLong() shl 32) or (gz.toLong() and 0xFFFFFFFFL)
+                    buckets.getOrPut(key) { ArrayList(4) }.add(i)
+                }
+            }
+        }
+        for ((k, list) in buckets) {
+            obsGrid[k] = list.toIntArray()
+        }
+    }
+
+    private inline fun queryObstacles(x: Float, z: Float, radius: Float, fn: (StaticObstacle) -> Unit) {
+        if (obsGrid.isEmpty()) return
+        val gx0 = kotlin.math.floor((x - radius) / obsCellSize).toInt()
+        val gx1 = kotlin.math.floor((x + radius) / obsCellSize).toInt()
+        val gz0 = kotlin.math.floor((z - radius) / obsCellSize).toInt()
+        val gz1 = kotlin.math.floor((z + radius) / obsCellSize).toInt()
+        for (gz in gz0..gz1) {
+            for (gx in gx0..gx1) {
+                val key = (gx.toLong() shl 32) or (gz.toLong() and 0xFFFFFFFFL)
+                val arr = obsGrid[key] ?: continue
+                for (idx in arr) {
+                    fn(staticObstacles[idx])
+                }
+            }
+        }
+    }
 
     @JvmField var onFoot: Boolean = true
     @JvmField var swimming: Boolean = false
@@ -580,13 +631,26 @@ class Game {
             if (dp2 < 8.5f * 8.5f) yieldFactor = 0f
             else if (dp2 < 16f * 16f) yieldFactor = 0.35f
 
+            val cfX = sin(c.heading)
+            val cfZ = cos(c.heading)
+            val cMinSep = (vehicleDims(c.model).length + 4.5f) * 0.5f
             for (j in traffic.indices) {
                 if (j == idx) continue
                 val o = traffic[j]
                 if (o.road == c.road && o.dir == c.dir) {
                     val ds = (o.s - c.s) * c.dir
-                    if (ds > 0f && ds < 10.5f) {
-                        yieldFactor = min(yieldFactor, if (ds < 6f) 0f else 0.35f)
+                    if (ds > 0f && ds < 11.5f) {
+                        yieldFactor = min(yieldFactor, if (ds < 6.8f) 0f else 0.35f)
+                    }
+                } else {
+                    val odx = o.x - c.x
+                    val odz = o.z - c.z
+                    val od2 = odx * odx + odz * odz
+                    if (od2 < 10.5f * 10.5f) {
+                        val ahead = odx * cfX + odz * cfZ
+                        if (ahead > 0.2f && ahead < cMinSep + 5.5f) {
+                            yieldFactor = min(yieldFactor, if (ahead < cMinSep + 2.0f) 0f else 0.35f)
+                        }
                     }
                 }
             }
@@ -813,6 +877,32 @@ class Game {
                     nz += pushTmp[1]
                 }
             }
+            // Keep pedestrians out of player vehicle and nearby traffic cars
+            val vehAvoidX = if (onFoot) carX else px
+            val vehAvoidZ = if (onFoot) carZ else pz
+            val pdx = nx - vehAvoidX
+            val pdz = nz - vehAvoidZ
+            val pMinR = vehicleDims(model).width * 0.5f + 1.15f
+            val pd2 = pdx * pdx + pdz * pdz
+            if (pd2 < pMinR * pMinR && pd2 > 1e-4f) {
+                val pdd = sqrt(pd2)
+                val push = pMinR - pdd
+                nx += (pdx / pdd) * push
+                nz += (pdz / pdd) * push
+            }
+            for (ti in traffic.indices) {
+                val tc = traffic[ti]
+                val tdx = nx - tc.x
+                val tdz = nz - tc.z
+                val tMinR = vehicleDims(tc.model).width * 0.5f + 1.05f
+                val td2 = tdx * tdx + tdz * tdz
+                if (td2 < tMinR * tMinR && td2 > 1e-4f) {
+                    val tdd = sqrt(td2)
+                    val push = tMinR - tdd
+                    nx += (tdx / tdd) * push
+                    nz += (tdz / tdd) * push
+                }
+            }
             p.s = nextS
             p.x = nx
             p.z = nz
@@ -821,21 +911,52 @@ class Game {
         }
     }
 
+    private fun pushVehiclePair(
+        ax: Float, az: Float, aH: Float, aD: VehicleDims,
+        bx: Float, bz: Float, bH: Float, bD: VehicleDims
+    ): Boolean {
+        val cdx = ax - bx
+        val cdz = az - bz
+        val maxReach = (aD.length + bD.length) * 0.55f + 1.2f
+        if (cdx * cdx + cdz * cdz > maxReach * maxReach) return false
+        val afX = sin(aH); val afZ = cos(aH)
+        val bfX = sin(bH); val bfZ = cos(bH)
+        val rA = aD.width * 0.48f
+        val rB = bD.width * 0.48f
+        val minD = rA + rB + 0.12f
+        val minD2 = minD * minD
+        val aSpan = max(0.1f, aD.length * 0.34f)
+        val bSpan = max(0.1f, bD.length * 0.34f)
+        var hit = false
+        for (si in -1..1) {
+            val sx = px + afX * (si * aSpan)
+            val sz = pz + afZ * (si * aSpan)
+            for (sj in -1..1) {
+                val tx = bx + bfX * (sj * bSpan)
+                val tz = bz + bfZ * (sj * bSpan)
+                val dx = sx - tx
+                val dz = sz - tz
+                val d2 = dx * dx + dz * dz
+                if (d2 < minD2 && d2 > 1e-5f) {
+                    val dd = sqrt(d2)
+                    val push = minD - dd
+                    px += (dx / dd) * push
+                    pz += (dz / dd) * push
+                    hit = true
+                }
+            }
+        }
+        return hit
+    }
+
     private fun collideTraffic() {
         val pd = vehicleDims(model)
         for (i in traffic.indices) {
             val c = traffic[i]
             val d = vehicleDims(c.model)
-            val dx = px - c.x
-            val dz = pz - c.z
-            val minD = (pd.length + d.length) * 0.28f + 0.30f
-            val d2 = dx * dx + dz * dz
-            if (d2 > minD * minD || d2 < 1e-4f) continue
-            val dd = sqrt(d2)
-            val push = min(minD - dd, 0.75f)
-            px += (dx / dd) * push * 0.65f
-            pz += (dz / dd) * push * 0.65f
-            speed *= 0.72f
+            if (pushVehiclePair(px, pz, heading, pd, c.x, c.z, c.heading, d)) {
+                speed *= 0.25f
+            }
         }
     }
 
@@ -886,8 +1007,30 @@ class Game {
                 }
             }
         }
+        for (i in 0 until 3) {
+            val off = when (i) {
+                0 -> off0
+                1 -> off1
+                else -> off2
+            }
+            val ox = px + fwdX * off
+            val oz = pz + fwdZ * off
+            queryObstacles(ox, oz, radius + 1.5f) { obs ->
+                val dx = ox - obs.x
+                val dz = oz - obs.z
+                val minR = radius + obs.radius
+                val d2 = dx * dx + dz * dz
+                if (d2 < minR * minR && d2 > 1e-5f) {
+                    val dd = sqrt(d2)
+                    val push = minR - dd
+                    px += (dx / dd) * push
+                    pz += (dz / dd) * push
+                    hit = true
+                }
+            }
+        }
         if (hit) {
-            val cap = 6f
+            val cap = 4.5f
             if (speed > cap) speed = cap
             if (speed < -cap) speed = -cap
         }
@@ -1157,12 +1300,55 @@ class Game {
             val targetSpd = moveStrength * maxWalk
             speed = approach(speed, targetSpd, dt * 10f)
 
-            val surfY = map.roadSurfaceY(px, pz)
+            var surfY = map.roadSurfaceY(px, pz)
+            // Allow climbing/standing on top of parked player car, nearby traffic vehicles, climbable props, and low podiums
+            fun checkVehRoof(vx: Float, vz: Float, vH: Float, vModel: Int) {
+                val vd = vehicleDims(vModel)
+                val dx = px - vx
+                val dz = pz - vz
+                val maxR = vd.length * 0.55f + 0.5f
+                if (dx * dx + dz * dz > maxR * maxR) return
+                val fX = sin(vH); val fZ = cos(vH)
+                val rX = cos(vH); val rZ = -sin(vH)
+                val localZ = dx * fX + dz * fZ
+                val localX = dx * rX + dz * rZ
+                val hw = vd.width * 0.5f + 0.15f
+                val hl = vd.length * 0.5f + 0.15f
+                if (abs(localX) <= hw && abs(localZ) <= hl) {
+                    val topY = map.roadSurfaceY(vx, vz) + vd.height * 0.88f
+                    if (py >= topY - 0.85f) {
+                        surfY = max(surfY, topY)
+                    }
+                }
+            }
+            checkVehRoof(carX, carZ, carHeading, model)
+            for (ti in traffic.indices) {
+                val tc = traffic[ti]
+                checkVehRoof(tc.x, tc.z, tc.heading, tc.model)
+            }
+            queryObstacles(px, pz, 1.5f) { obs ->
+                if (obs.climbable) {
+                    val dx = px - obs.x; val dz = pz - obs.z
+                    if (dx * dx + dz * dz <= (obs.radius + 0.25f) * (obs.radius + 0.25f) && py >= obs.topY - 0.75f) {
+                        surfY = max(surfY, obs.topY)
+                    }
+                }
+            }
+            map.grid.query(px, pz, 3f) { index ->
+                val b = map.buildings[index]
+                if (b.height <= 3.5f) {
+                    val bTop = map.terrainY(px, pz) + b.height
+                    if (py >= bTop - 0.80f && pointInPolygon(map.buildPtsX, map.buildPtsZ, b.firstPt, b.ptCount, px, pz)) {
+                        surfY = max(surfY, bTop)
+                    }
+                }
+            }
+
             if (swimming) {
                 py = approach(py, -0.32f + sin(walkPhase * 1.4f) * 0.04f, dt * 6f)
                 jumpVel = 0f
             } else {
-                if (rawIn.jump && py <= surfY + 0.05f) jumpVel = 5.6f
+                if (rawIn.jump && py <= surfY + 0.08f) jumpVel = 6.2f
                 jumpVel -= 15.5f * dt
                 py += jumpVel * dt
                 if (py <= surfY) {
@@ -1182,10 +1368,56 @@ class Game {
             }
 
             map.grid.query(px, pz, 5f) { index ->
-                if (pushCircleOutOfPolygon(map, map.buildings[index], px, pz, 0.55f, pushTmp)) {
+                val b = map.buildings[index]
+                val bTop = map.terrainY(px, pz) + b.height
+                if (b.height <= 3.5f && py >= bTop - 0.80f) return@query
+                if (pushCircleOutOfPolygon(map, b, px, pz, 0.55f, pushTmp)) {
                     px += pushTmp[0]
                     pz += pushTmp[1]
                 }
+            }
+            queryObstacles(px, pz, 1.5f) { obs ->
+                if (obs.climbable && py >= obs.topY - 0.75f) return@queryObstacles
+                val dx = px - obs.x; val dz = pz - obs.z
+                val minR = 0.50f + obs.radius
+                val d2 = dx * dx + dz * dz
+                if (d2 < minR * minR && d2 > 1e-5f) {
+                    val dd = sqrt(d2)
+                    px += (dx / dd) * (minR - dd)
+                    pz += (dz / dd) * (minR - dd)
+                }
+            }
+            fun pushFootOutOfVeh(vx: Float, vz: Float, vH: Float, vModel: Int) {
+                val vd = vehicleDims(vModel)
+                val topY = map.roadSurfaceY(vx, vz) + vd.height * 0.88f
+                if (py >= topY - 0.85f) return
+                val dx = px - vx; val dz = pz - vz
+                val maxR = vd.length * 0.55f + 0.65f
+                if (dx * dx + dz * dz > maxR * maxR) return
+                val fX = sin(vH); val fZ = cos(vH)
+                val rX = cos(vH); val rZ = -sin(vH)
+                val localZ = dx * fX + dz * fZ
+                val localX = dx * rX + dz * rZ
+                val hw = vd.width * 0.5f + 0.42f
+                val hl = vd.length * 0.5f + 0.42f
+                if (abs(localX) < hw && abs(localZ) < hl) {
+                    val penX = hw - abs(localX)
+                    val penZ = hl - abs(localZ)
+                    if (penX < penZ) {
+                        val sgn = if (localX >= 0f) 1f else -1f
+                        px += rX * penX * sgn
+                        pz += rZ * penX * sgn
+                    } else {
+                        val sgn = if (localZ >= 0f) 1f else -1f
+                        px += fX * penZ * sgn
+                        pz += fZ * penZ * sgn
+                    }
+                }
+            }
+            pushFootOutOfVeh(carX, carZ, carHeading, model)
+            for (ti in traffic.indices) {
+                val tc = traffic[ti]
+                pushFootOutOfVeh(tc.x, tc.z, tc.heading, tc.model)
             }
             px = clampf(px, map.minX - 650f, map.maxX + 120f)
             pz = clampf(pz, map.minZ - 650f, map.maxZ + 120f)

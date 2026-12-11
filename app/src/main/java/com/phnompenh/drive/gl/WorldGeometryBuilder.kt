@@ -225,7 +225,7 @@ internal object WorldGeometryBuilder {
         RoadClass.TERTIARY -> V3(0.19f, 0.19f, 0.20f)
         RoadClass.RESIDENTIAL -> V3(0.22f, 0.21f, 0.20f)
         RoadClass.SERVICE -> V3(0.26f, 0.24f, 0.22f)
-        else -> V3(0.36f, 0.34f, 0.30f)
+        else -> V3(0.41f, 0.39f, 0.36f)
     }
 
     private fun triangulate(px: FloatVec, pz: FloatVec, idxScratch: IntVec, out: IntVec) {
@@ -403,7 +403,7 @@ internal object WorldGeometryBuilder {
             }
             val half = map.roadWidth(rd.cls) * 0.5f
             val tint = roadTint(rd.cls)
-            val y = 0.044f + (RoadClass.FOOT - min(rd.cls, RoadClass.FOOT)) * 0.0080f + (ri % 13) * 0.0004f
+            val y = (if (rd.cls >= RoadClass.FOOT) 0.056f else 0.044f + (RoadClass.FOOT - min(rd.cls, RoadClass.FOOT)) * 0.0080f) + (ri % 13) * 0.0004f
 
             if (rd.cls < RoadClass.FOOT) {
                 val segs = if (rd.cls <= RoadClass.TERTIARY) 8 else 5
@@ -538,9 +538,9 @@ internal object WorldGeometryBuilder {
                             val chkX = mx + umx * chkOff; val chkZ = mz + umz * chkOff
                             val chkAx = ax0 + u0x * chkOff; val chkAz = az0 + u0z * chkOff
                             val chkBx = bx0 + u1x * chkOff; val chkBz = bz0 + u1z * chkOff
-                            val blocked = overlapsOtherRoad(chkX, chkZ, ri, RoadClass.FOOT, 0.25f) ||
-                                overlapsOtherRoad(chkAx, chkAz, ri, RoadClass.FOOT, 0.20f) ||
-                                overlapsOtherRoad(chkBx, chkBz, ri, RoadClass.FOOT, 0.20f)
+                            val blocked = overlapsOtherRoad(chkX, chkZ, ri, RoadClass.RESIDENTIAL, 0.25f) ||
+                                overlapsOtherRoad(chkAx, chkAz, ri, RoadClass.RESIDENTIAL, 0.20f) ||
+                                overlapsOtherRoad(chkBx, chkBz, ri, RoadClass.RESIDENTIAL, 0.20f)
                             val p0x = ax0 + u0x * ox0; val p0z = az0 + u0z * ox0
                             val p1x = bx0 + u1x * ox0; val p1z = bz0 + u1z * ox0
                             val c0x = ax0 + u0x * oxCurb; val c0z = az0 + u0z * oxCurb
@@ -567,14 +567,14 @@ internal object WorldGeometryBuilder {
                                 roads.tri8(p0x, y0Base, p0z, -1f, -1f, q0x, topY0, q0z, -1f, -1f, p0x, topY0, p0z, -1f, -1f, 0.44f, 0.43f, 0.41f)
                             }
                             // 1. Inner vertical granite curb face (road edge)
-                            roads.tri8(p0x, y0Base, p0z, -1f, -1f, p1x, y1Base, p1z, -1f, -1f, p1x, topY1, p1z, -1f, -1f, 0.44f, 0.44f, 0.42f)
-                            roads.tri8(p0x, y0Base, p0z, -1f, -1f, p1x, topY1, p1z, -1f, -1f, p0x, topY0, p0z, -1f, -1f, 0.44f, 0.44f, 0.42f)
+                            roads.tri8(p0x, y0Base, p0z, -1f, -1f, p1x, y1Base, p1z, -1f, -1f, p1x, topY1, p1z, -1f, -1f, 0.29f, 0.29f, 0.27f)
+                            roads.tri8(p0x, y0Base, p0z, -1f, -1f, p1x, topY1, p1z, -1f, -1f, p0x, topY0, p0z, -1f, -1f, 0.29f, 0.29f, 0.27f)
                             // 2. Top of granite curb stone (22cm border)
-                            roads.tri8(p0x, topY0, p0z, -1f, -1f, p1x, topY1, p1z, -1f, -1f, c1x, topY1, c1z, -1f, -1f, 0.50f, 0.49f, 0.47f)
-                            roads.tri8(p0x, topY0, p0z, -1f, -1f, c1x, topY1, c1z, -1f, -1f, c0x, topY0, c0z, -1f, -1f, 0.50f, 0.49f, 0.47f)
+                            roads.tri8(p0x, topY0, p0z, -1f, -1f, p1x, topY1, p1z, -1f, -1f, c1x, topY1, c1z, -1f, -1f, 0.34f, 0.34f, 0.32f)
+                            roads.tri8(p0x, topY0, p0z, -1f, -1f, c1x, topY1, c1z, -1f, -1f, c0x, topY0, c0z, -1f, -1f, 0.34f, 0.34f, 0.32f)
                             // 3. Main sandstone/concrete paver walkway
-                            roads.tri8(c0x, topY0, c0z, -1f, -1f, c1x, topY1, c1z, -1f, -1f, q1x, topY1, q1z, -1f, -1f, 0.55f, 0.53f, 0.49f)
-                            roads.tri8(c0x, topY0, c0z, -1f, -1f, q1x, topY1, q1z, -1f, -1f, q0x, topY0, q0z, -1f, -1f, 0.55f, 0.53f, 0.49f)
+                            roads.tri8(c0x, topY0, c0z, -1f, -1f, c1x, topY1, c1z, -1f, -1f, q1x, topY1, q1z, -1f, -1f, 0.42f, 0.40f, 0.37f)
+                            roads.tri8(c0x, topY0, c0z, -1f, -1f, q1x, topY1, q1z, -1f, -1f, q0x, topY0, q0z, -1f, -1f, 0.42f, 0.40f, 0.37f)
                             // 4. Outer back-curb down to sloped grass
                             roads.tri8(q0x, outBase0, q0z, -1f, -1f, q1x, outBase1, q1z, -1f, -1f, q1x, topY1, q1z, -1f, -1f, 0.42f, 0.41f, 0.38f)
                             roads.tri8(q0x, outBase0, q0z, -1f, -1f, q1x, topY1, q1z, -1f, -1f, q0x, topY0, q0z, -1f, -1f, 0.42f, 0.41f, 0.38f)

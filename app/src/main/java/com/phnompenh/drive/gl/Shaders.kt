@@ -66,14 +66,14 @@ void main() {
   if (vUV.x < 0.0) {
     c = vTint;
     flatAlpha = clamp(-vUV.y, 0.0, 1.0);
-    if (flatAlpha > 0.98 && vWorld.y < 0.12 && vTint.r < 0.42 && vTint.b < 0.44) {
+    if (flatAlpha > 0.98 && vWorld.y < 0.12 && vTint.r < 0.34 && vTint.b < 0.36) {
       isRoadSurface = true;
       vec3 asp = texture(uAsphaltTex, vWorld.xz * 0.28).rgb;
       float grain = dot(asp, vec3(0.333));
       float wear = 0.94 + 0.08 * sin(vWorld.x * 0.16 + vWorld.z * 0.12);
       c *= mix(0.74, 1.02, clamp(grain * 1.9, 0.0, 1.0)) * wear;
-    } else if (flatAlpha > 0.98 && vWorld.y >= 0.05 && vWorld.y < 0.35) {
-      if (abs(N.y) > 0.72 && vWorld.y >= 0.14) {
+    } else if (flatAlpha > 0.98 && vWorld.y >= 0.04 && vWorld.y < 0.35) {
+      if (abs(N.y) > 0.72 && (vWorld.y >= 0.14 || vTint.r >= 0.34)) {
         // Staggered running-bond stone/brick pavers for sidewalks & riverfront promenade
         vec2 pCoord = vWorld.xz * 2.6;
         float row = floor(pCoord.y);
@@ -575,8 +575,10 @@ void main() {
     vec3 texCol = ((uAlbedoMode > 3.5) ? pow(texS.rgb, vec3(2.2)) : texS.rgb) * vColor;
     if (uUsePaint > 1.5) {
       float lum = dot(texCol, vec3(0.299, 0.587, 0.114));
-      float mask = smoothstep(0.14, 0.32, lum);
-      albedo = mix(texCol, uPaint * (0.55 + 0.85 * lum), mask * 0.82);
+      float sat = max(texCol.r, max(texCol.g, texCol.b)) - min(texCol.r, min(texCol.g, texCol.b));
+      float neutral = 1.0 - smoothstep(0.10, 0.28, sat);
+      float mask = smoothstep(0.13, 0.30, lum) * mix(0.25, 1.0, neutral);
+      albedo = mix(texCol, uPaint * (0.52 + 0.90 * lum), mask * 0.88);
     } else {
       albedo = texCol;
     }
@@ -584,6 +586,12 @@ void main() {
     vec4 fol = texture(uAlbedoTex, vWorld.xz * 0.45 + vWorld.y * 0.35);
     if (fol.a < 0.32) discard;
     albedo = mix(albedo, fol.rgb * 1.15, 0.75);
+  } else if (uUsePaint > 1.5) {
+    float lum = dot(albedo, vec3(0.299, 0.587, 0.114));
+    float sat = max(albedo.r, max(albedo.g, albedo.b)) - min(albedo.r, min(albedo.g, albedo.b));
+    float neutral = 1.0 - smoothstep(0.10, 0.26, sat);
+    float mask = smoothstep(0.16, 0.32, lum) * neutral;
+    albedo = mix(albedo, uPaint * (0.55 + 0.85 * lum), mask * 0.88);
   }
   if (uUsePaint > 0.5 && uUsePaint < 1.5 && metal > 0.10 && metal < 0.46 && rough < 0.22) {
     albedo = uPaint;

@@ -13,7 +13,10 @@ class LandmarkInstance(
     val worldPos: V3,
     val yaw: Float,
     val lat: Double,
-    val lon: Double
+    val lon: Double,
+    val clearHalfX: Float = 0f,
+    val clearHalfZ: Float = 0f,
+    val clearCircular: Boolean = false
 )
 
 private data class LandmarkSpec(
@@ -1323,7 +1326,7 @@ class LandmarkLibrary {
             game.worldFromLatLon(s.lat, s.lon, xz)
             val grp = LODGroup()
             s.builder(grp)
-            instances.add(LandmarkInstance(grp, V3(xz[0], 0f, xz[1]), s.yaw, s.lat, s.lon))
+            instances.add(LandmarkInstance(grp, V3(xz[0], 0f, xz[1]), s.yaw, s.lat, s.lon, s.clearHalfX, s.clearHalfZ, s.clearCircular))
         }
     }
 }

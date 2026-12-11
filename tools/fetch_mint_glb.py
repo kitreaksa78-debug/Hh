@@ -173,7 +173,10 @@ TREE_EXCLUDE = (
     "ranger", "forester", "cutter", "man", "woman", "person", "people", "human",
     "character", "guy", "girl", "boy", "doctor", "nurse", "officer", "guard",
     "pilot", "driver", "rider", "avatar", "npc",
-    "lowpoly", "stylized", "cartoon", "leafless", "snow", "winter", "autumn", "bare"
+    "lowpoly", "stylized", "cartoon", "leafless", "snow", "winter", "autumn", "bare",
+    "frog", "toad", "lizard", "gecko", "snake", "turtle", "bird", "fish", "crab",
+    "insect", "bug", "butterfly", "spider", "animal", "creature", "monster",
+    "dinosaur", "dragon", "gnome", "fairy", "cone", "lamp", "helicopter"
 )
 
 def main():

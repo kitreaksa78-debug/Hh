@@ -296,7 +296,25 @@ object GlbLibraryBuilder {
                                 else -> GlbKind.PARK_PROP
                             }
                         }
-                        else -> if (tokens((classHint ?: "") + " " + name).contains("palm")) GlbKind.PALM else GlbKind.TREE
+                        else -> {
+                            val tt = tokens((classHint ?: "") + " " + name)
+                            val badTree = tt.any {
+                                it in setOf(
+                                    "frog", "toad", "lizard", "gecko", "snake", "turtle", "bird",
+                                    "fish", "crab", "insect", "bug", "butterfly", "spider", "animal",
+                                    "creature", "monster", "dinosaur", "dragon", "gnome", "fairy",
+                                    "cone", "pylon", "lamp", "lantern", "helicopter", "chopper",
+                                    "crystal", "gem", "mushroom", "fungus", "stump", "log",
+                                    "rock", "stone", "flower", "pot", "potted", "vase", "bonsai",
+                                    "christmas", "snowman", "snowman", "person", "man", "woman"
+                                )
+                            }
+                            if (badTree) {
+                                log.add("$file ($name): skipped non-tree asset")
+                                continue
+                            }
+                            if (tt.contains("palm")) GlbKind.PALM else GlbKind.TREE
+                        }
                     }
                     if (kind < 0) {
                         log.add("$file ($name): skipped, not a road vehicle")
