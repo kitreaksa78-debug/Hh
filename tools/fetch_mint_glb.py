@@ -392,11 +392,12 @@ def main():
 
     props, prop_seen = [], set()
     prop_keywords = {
-        "bench", "streetlight", "lamppost", "pole", "utility",
+        "bench", "streetlight", "lamppost",
         "busstop", "signpost", "fountain", "planter", "flowerbed", "gazebo", "hydrant",
         "stoplight", "boat", "speedboat", "yacht", "ferry", "kayak", "canoe"
     }
     prop_exclude = {
+        "flag", "banner", "atv", "quad", "buggy", "vehicle", "car", "truck", "bus", "motorcycle", "scooter",
         "human", "person", "man", "woman", "character", "anatomy", "toy", "lego", "cartoon",
         "minecraft", "voxel", "furniture", "bedroom", "sofa", "desk", "table", "chair",
         "pumpkin", "jack", "halloween", "lantern", "candle", "bowl", "cup", "mug", "plate",

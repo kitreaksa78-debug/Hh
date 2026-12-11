@@ -799,8 +799,8 @@ class MapData {
         terrainLandWeight = w
     }
 
-    fun terrainY(x: Float, z: Float): Float {
-        if (terrainLandWeight.isEmpty()) return 0f
+    fun landWeightAt(x: Float, z: Float): Float {
+        if (terrainLandWeight.isEmpty()) return 1f
         val n = terrainGridN
         val fx = clampf((x + 4500f) / 9000f * (n - 1), 0f, (n - 1.001f))
         val fz = clampf((z + 4500f) / 9000f * (n - 1), 0f, (n - 1.001f))
@@ -812,7 +812,12 @@ class MapData {
         val row1 = row0 + n
         val w0 = lerpf(terrainLandWeight[row0], terrainLandWeight[row0 + 1], tx)
         val w1 = lerpf(terrainLandWeight[row1], terrainLandWeight[row1 + 1], tx)
-        val landW = lerpf(w0, w1, tz)
+        return lerpf(w0, w1, tz)
+    }
+
+    fun terrainY(x: Float, z: Float): Float {
+        if (terrainLandWeight.isEmpty()) return 0f
+        val landW = landWeightAt(x, z)
         if (landW <= 0.002f) return 0f
 
         // Keep downtown Phnom Penh (r <= 960m) 100% flat so urban buildings and monuments sit flush;

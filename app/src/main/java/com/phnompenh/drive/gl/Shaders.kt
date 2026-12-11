@@ -158,17 +158,20 @@ void main() {
 }"""
 
     const val GROUND_VS = """#version 300 es
-in vec3 aPos;
+in vec4 aPos;
 uniform mat4 uMVP;
 out vec3 vWorld;
+out float vLand;
 void main() {
-  vWorld = aPos;
-  gl_Position = uMVP * vec4(aPos, 1.0);
+  vWorld = aPos.xyz;
+  vLand = aPos.w;
+  gl_Position = uMVP * vec4(aPos.xyz, 1.0);
 }"""
 
     const val GROUND_FS = """#version 300 es
 precision highp float;
 in vec3 vWorld;
+in float vLand;
 uniform vec3 uCam; uniform vec3 uFogColor; uniform float uFog;
 uniform sampler2D uGrassTex;
 out vec4 o;
@@ -209,7 +212,7 @@ void main() {
   float grassMask = smoothstep(0.32, 0.62, patchN + (grain - 0.5) * 0.22);
   vec3 col = mix(soil, grassCol, grassMask);
   // Golden sandy beach / riverfront shoreline transition near water level
-  float beachMask = 1.0 - smoothstep(-0.25, 0.72, vWorld.y + (macro - 0.5) * 0.25);
+  float beachMask = 1.0 - smoothstep(0.14, 0.72, vLand + (macro - 0.5) * 0.16);
   vec3 beachSand = vec3(0.68, 0.58, 0.40) * (0.86 + 0.20 * grain + 0.10 * grit);
   col = mix(col, beachSand, clamp(beachMask, 0.0, 1.0));
 

@@ -882,7 +882,7 @@ class PhnomPenhRenderer(
         val gSpan = 9000f
         val gHalf = gSpan * 0.5f
         val gStep = gSpan / gN
-        val gArr = FloatArray(gN * gN * 6 * 3)
+        val gArr = FloatArray(gN * gN * 6 * 4)
         var gi = 0
         for (gz in 0 until gN) {
             val z0 = -gHalf + gz * gStep
@@ -890,16 +890,16 @@ class PhnomPenhRenderer(
             for (gx in 0 until gN) {
                 val x0 = -gHalf + gx * gStep
                 val x1 = x0 + gStep
-                val y00 = game.map.terrainY(x0, z0)
-                val y10 = game.map.terrainY(x1, z0)
-                val y01 = game.map.terrainY(x0, z1)
-                val y11 = game.map.terrainY(x1, z1)
-                gArr[gi++] = x0; gArr[gi++] = y00; gArr[gi++] = z0
-                gArr[gi++] = x1; gArr[gi++] = y10; gArr[gi++] = z0
-                gArr[gi++] = x1; gArr[gi++] = y11; gArr[gi++] = z1
-                gArr[gi++] = x0; gArr[gi++] = y00; gArr[gi++] = z0
-                gArr[gi++] = x1; gArr[gi++] = y11; gArr[gi++] = z1
-                gArr[gi++] = x0; gArr[gi++] = y01; gArr[gi++] = z1
+                val y00 = game.map.terrainY(x0, z0); val l00 = game.map.landWeightAt(x0, z0)
+                val y10 = game.map.terrainY(x1, z0); val l10 = game.map.landWeightAt(x1, z0)
+                val y01 = game.map.terrainY(x0, z1); val l01 = game.map.landWeightAt(x0, z1)
+                val y11 = game.map.terrainY(x1, z1); val l11 = game.map.landWeightAt(x1, z1)
+                gArr[gi++] = x0; gArr[gi++] = y00; gArr[gi++] = z0; gArr[gi++] = l00
+                gArr[gi++] = x1; gArr[gi++] = y10; gArr[gi++] = z0; gArr[gi++] = l10
+                gArr[gi++] = x1; gArr[gi++] = y11; gArr[gi++] = z1; gArr[gi++] = l11
+                gArr[gi++] = x0; gArr[gi++] = y00; gArr[gi++] = z0; gArr[gi++] = l00
+                gArr[gi++] = x1; gArr[gi++] = y11; gArr[gi++] = z1; gArr[gi++] = l11
+                gArr[gi++] = x0; gArr[gi++] = y01; gArr[gi++] = z1; gArr[gi++] = l01
             }
         }
         groundVertCount = gN * gN * 6
@@ -1155,7 +1155,7 @@ class PhnomPenhRenderer(
         GLES30.glUniform1f(uGroundFog, FOG_DENSITY)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, groundVbo)
         GLES30.glEnableVertexAttribArray(0)
-        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 0, 0)
+        GLES30.glVertexAttribPointer(0, 4, GLES30.GL_FLOAT, false, 0, 0)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, groundVertCount)
         GLES30.glDisableVertexAttribArray(0)
 

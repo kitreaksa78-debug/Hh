@@ -1077,11 +1077,11 @@ internal object WorldGeometryBuilder {
         }
         val spanU = maxU - minU
         val spanV = maxV - minV
-        if (spanU < 4.5f || spanV < 4.5f || spanU > 42f || spanV > 42f) return false
+        if (spanU < 3.2f || spanV < 3.2f || spanU > 85f || spanV > 85f) return false
         val aspect = max(spanU, spanV) / min(spanU, spanV)
-        if (aspect > 2.3f) return false
+        if (aspect > 4.5f) return false
         val fillRatio = footprintArea / max(1f, spanU * spanV)
-        if (fillRatio < 0.74f) return false
+        if (fillRatio < 0.40f) return false
 
         val bName = if (b.nameOff >= 0) map.name(b.nameOff).lowercase() else ""
         val isTemple = b.kind == BuildingKind.TEMPLE ||

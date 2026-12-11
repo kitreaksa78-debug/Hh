@@ -48,9 +48,7 @@ private val kLandmarkSpecs = listOf(
     LandmarkSpec(11.54940, 104.91755, 0.0f, ::buildRiversideColonial, 14f, 18f, false),// Tuol Sleng (S-21)
     LandmarkSpec(11.54065, 104.91435, 0.0f, ::buildCentralMarket, 24f, 24f, false),   // Russian Market (TTP)
     LandmarkSpec(11.57405, 104.92865, 0.05f, ::buildTraditionalHouse, 12f, 14f, false),// Phnom Penh Night Market
-    LandmarkSpec(11.55200, 104.93400, 0.45f, ::buildTraditionalHouse, 5f, 6.5f, false),
-    LandmarkSpec(11.54800, 104.92000, -0.30f, ::buildTraditionalHouse, 5f, 6.5f, false),
-    LandmarkSpec(11.55750, 104.93450, 0f, ::buildTraditionalHouse, 5f, 6.5f, false),
+
 
     // Distant horizon hills far outside city core
     LandmarkSpec(11.5880, 104.8975, 0f, ::buildForestMountain, 0f, 0f, false),
