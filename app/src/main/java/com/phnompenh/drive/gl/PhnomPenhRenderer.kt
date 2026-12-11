@@ -54,7 +54,7 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-private const val FOG_DENSITY = 0.00105f
+private const val FOG_DENSITY = 0.00062f
 private const val VIEW_DISTANCE = 380.0f
 private const val VERTEX_PBR_BYTES = 60
 private const val GLB_TREE_DRAW_DISTANCE = 250f

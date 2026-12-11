@@ -127,8 +127,8 @@ void main() {
   float NdotL = max(dot(N, L), 0.0);
   float sh = mix(1.0, sampleTexShadow(vShadowCoord), 1.0 - uNight * 0.85);
 
-  vec3 skyAmb = mix(vec3(0.32, 0.40, 0.54), vec3(0.06, 0.08, 0.14), uNight);
-  vec3 sunLight = uDayColor * (0.46 + 0.88 * NdotL) * sh;
+  vec3 skyAmb = mix(vec3(0.36, 0.52, 0.76), vec3(0.06, 0.08, 0.14), uNight);
+  vec3 sunLight = uDayColor * (0.48 + 0.94 * NdotL) * sh;
   float baseAO = (vUV.x >= 0.0) ? mix(0.78, 1.0, smoothstep(0.0, 2.0, vWorld.y)) : 1.0;
   c = c * (sunLight + skyAmb * 0.34) * baseAO;
 
@@ -153,6 +153,8 @@ void main() {
   float d = length(uCam - vWorld);
   float fog = 1.0 - exp(-pow(d * uFog, 2.0));
   c = mix(c, uFogColor, clamp(fog, 0.0, 1.0));
+  float tLum = dot(c, vec3(0.299, 0.587, 0.114));
+  c = max(mix(vec3(tLum), c, 1.15), vec3(0.0));
   c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
   o = vec4(pow(max(c, vec3(0.0)), vec3(1.0 / 2.2)), flatAlpha);
 }"""
@@ -201,19 +203,19 @@ void main() {
   vec3 grassNear = texture(uGrassTex, p * 0.58).rgb;
   vec3 grassMacro = texture(uGrassTex, p * 0.13).rgb;
   vec3 texGrass = mix(grassNear, grassMacro, 0.40);
-  vec3 lushGrass = vec3(0.135, 0.215, 0.075);
-  vec3 sunGrass = vec3(0.225, 0.275, 0.105);
-  vec3 dryBlade = vec3(0.345, 0.305, 0.155);
+  vec3 lushGrass = vec3(0.13, 0.34, 0.08);
+  vec3 sunGrass = vec3(0.25, 0.47, 0.11);
+  vec3 dryBlade = vec3(0.36, 0.45, 0.15);
   vec3 grassTint = mix(lushGrass, sunGrass, smoothstep(0.22, 0.78, macro));
-  grassTint = mix(grassTint, dryBlade, smoothstep(0.55, 0.88, noise(p * 0.19)) * 0.44);
-  vec3 grassCol = mix(texGrass * vec3(0.86, 0.88, 0.66), grassTint, 0.54);
+  grassTint = mix(grassTint, dryBlade, smoothstep(0.55, 0.88, noise(p * 0.19)) * 0.36);
+  vec3 grassCol = mix(texGrass * vec3(0.82, 1.04, 0.68), grassTint, 0.56);
   grassCol *= 0.78 + 0.26 * grain + 0.12 * grit;
 
   float grassMask = smoothstep(0.32, 0.62, patchN + (grain - 0.5) * 0.22);
   vec3 col = mix(soil, grassCol, grassMask);
   // Golden sandy beach / riverfront shoreline transition near water level
   float beachMask = 1.0 - smoothstep(0.14, 0.72, vLand + (macro - 0.5) * 0.16);
-  vec3 beachSand = vec3(0.68, 0.58, 0.40) * (0.86 + 0.20 * grain + 0.10 * grit);
+  vec3 beachSand = vec3(0.76, 0.66, 0.44) * (0.88 + 0.20 * grain + 0.10 * grit);
   col = mix(col, beachSand, clamp(beachMask, 0.0, 1.0));
 
   // Close-range micro-relief sun shading (3D turf blades & dirt clods)
@@ -231,6 +233,8 @@ void main() {
 
   float fog = 1.0 - exp(-pow(d * uFog, 2.0));
   col = mix(col, uFogColor, clamp(fog, 0.0, 1.0));
+  float gLum = dot(col, vec3(0.299, 0.587, 0.114));
+  col = max(mix(vec3(gLum), col, 1.16), vec3(0.0));
   col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
   o = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);
 }"""
@@ -321,8 +325,8 @@ void main() {
 
   vec3 L = normalize(vec3(uSun.x, max(uSun.y, 0.12), uSun.z));
   float sss = pow(max(dot(V, -L + N * 0.45), 0.0), 3.0) * clamp(w.z * 3.5 + 0.4, 0.0, 1.0);
-  vec3 deepWater = vec3(0.05, 0.32, 0.46) * day;
-  vec3 shallowScatter = vec3(0.12, 0.62, 0.68) * day;
+  vec3 deepWater = vec3(0.04, 0.44, 0.64) * day;
+  vec3 shallowScatter = vec3(0.15, 0.78, 0.84) * day;
   vec3 body = mix(deepWater, shallowScatter, clamp(sss * 0.72 + 0.36, 0.0, 1.0));
 
   float turb = wFbm(p * 0.035 + vec2(uTime * 0.015, 0.0));
@@ -339,6 +343,8 @@ void main() {
 
   float fog = 1.0 - exp(-pow(dist * uFog, 2.0));
   col = mix(col, uFogColor, clamp(fog, 0.0, 1.0));
+  float pLum = dot(col, vec3(0.299, 0.587, 0.114));
+  col = max(mix(vec3(pLum), col, 1.15), vec3(0.0));
   col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
   float alpha = mix(0.84, 0.98, clamp(F + foam, 0.0, 1.0));
   o = vec4(pow(max(col, vec3(0.0)), vec3(1.0 / 2.2)), alpha);
@@ -394,8 +400,8 @@ float fbm(vec2 p) {
   return v;
 }
 void main() {
-  vec3 top = mix(vec3(0.10, 0.28, 0.58), vec3(0.02, 0.04, 0.11), uNight);
-  vec3 hor = mix(vec3(0.62, 0.74, 0.86), vec3(0.09, 0.12, 0.22), uNight);
+  vec3 top = mix(vec3(0.06, 0.36, 0.78), vec3(0.02, 0.04, 0.11), uNight);
+  vec3 hor = mix(vec3(0.46, 0.78, 0.96), vec3(0.09, 0.12, 0.22), uNight);
   float t = pow(clamp(vUV.y, 0.0, 1.0), 0.55);
   vec3 col = mix(hor, top, t);
 
@@ -629,8 +635,8 @@ void main() {
   vec3 Lo = (kD * albedo / PI + spec) * sunRad * NdotL * shadow;
 
   vec3 R = reflect(-V, N);
-  vec3 skyCol = mix(vec3(0.28, 0.48, 0.78), vec3(0.05, 0.07, 0.14), uNight);
-  vec3 horCol = mix(vec3(0.72, 0.80, 0.90), vec3(0.10, 0.13, 0.22), uNight);
+  vec3 skyCol = mix(vec3(0.32, 0.58, 0.92), vec3(0.05, 0.07, 0.14), uNight);
+  vec3 horCol = mix(vec3(0.62, 0.84, 0.96), vec3(0.10, 0.13, 0.22), uNight);
   vec3 gndCol = vec3(0.16, 0.15, 0.14) * uDayColor;
   float horBand = exp(-abs(R.y) * 5.2);
   float cloudRefl = smoothstep(0.12, 0.65, R.y) * (0.5 + 0.5 * sin(R.x * 5.0 + R.z * 3.5));
