@@ -8,6 +8,8 @@ import android.view.MotionEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,7 +45,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -138,6 +142,7 @@ fun DriveScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var isReady by remember { mutableStateOf(false) }
+    var hasStarted by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showMapSheet by remember { mutableStateOf(false) }
     var navSnapshot by remember { mutableStateOf(NavSnapshot()) }
@@ -211,7 +216,7 @@ fun DriveScreen(
                     .testTag("drive_gl_surface")
             )
 
-            if (isReady && errorMessage == null && showMapSheet) {
+            if (isReady && hasStarted && errorMessage == null && showMapSheet) {
                 GoogleMapRouteSheet(
                     navSnapshot = navSnapshot,
                     mapData = renderer.getMapDataOrNull(),
@@ -239,7 +244,7 @@ fun DriveScreen(
                 )
             }
 
-            if (!isReady && errorMessage == null) {
+            if ((!isReady || !hasStarted) && errorMessage == null) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -265,26 +270,52 @@ fun DriveScreen(
                                 )
                             )
                     )
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(start = 24.dp, bottom = 24.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.Black.copy(alpha = 0.62f))
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            strokeWidth = 2.6.dp,
-                            color = Color(0xFFFFD54F)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = stringResource(R.string.loading_city),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color.White
-                        )
+                    if (!isReady) {
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(start = 24.dp, bottom = 24.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.Black.copy(alpha = 0.62f))
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(22.dp),
+                                strokeWidth = 2.6.dp,
+                                color = Color(0xFFFFD54F)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = stringResource(R.string.loading_city),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color.White
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(start = 28.dp, bottom = 28.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(Color(0xFFFFA000), Color(0xFFFFD54F))
+                                    )
+                                )
+                                .clickable { hasStarted = true }
+                                .padding(horizontal = 36.dp, vertical = 14.dp)
+                                .testTag("play_button"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "▶  PLAY",
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 1.5.sp,
+                                color = Color(0xFF1A1400)
+                            )
+                        }
                     }
                 }
             }

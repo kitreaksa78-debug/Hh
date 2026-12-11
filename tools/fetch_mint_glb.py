@@ -433,10 +433,17 @@ def main():
         cands = [r for r in sorted(props, key=lambda x: x[0].lower()) if prop_class(r[0]) == want_cls]
         chosen_props.extend(cands[:quota])
 
+    # Single test player + single modern car for city exploration
+    chosen_people = (men_pool[:1] if men_pool else chosen_people[:1])
+    sedan_pool = [r for r in ranked_vehicles if vehicle_class(r[0]) == "sedan"]
+    chosen_vehicles = (sedan_pool[:1] if sedan_pool else ranked_vehicles[:1])
+    for rec in chosen_vehicles:
+        vehicle_classes[rec[1]] = "sedan"
+
     manifest = {"source": "Mint public CC0 catalog", "license": "Check each model page/license before redistribution",
                 "people": [], "vehicles": [], "trees": [], "buildings": [], "props": []}
     jobs = []
-    for group, records in (("trees", chosen_trees), ("buildings", chosen_buildings), ("props", chosen_props)):
+    for group, records in (("people", chosen_people), ("vehicles", chosen_vehicles), ("trees", chosen_trees), ("buildings", chosen_buildings), ("props", chosen_props)):
         for i, (name, url, raw) in enumerate(records, 1):
             filename = f"{group[:-1] if group != 'people' else 'person'}_{i:03d}.glb"
             jobs.append((group, i, name, url, raw, filename))

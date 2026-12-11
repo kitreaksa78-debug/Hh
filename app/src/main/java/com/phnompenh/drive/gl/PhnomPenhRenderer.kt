@@ -1572,7 +1572,8 @@ class PhnomPenhRenderer(
                 val gpu = uploadGlbModel(m)
                 when {
                     m.kind == GlbKind.PERSON -> {
-                        // City-only GLB mode: keep player procedural until city is finalized
+                        glbPeople.add(gpu)
+                        glbPeopleSrc.add(m)
                     }
                     m.kind == GlbKind.TREE -> glbTrees.add(gpu)
                     m.kind == GlbKind.PALM -> glbPalms.add(gpu)
@@ -1590,7 +1591,8 @@ class PhnomPenhRenderer(
                         }
                     }
                     m.kind in 0 until VehicleModel.COUNT -> {
-                        // City-only GLB mode: keep player vehicle procedural until city is finalized
+                        glbVehicles[m.kind].add(gpu)
+                        glbVehicleTotal++
                     }
                 }
                 uploadedCount++
