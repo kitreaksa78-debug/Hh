@@ -2054,6 +2054,20 @@ class PhnomPenhRenderer(
             if (dx * dx + dz * dz > 115f * 115f) continue
             drawDepth(landmarkGpu[i][MeshLODLevel.LOD1], M4.translate(lm.worldPos) * M4.rotY(lm.yaw))
         }
+        if (glbBuildings.isNotEmpty() && glbBuildingPlacements.isNotEmpty()) {
+            var shadBld = 0
+            for (i in glbBuildingPlacements.indices) {
+                if (shadBld >= 48) break
+                val bp = glbBuildingPlacements[i]
+                val dx = bp.x - game.px; val dz = bp.z - game.pz
+                if (dx * dx + dz * dz > 65f * 65f) continue
+                val bm = M4.translate(bp.x, game.map.terrainY(bp.x, bp.z), bp.z) * (M4.rotY(bp.yaw) * M4.scale(bp.sx, bp.sy, bp.sz))
+                for (part in glbBuildings[bp.modelIdx].parts) {
+                    if (!part.cutout) drawDepth(part.mesh, bm)
+                }
+                shadBld++
+            }
+        }
         for (i in propInstances.indices) {
             val p = propInstances[i]
             if (p.kind == PropKind.GRASS_TUFT || p.kind == PropKind.SHRUB) continue
@@ -2190,10 +2204,10 @@ class PhnomPenhRenderer(
             GLES30.glUniform1f(uPbrWindAmp, 0f)
             var drawnBld = 0
             for (i in glbBuildingPlacements.indices) {
-                if (drawnBld >= 220) break
+                if (drawnBld >= 360) break
                 val bp = glbBuildingPlacements[i]
                 val dx = bp.x - game.camX; val dz = bp.z - game.camZ
-                if (dx * dx + dz * dz > 260f * 260f) continue
+                if (dx * dx + dz * dz > 300f * 300f) continue
                 val bm = M4.translate(bp.x, game.map.terrainY(bp.x, bp.z), bp.z) * (M4.rotY(bp.yaw) * M4.scale(bp.sx, bp.sy, bp.sz))
                 drawGlbModel(glbBuildings[bp.modelIdx], bm, vp)
                 drawnBld++
@@ -2222,19 +2236,41 @@ class PhnomPenhRenderer(
                 }
                 if (tg != null) continue
             }
-            if (p.kind == PropKind.BENCH && glbBenches.isNotEmpty() && dist2 <= 85f * 85f) {
+            if (p.kind == PropKind.BENCH && glbBenches.isNotEmpty()) {
                 val bg = pickGlb(glbBenches, i)
                 if (bg != null) {
-                    val bm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
-                    drawGlbModel(bg, bm, vp)
+                    if (dist2 <= 135f * 135f) {
+                        val bm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                        drawGlbModel(bg, bm, vp)
+                    }
                     continue
                 }
             }
-            if (p.kind == PropKind.STREET_LAMP && glbLamps.isNotEmpty() && dist2 <= 105f * 105f) {
+            if (p.kind == PropKind.STREET_LAMP && glbLamps.isNotEmpty()) {
                 val lg = pickGlb(glbLamps, i)
                 if (lg != null) {
-                    val lm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
-                    drawGlbModel(lg, lm, vp)
+                    if (dist2 <= 140f * 140f) {
+                        val lm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                        drawGlbModel(lg, lm, vp)
+                        if (cambodianFlagTex != 0 && smallPoleFlagGpu.indexCount > 0 && dist2 < 110f * 110f) {
+                            GLES30.glUniform1f(uPbrWindAmp, 0f)
+                            GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
+                            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, cambodianFlagTex)
+                            GLES30.glUniform1i(uPbrAlbedoTex, 3)
+                            GLES30.glUniform1f(uPbrAlbedoMode, 4f)
+                            GLES30.glUniform1f(uPbrUsePaint, 0f)
+                            drawGpuMesh(smallPoleFlagGpu, lm, vp)
+                            GLES30.glUniform1f(uPbrAlbedoMode, 0f)
+                        }
+                    }
+                    continue
+                }
+            }
+            if (p.kind == PropKind.SHRUB && glbParkProps.isNotEmpty() && (i % 3 == 0) && dist2 <= 95f * 95f) {
+                val pg = pickGlb(glbParkProps, i)
+                if (pg != null) {
+                    val pm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                    drawGlbModel(pg, pm, vp)
                     continue
                 }
             }
