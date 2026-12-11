@@ -1087,7 +1087,6 @@ internal object WorldGeometryBuilder {
         val isTemple = b.kind == BuildingKind.TEMPLE ||
             bName.contains("wat ") || bName.contains("វត្ត") || bName.contains("pagoda") ||
             bName.contains("ព្រះទីនាំង") || bName.contains("វិហារ") || bName.contains("mondop")
-        if (isTemple) return false
         val isGovHeritage = b.kind == BuildingKind.GOVERNMENT || b.kind == BuildingKind.SCHOOL ||
             bName.contains("ក្រសួង") || bName.contains("សាលារាជធានី") || bName.contains("ប្រៃសណីយ៍") ||
             bName.contains("ស្ថានីយ៍") || bName.contains("embassy") || bName.contains("ស្ថានទូត") ||

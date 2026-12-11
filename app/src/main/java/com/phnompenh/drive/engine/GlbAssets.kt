@@ -363,7 +363,7 @@ object GlbLibraryBuilder {
                         }
                         var tris = 0
                         for (p in built.parts) tris += p.mesh.idxCount / 3
-                        if (GlbKind.isBuilding(kind) && (built.images.isEmpty() || built.parts.size < 2 || built.parts.none { it.imageIndex >= 0 } || tris < 160)) {
+                        if (GlbKind.isBuilding(kind) && (built.images.isEmpty() || built.parts.none { it.imageIndex >= 0 } || tris < 120)) {
                             log.add("$file ($name): skipped low-detail/untextured/scan building (parts=${built.parts.size}, imgs=${built.images.size}, tris=$tris)")
                             continue
                         }

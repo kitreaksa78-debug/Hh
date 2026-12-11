@@ -2199,10 +2199,10 @@ class PhnomPenhRenderer(
             GLES30.glUniform1f(uPbrWindAmp, 0f)
             var drawnBld = 0
             for (i in glbBuildingPlacements.indices) {
-                if (drawnBld >= 360) break
+                if (drawnBld >= 500) break
                 val bp = glbBuildingPlacements[i]
                 val dx = bp.x - game.camX; val dz = bp.z - game.camZ
-                if (dx * dx + dz * dz > 300f * 300f) continue
+                if (dx * dx + dz * dz > 340f * 340f) continue
                 val bm = M4.translate(bp.x, game.map.terrainY(bp.x, bp.z), bp.z) * (M4.rotY(bp.yaw) * M4.scale(bp.sx, bp.sy, bp.sz))
                 drawGlbModel(glbBuildings[bp.modelIdx], bm, vp)
                 drawnBld++
@@ -2261,11 +2261,13 @@ class PhnomPenhRenderer(
                     continue
                 }
             }
-            if (p.kind == PropKind.SHRUB && glbParkProps.isNotEmpty() && (i % 3 == 0) && dist2 <= 95f * 95f) {
+            if (p.kind == PropKind.SHRUB && glbParkProps.isNotEmpty()) {
                 val pg = pickGlb(glbParkProps, i)
                 if (pg != null) {
-                    val pm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
-                    drawGlbModel(pg, pm, vp)
+                    if (dist2 <= 115f * 115f) {
+                        val pm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                        drawGlbModel(pg, pm, vp)
+                    }
                     continue
                 }
             }
