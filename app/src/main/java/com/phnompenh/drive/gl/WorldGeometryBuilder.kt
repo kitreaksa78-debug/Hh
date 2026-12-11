@@ -538,9 +538,7 @@ internal object WorldGeometryBuilder {
                             val chkX = mx + umx * chkOff; val chkZ = mz + umz * chkOff
                             val chkAx = ax0 + u0x * chkOff; val chkAz = az0 + u0z * chkOff
                             val chkBx = bx0 + u1x * chkOff; val chkBz = bz0 + u1z * chkOff
-                            val blocked = overlapsOtherRoad(chkX, chkZ, ri, RoadClass.RESIDENTIAL, 0.25f) ||
-                                overlapsOtherRoad(chkAx, chkAz, ri, RoadClass.RESIDENTIAL, 0.20f) ||
-                                overlapsOtherRoad(chkBx, chkBz, ri, RoadClass.RESIDENTIAL, 0.20f)
+                            val blocked = overlapsOtherRoad(chkX, chkZ, ri, RoadClass.RESIDENTIAL, -0.35f)
                             val p0x = ax0 + u0x * ox0; val p0z = az0 + u0z * ox0
                             val p1x = bx0 + u1x * ox0; val p1z = bz0 + u1z * ox0
                             val c0x = ax0 + u0x * oxCurb; val c0z = az0 + u0z * oxCurb
@@ -606,10 +604,7 @@ internal object WorldGeometryBuilder {
                                 val ex0 = x0 + u0x * (side * edgeOff); val ez0 = z0 + u0z * (side * edgeOff)
                                 val exm = mx + umx * (side * edgeOff); val ezm = mz + umz * (side * edgeOff)
                                 val ex1 = x1 + u1x * (side * edgeOff); val ez1 = z1 + u1z * (side * edgeOff)
-                                if (!overlapsOtherRoad(ex0, ez0, ri, RoadClass.RESIDENTIAL, 1.35f) &&
-                                    !overlapsOtherRoad(exm, ezm, ri, RoadClass.RESIDENTIAL, 1.35f) &&
-                                    !overlapsOtherRoad(ex1, ez1, ri, RoadClass.RESIDENTIAL, 1.35f)
-                                ) {
+                                if (!overlapsOtherRoad(exm, ezm, ri, RoadClass.RESIDENTIAL, -0.45f)) {
                                     val eo0 = side * edgeOff - 0.08f
                                     val eo1 = side * edgeOff + 0.08f
                                     val ym0 = map.terrainY(x0 + u0x * eo0, z0 + u0z * eo0) + markOff
@@ -631,10 +626,7 @@ internal object WorldGeometryBuilder {
                         val mx = 0.5f * (x0 + x1); val mz = 0.5f * (z0 + z1)
                         val u0x = mux0 + (mux1 - mux0) * t0; val u0z = muz0 + (muz1 - muz0) * t0
                         val u1x = mux0 + (mux1 - mux0) * t1; val u1z = muz0 + (muz1 - muz0) * t1
-                        if (!overlapsOtherRoad(x0, z0, ri, RoadClass.RESIDENTIAL, 1.15f) &&
-                            !overlapsOtherRoad(mx, mz, ri, RoadClass.RESIDENTIAL, 1.15f) &&
-                            !overlapsOtherRoad(x1, z1, ri, RoadClass.RESIDENTIAL, 1.15f)
-                        ) {
+                        if (!overlapsOtherRoad(mx, mz, ri, RoadClass.RESIDENTIAL, -0.35f)) {
                             val ym0 = map.terrainY(x0, z0) + markOff
                             val ym1 = map.terrainY(x1, z1) + markOff
                             for (off in centerOffs) {
@@ -662,10 +654,7 @@ internal object WorldGeometryBuilder {
                             val lx0 = x0 + u0x * (side * laneOff); val lz0 = z0 + u0z * (side * laneOff)
                             val lxm = mx + umx * (side * laneOff); val lzm = mz + umz * (side * laneOff)
                             val lx1 = x1 + u1x * (side * laneOff); val lz1 = z1 + u1z * (side * laneOff)
-                            if (!overlapsOtherRoad(lx0, lz0, ri, RoadClass.RESIDENTIAL, 1.0f) &&
-                                !overlapsOtherRoad(lxm, lzm, ri, RoadClass.RESIDENTIAL, 1.0f) &&
-                                !overlapsOtherRoad(lx1, lz1, ri, RoadClass.RESIDENTIAL, 1.0f)
-                            ) {
+                            if (!overlapsOtherRoad(lxm, lzm, ri, RoadClass.RESIDENTIAL, -0.35f)) {
                                 val lo = side * laneOff - 0.10f
                                 val hi = side * laneOff + 0.10f
                                 val ym0 = map.terrainY(x0 + u0x * lo, z0 + u0z * lo) + markOff

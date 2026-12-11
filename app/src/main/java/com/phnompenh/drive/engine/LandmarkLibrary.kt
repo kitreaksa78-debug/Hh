@@ -1325,9 +1325,25 @@ class LandmarkLibrary {
         val xz = FloatArray(2)
         for (s in kLandmarkSpecs) {
             game.worldFromLatLon(s.lat, s.lon, xz)
+            var wx = xz[0]
+            var wz = xz[1]
             val grp = LODGroup()
             s.builder(grp)
-            instances.add(LandmarkInstance(grp, V3(xz[0], 0f, xz[1]), s.yaw, s.lat, s.lon, s.clearHalfX, s.clearHalfZ, s.clearCircular))
+            if (grp.name == "CambodianFlag" && (game.map.isOnRoad(wx, wz, 1.8f) || game.map.inWater(wx, wz))) {
+                var placed = false
+                outer@ for (rad in floatArrayOf(3f, 6f, 10f, 14f, 18f, 24f)) {
+                    for (a in 0 until 16) {
+                        val ang = a * 0.3926991f
+                        val tx = wx + kotlin.math.cos(ang) * rad
+                        val tz = wz + kotlin.math.sin(ang) * rad
+                        if (!game.map.isOnRoad(tx, tz, 1.8f) && !game.map.inWater(tx, tz)) {
+                            wx = tx; wz = tz; placed = true; break@outer
+                        }
+                    }
+                }
+                if (!placed) continue
+            }
+            instances.add(LandmarkInstance(grp, V3(wx, 0f, wz), s.yaw, s.lat, s.lon, s.clearHalfX, s.clearHalfZ, s.clearCircular))
         }
     }
 }

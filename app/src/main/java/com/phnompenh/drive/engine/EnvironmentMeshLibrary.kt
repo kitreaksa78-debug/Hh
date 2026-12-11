@@ -181,19 +181,9 @@ class EnvironmentMeshLibrary {
             if (l <= MeshLODLevel.LOD2) {
                 val arm = M4.translate(0f, 6.1f, 0f) * M4.rotZ(-1.25f)
                 mb.addCylinder(V3(), 0.06f, 0.05f, 1.45f, seg, true, true, arm)
-                // Vertical Cambodian flag banner mounted mid-pole (characteristic of Phnom Penh boulevards)
+                // Steel flag arm mid-pole (authentic textured Cambodian flag rendered in PhnomPenhRenderer)
                 mb.setMaterial(Materials.steel())
-                mb.addBox(V3(0.26f, 4.10f, 0f), V3(0.52f, 0.04f, 0.04f))
-                mb.addBox(V3(0.26f, 2.70f, 0f), V3(0.52f, 0.04f, 0.04f))
-                mb.setMaterial(Materials.fabric(V3(0.04f, 0.20f, 0.62f)))
-                mb.addBox(V3(0.28f, 3.90f, 0f), V3(0.46f, 0.36f, 0.03f))
-                mb.addBox(V3(0.28f, 2.90f, 0f), V3(0.46f, 0.36f, 0.03f))
-                mb.setMaterial(Materials.fabric(V3(0.84f, 0.12f, 0.15f)))
-                mb.addBox(V3(0.28f, 3.40f, 0f), V3(0.46f, 0.64f, 0.03f))
-                if (l <= MeshLODLevel.LOD1) {
-                    mb.setMaterial(Materials.concrete(V3(0.95f, 0.96f, 0.98f)))
-                    mb.addBox(V3(0.28f, 3.40f, 0f), V3(0.22f, 0.32f, 0.045f))
-                }
+                mb.addBox(V3(0.46f, 4.08f, 0f), V3(0.88f, 0.035f, 0.035f))
             }
             mb.setMaterial(Materials.headlight())
             mb.addBox(V3(1.35f, 6.45f, 0f), V3(0.46f, 0.12f, 0.24f))

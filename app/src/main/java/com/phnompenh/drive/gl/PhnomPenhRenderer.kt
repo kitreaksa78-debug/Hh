@@ -486,6 +486,7 @@ class PhnomPenhRenderer(
     private val airplaneGpu = Array(MeshLODLevel.LOD_COUNT) { GpuMesh() }
     private val landmarkGpu = ArrayList<Array<GpuMesh>>()
     private val cambodianFlagClothGpu = GpuMesh()
+    private val smallPoleFlagGpu = GpuMesh()
     private val powerLinesGpu = GpuMesh()
     private val bridgesGpu = GpuMesh()
     private var envPopulated = false
@@ -714,6 +715,7 @@ class PhnomPenhRenderer(
         glbVehicleTotal = 0
         landmarkGpu.clear()
         cambodianFlagClothGpu.vbo = 0; cambodianFlagClothGpu.ibo = 0; cambodianFlagClothGpu.indexCount = 0
+        smallPoleFlagGpu.vbo = 0; smallPoleFlagGpu.ibo = 0; smallPoleFlagGpu.indexCount = 0
         powerLinesGpu.vbo = 0; powerLinesGpu.ibo = 0; powerLinesGpu.indexCount = 0
         bridgesGpu.vbo = 0; bridgesGpu.ibo = 0; bridgesGpu.indexCount = 0
         for (p in propGpu.indices) {
@@ -1898,6 +1900,30 @@ class PhnomPenhRenderer(
             fb.computeBounds()
             uploadGpuMesh(fb, cambodianFlagClothGpu)
         }
+        run {
+            val sf = MeshData()
+            val cols = 6
+            val flagW = 0.84f
+            val yBot = 3.52f
+            val yTop = 4.06f
+            val xStart = 0.06f
+            for (c in 0..cols) {
+                val u = c.toFloat() / cols
+                val x = xStart + u * flagW
+                val wave = sin(u * PI.toFloat() * 1.8f) * 0.045f * u
+                sf.addVertex(x, yBot, wave, 0f, 0f, 1f, u, 1f, 1f, 1f, 1f, 0.72f, 0.0f, 1.0f, 0.0f)
+                sf.addVertex(x, yTop, wave, 0f, 0f, 1f, u, 0f, 1f, 1f, 1f, 0.72f, 0.0f, 1.0f, 0.0f)
+            }
+            for (c in 0 until cols) {
+                val i0 = c * 2; val i1 = i0 + 1; val i2 = i0 + 2; val i3 = i0 + 3
+                sf.addTriIndices(i0, i2, i3)
+                sf.addTriIndices(i0, i3, i1)
+                sf.addTriIndices(i0, i3, i2)
+                sf.addTriIndices(i0, i1, i3)
+            }
+            sf.computeBounds()
+            uploadGpuMesh(sf, smallPoleFlagGpu)
+        }
         val powerLines = MeshData()
         val bridges = MeshData()
         envLib.populateFromMap(game.map, propInstances, powerLines, bridges)
@@ -2223,6 +2249,16 @@ class PhnomPenhRenderer(
                 GLES30.glUniform1f(uPbrAlbedoMode, 0f)
             }
             drawGpuMesh(propGpu[p.kind][lod], model, vp)
+            if (p.kind == PropKind.STREET_LAMP && cambodianFlagTex != 0 && smallPoleFlagGpu.indexCount > 0 && dist2 < 110f * 110f) {
+                GLES30.glUniform1f(uPbrWindAmp, 0f)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, cambodianFlagTex)
+                GLES30.glUniform1i(uPbrAlbedoTex, 3)
+                GLES30.glUniform1f(uPbrAlbedoMode, 4f)
+                GLES30.glUniform1f(uPbrUsePaint, 0f)
+                drawGpuMesh(smallPoleFlagGpu, model, vp)
+                GLES30.glUniform1f(uPbrAlbedoMode, 0f)
+            }
         }
         GLES30.glUniform1f(uPbrWindAmp, 0f)
         GLES30.glUniform1f(uPbrAlbedoMode, 0f)
