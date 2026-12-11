@@ -276,27 +276,14 @@ fun DriveScreen(
                                 )
                             )
                     )
-                    Row(
+                    CircularProgressIndicator(
                         modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(start = 24.dp, bottom = 20.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.Black.copy(alpha = 0.62f))
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            strokeWidth = 2.6.dp,
-                            color = Color(0xFFFFD54F)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = stringResource(R.string.loading_city),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color.White
-                        )
-                    }
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 24.dp, bottom = 20.dp)
+                            .size(26.dp),
+                        strokeWidth = 3.0.dp,
+                        color = Color(0xFFFFD54F)
+                    )
                 }
             }
 
