@@ -46,7 +46,7 @@ float sampleTexShadow(vec4 sc) {
       sh += (proj.z - 0.00065 <= d) ? 1.0 : 0.0;
     }
   }
-  return mix(0.36, 1.0, sh * 0.25);
+  return mix(0.24, 1.0, sh * 0.25);
 }
 void main() {
   vec3 dpdx = dFdx(vWorld);
@@ -68,10 +68,13 @@ void main() {
     flatAlpha = clamp(-vUV.y, 0.0, 1.0);
     if (flatAlpha > 0.98 && vWorld.y < 0.12 && vTint.r < 0.34 && vTint.b < 0.36) {
       isRoadSurface = true;
-      vec3 asp = texture(uAsphaltTex, vWorld.xz * 0.28).rgb;
-      float grain = dot(asp, vec3(0.333));
-      float wear = 0.94 + 0.08 * sin(vWorld.x * 0.16 + vWorld.z * 0.12);
-      c *= mix(0.74, 1.02, clamp(grain * 1.9, 0.0, 1.0)) * wear;
+      vec3 aspNear = texture(uAsphaltTex, vWorld.xz * 0.62).rgb;
+      vec3 aspFar = texture(uAsphaltTex, vWorld.xz * 0.14).rgb;
+      vec3 aspMacro = texture(uSurfTex, vWorld.xz * 0.045).rgb;
+      float grain = dot(mix(aspNear, aspFar, 0.42), vec3(0.333));
+      float wear = 0.90 + 0.12 * aspMacro.g + 0.05 * sin(vWorld.x * 0.11 + vWorld.z * 0.09);
+      vec3 sunBaked = mix(c, c * vec3(1.16, 1.12, 1.04) + vec3(0.032, 0.028, 0.022), 0.52);
+      c = sunBaked * mix(0.76, 1.06, clamp(grain * 1.95, 0.0, 1.0)) * wear;
     } else if (flatAlpha > 0.98 && vWorld.y >= 0.04 && vWorld.y < 0.35) {
       if (abs(N.y) > 0.72 && (vWorld.y >= 0.14 || vTint.r >= 0.34)) {
         // Staggered running-bond stone/brick pavers for sidewalks & riverfront promenade
@@ -131,8 +134,9 @@ void main() {
 
   vec3 H = normalize(V + L);
   if (isRoadSurface) {
-    float spec = pow(max(dot(N, H), 0.0), mix(16.0, 48.0, 1.0 - wallRough)) * (1.0 - uNight) * sh;
-    c += uDayColor * spec * 0.20;
+    float spec = pow(max(dot(N, H), 0.0), mix(20.0, 56.0, 1.0 - wallRough)) * (1.0 - uNight) * sh;
+    float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0) * 0.08 * (1.0 - uNight);
+    c += uDayColor * spec * 0.26 + mix(vec3(0.55, 0.65, 0.78), vec3(0.06, 0.08, 0.12), uNight) * fres;
   } else if (winMask > 0.20) {
     float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.6);
     float winSpec = pow(max(dot(N, H), 0.0), 64.0) * sh;
@@ -182,39 +186,39 @@ void main() {
   float grain = noise(p * 12.5);
   float grit = noise(p * 36.0);
 
-  // Real Cambodian dark brown earth & warm sandy laterite soil
-  vec3 richSoil = vec3(0.165, 0.112, 0.068);
-  vec3 dryEarth = vec3(0.295, 0.218, 0.136);
-  vec3 pebble = vec3(0.24, 0.21, 0.17);
-  vec3 soil = mix(richSoil, dryEarth, smoothstep(0.25, 0.78, macro * 0.65 + noise(p * 0.38) * 0.35));
-  soil = mix(soil, pebble, smoothstep(0.68, 0.92, grit) * 0.32);
-  soil *= 0.80 + 0.26 * grain + 0.12 * grit;
+  // Photorealistic sun-baked sandy-loam earth & dusty shoulder dirt
+  vec3 richSoil = vec3(0.195, 0.155, 0.105);
+  vec3 dryEarth = vec3(0.365, 0.305, 0.215);
+  vec3 dustySand = vec3(0.425, 0.365, 0.265);
+  vec3 soil = mix(richSoil, dryEarth, smoothstep(0.22, 0.76, macro * 0.62 + noise(p * 0.34) * 0.38));
+  soil = mix(soil, dustySand, smoothstep(0.64, 0.92, grit) * 0.36);
+  soil *= 0.76 + 0.28 * grain + 0.14 * grit;
 
-  // Natural tropical grass growing in organic patches over the soil
-  vec3 grassNear = texture(uGrassTex, p * 0.48).rgb;
-  vec3 grassMacro = texture(uGrassTex, p * 0.11).rgb;
-  vec3 texGrass = mix(grassNear, grassMacro, 0.38);
-  vec3 lushGrass = vec3(0.115, 0.255, 0.078);
-  vec3 sunGrass = vec3(0.220, 0.325, 0.105);
-  vec3 dryBlade = vec3(0.310, 0.285, 0.135);
-  vec3 grassTint = mix(lushGrass, sunGrass, smoothstep(0.25, 0.75, macro));
-  grassTint = mix(grassTint, dryBlade, smoothstep(0.62, 0.90, noise(p * 0.21)) * 0.36);
-  vec3 grassCol = mix(texGrass * vec3(0.84, 0.96, 0.72), grassTint, 0.48);
-  grassCol *= 0.84 + 0.22 * grain + 0.10 * grit;
+  // Photorealistic olive-green meadow grass & dry golden turf blades
+  vec3 grassNear = texture(uGrassTex, p * 0.58).rgb;
+  vec3 grassMacro = texture(uGrassTex, p * 0.13).rgb;
+  vec3 texGrass = mix(grassNear, grassMacro, 0.40);
+  vec3 lushGrass = vec3(0.135, 0.215, 0.075);
+  vec3 sunGrass = vec3(0.225, 0.275, 0.105);
+  vec3 dryBlade = vec3(0.345, 0.305, 0.155);
+  vec3 grassTint = mix(lushGrass, sunGrass, smoothstep(0.22, 0.78, macro));
+  grassTint = mix(grassTint, dryBlade, smoothstep(0.55, 0.88, noise(p * 0.19)) * 0.44);
+  vec3 grassCol = mix(texGrass * vec3(0.86, 0.88, 0.66), grassTint, 0.54);
+  grassCol *= 0.78 + 0.26 * grain + 0.12 * grit;
 
-  float grassMask = smoothstep(0.34, 0.63, patchN + (grain - 0.5) * 0.18);
+  float grassMask = smoothstep(0.32, 0.62, patchN + (grain - 0.5) * 0.22);
   vec3 col = mix(soil, grassCol, grassMask);
 
-  // Subtle close-range micro-relief sun shading (soil clods & grass tufts)
+  // Close-range micro-relief sun shading (3D turf blades & dirt clods)
   float d = length(uCam - vWorld);
-  float reliefFade = 1.0 - smoothstep(25.0, 95.0, d);
+  float reliefFade = 1.0 - smoothstep(28.0, 110.0, d);
   if (reliefFade > 0.01) {
     float h0 = grain * 0.55 + grassMask * 0.45;
-    float hx = noise((p + vec2(0.08, 0.0)) * 12.5) * 0.55 + grassMask * 0.45;
-    float hz = noise((p + vec2(0.0, 0.08)) * 12.5) * 0.55 + grassMask * 0.45;
-    vec3 gN = normalize(vec3((h0 - hx) * 1.45, 1.0, (h0 - hz) * 1.45));
+    float hx = noise((p + vec2(0.06, 0.0)) * 12.5) * 0.55 + grassMask * 0.45;
+    float hz = noise((p + vec2(0.0, 0.06)) * 12.5) * 0.55 + grassMask * 0.45;
+    vec3 gN = normalize(vec3((h0 - hx) * 1.85, 1.0, (h0 - hz) * 1.85));
     vec3 sunL = normalize(vec3(0.44, 0.62, 0.35));
-    float lit = 0.78 + 0.34 * max(dot(gN, sunL), 0.0);
+    float lit = 0.72 + 0.44 * max(dot(gN, sunL), 0.0);
     col *= mix(1.0, lit, reliefFade);
   }
 
@@ -383,8 +387,8 @@ float fbm(vec2 p) {
   return v;
 }
 void main() {
-  vec3 top = mix(vec3(0.14, 0.45, 0.86), vec3(0.02, 0.04, 0.11), uNight);
-  vec3 hor = mix(vec3(0.68, 0.86, 0.98), vec3(0.09, 0.12, 0.22), uNight);
+  vec3 top = mix(vec3(0.10, 0.28, 0.58), vec3(0.02, 0.04, 0.11), uNight);
+  vec3 hor = mix(vec3(0.62, 0.74, 0.86), vec3(0.09, 0.12, 0.22), uNight);
   float t = pow(clamp(vUV.y, 0.0, 1.0), 0.55);
   vec3 col = mix(hor, top, t);
 
@@ -503,7 +507,7 @@ float sampleShadow(vec4 sc, float NdotL) {
       sh += (proj.z - bias <= d) ? 1.0 : 0.0;
     }
   }
-  return mix(0.32, 1.0, sh * 0.25);
+  return mix(0.24, 1.0, sh * 0.25);
 }
 const float PI = 3.14159265;
 float D_GGX(float NdotH, float r) {
@@ -628,7 +632,7 @@ void main() {
   env += uDayColor * pow(max(dot(R, L), 0.0), 84.0) * (1.0 - rough) * 1.15 * shadow;
   bool isCarPaint = (rough < 0.25 && ((metal > 0.10 && metal < 0.48) || (uAlbedoMode > 3.5 && metal < 0.85)));
   float clearcoat = isCarPaint ? (0.04 + 0.42 * pow(1.0 - NdotV, 5.0)) : 0.0;
-  float coatSpec = isCarPaint ? (D_GGX(NdotH, 0.06) * 0.22 * NdotL * shadow) : 0.0;
+  float coatSpec = isCarPaint ? (D_GGX(NdotH, 0.045) * 0.34 * NdotL * shadow) : 0.0;
   float wallContact = (abs(N.y) < 0.45 && vWorld.y > 0.02) ? mix(0.68, 1.0, smoothstep(0.0, 1.8, vWorld.y)) : 1.0;
   float aoFinal = ao * wallContact;
   vec3 amb = (kD * albedo * mix(gndCol, skyCol, clamp(N.y * 0.5 + 0.5, 0.0, 1.0)) * 0.76

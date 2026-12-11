@@ -58,13 +58,17 @@ private val kLandmarkSpecs = listOf(
     LandmarkSpec(11.5862, 104.8955, 1.70f, ::buildForestMountain, 0f, 0f, false),
     LandmarkSpec(11.5895, 104.8958, 2.40f, ::buildForestMountain, 0f, 0f, false),
 
-    // Ceremonial Cambodian Flags around Monument & Palace
+    // Ceremonial Cambodian Flags at Independence Monument, Royal Palace, Sisowath Quay, Wat Phnom, National Assembly & Central Market
     LandmarkSpec(11.5567, 104.9287, 0.20f, ::buildCambodianFlag, 0f, 0f, false),
     LandmarkSpec(11.5561, 104.9277, 0.20f, ::buildCambodianFlag, 0f, 0f, false),
     LandmarkSpec(11.5561, 104.9287, 0.20f, ::buildCambodianFlag, 0f, 0f, false),
     LandmarkSpec(11.5567, 104.9277, 0.20f, ::buildCambodianFlag, 0f, 0f, false),
+    LandmarkSpec(11.5633, 104.9325, 0.15f, ::buildCambodianFlag, 0f, 0f, false),
     LandmarkSpec(11.5655, 104.9322, 0.10f, ::buildCambodianFlag, 0f, 0f, false),
     LandmarkSpec(11.5680, 104.9328, 0.10f, ::buildCambodianFlag, 0f, 0f, false),
+    LandmarkSpec(11.5761, 104.9242, 0.05f, ::buildCambodianFlag, 0f, 0f, false),
+    LandmarkSpec(11.5546, 104.9355, 0.04f, ::buildCambodianFlag, 0f, 0f, false),
+    LandmarkSpec(11.5692, 104.9212, 0.00f, ::buildCambodianFlag, 0f, 0f, false),
 
     // Real Phnom Penh Skyline Towers & Commercial Hubs (Google Maps verified)
     LandmarkSpec(11.57340, 104.91890, 0.05f, ::buildVattanacCapital, 20f, 17f, false), // Vattanac Capital (187.3m)
@@ -1135,17 +1139,14 @@ private fun buildCambodianFlag(grp: LODGroup) {
     grp.name = "CambodianFlag"
     for (l in 0 until MeshLODLevel.LOD_COUNT) {
         val mb = MeshBuilder(grp.lods[l])
+        val segs = if (l <= 1) 10 else 6
+        mb.setMaterial(Materials.concrete(V3(0.76f, 0.74f, 0.70f)))
+        mb.addCylinder(V3(0f, 0f, 0f), 0.42f, 0.34f, 0.55f, segs)
         mb.setMaterial(Materials.steel())
-        mb.addCylinder(V3(), 0.12f, 0.08f, 9.5f, if (l <= 1) 8 else 5)
-        mb.setMaterial(Materials.fabric(V3(0.02f, 0.18f, 0.56f)))
-        mb.addBox(V3(1.1f, 8.95f, 0f), V3(2.2f, 0.35f, 0.04f))
-        mb.addBox(V3(1.1f, 7.65f, 0f), V3(2.2f, 0.35f, 0.04f))
-        mb.setMaterial(Materials.fabric(V3(0.82f, 0.10f, 0.14f)))
-        mb.addBox(V3(1.1f, 8.30f, 0f), V3(2.2f, 0.95f, 0.04f))
-        if (l <= MeshLODLevel.LOD1) {
-            mb.setMaterial(Materials.concrete(V3(0.95f, 0.95f, 0.95f)))
-            mb.addBox(V3(1.1f, 8.30f, 0f), V3(0.55f, 0.45f, 0.06f))
-        }
+        mb.addCylinder(V3(0f, 0.55f, 0f), 0.11f, 0.07f, 10.2f, segs)
+        mb.setMaterial(Materials.gold())
+        mb.addEllipsoid(V3(0f, 10.85f, 0f), V3(0.14f, 0.18f, 0.14f), 8, 6)
+        mb.addCylinder(V3(0f, 10.95f, 0f), 0.05f, 0.01f, 0.35f, 6)
         grp.lods[l].computeBounds()
     }
 }

@@ -19,7 +19,8 @@ object PropKind {
     const val PALM_TREE = 9
     const val GRASS_TUFT = 10
     const val SHRUB = 11
-    const val COUNT = 12
+    const val KHMER_STALL = 12
+    const val COUNT = 13
 }
 
 class PropInstance(
@@ -307,6 +308,71 @@ class EnvironmentMeshLibrary {
         }
     }
 
+    private fun buildKhmerStallLODs(grp: LODGroup) {
+        grp.name = "khmer_stall"
+        grp.lodDistances[0] = 40f; grp.lodDistances[1] = 85f; grp.lodDistances[2] = 150f
+        val blueTarp = Materials.carPaint(V3(0.10f, 0.38f, 0.78f))
+        val whiteTarp = Materials.concrete(V3(0.95f, 0.96f, 0.98f))
+        val redPlastic = Materials.carPaint(V3(0.84f, 0.14f, 0.14f))
+        val bluePlastic = Materials.carPaint(V3(0.12f, 0.42f, 0.82f))
+        val woodCart = Materials.wood(V3(0.48f, 0.30f, 0.16f))
+        val steelFrame = Materials.steel()
+        val glassCase = Materials.glass()
+        val warmBulb = Materials.neonSign(V3(1.0f, 0.86f, 0.48f))
+        for (l in 0 until MeshLODLevel.LOD_COUNT) {
+            val mb = MeshBuilder(grp.lods[l])
+            if (l == MeshLODLevel.LOD3) {
+                mb.setMaterial(blueTarp)
+                mb.addBox(V3(0f, 2.25f, 0f), V3(2.4f, 0.12f, 1.8f))
+                mb.setMaterial(woodCart)
+                mb.addBox(V3(0f, 0.55f, 0f), V3(1.5f, 0.95f, 0.85f))
+                grp.lods[l].computeBounds()
+                continue
+            }
+            // 4 steel canopy posts
+            mb.setMaterial(steelFrame)
+            for (px in floatArrayOf(-1.05f, 1.05f)) {
+                for (pz in floatArrayOf(-0.78f, 0.78f)) {
+                    mb.addBox(V3(px, 1.15f, pz), V3(0.05f, 2.30f, 0.05f))
+                }
+            }
+            // Iconic Khmer blue-and-white striped tarp canopy (តង់ខ្មែរ)
+            val canopyRot = M4.translate(V3(0f, 2.34f, 0f)) * M4.rotX(0.12f)
+            val strips = 6
+            val stripW = 2.40f / strips
+            for (s in 0 until strips) {
+                mb.setMaterial(if (s % 2 == 0) blueTarp else whiteTarp)
+                val sx = -1.20f + stripW * (s + 0.5f)
+                mb.addBox(V3(sx, 0f, 0f), V3(stripW + 0.01f, 0.05f, 1.95f), canopyRot)
+            }
+            // Cart base + counter + wheels
+            mb.setMaterial(woodCart)
+            mb.addBox(V3(0f, 0.56f, -0.10f), V3(1.45f, 0.82f, 0.72f))
+            mb.setMaterial(steelFrame)
+            mb.addBox(V3(0f, 1.00f, -0.10f), V3(1.52f, 0.06f, 0.78f))
+            mb.addCylinder(V3(-0.66f, 0.14f, -0.10f), 0.14f, 0.14f, 0.06f, 8, true, true, M4.rotZ(PI_F * 0.5f))
+            mb.addCylinder(V3(0.66f, 0.14f, -0.10f), 0.14f, 0.14f, 0.06f, 8, true, true, M4.rotZ(PI_F * 0.5f))
+            // Glass food display cabinet (ទូកញ្ចក់) + warm street bulb
+            mb.setMaterial(glassCase)
+            mb.addBox(V3(-0.26f, 1.32f, -0.10f), V3(0.76f, 0.58f, 0.56f))
+            mb.setMaterial(warmBulb)
+            mb.addBox(V3(0f, 2.18f, 0.18f), V3(0.12f, 0.10f, 0.12f))
+            if (l <= MeshLODLevel.LOD1) {
+                // Red ice cooler box (ធុងទឹកកក) + plastic street stools (កៅអីជ័រ)
+                mb.setMaterial(redPlastic)
+                mb.addBox(V3(0.95f, 0.24f, -0.25f), V3(0.46f, 0.44f, 0.36f))
+                mb.setMaterial(whiteTarp)
+                mb.addBox(V3(0.95f, 0.47f, -0.25f), V3(0.48f, 0.04f, 0.38f))
+                mb.setMaterial(redPlastic)
+                mb.addBox(V3(-0.48f, 0.22f, 0.62f), V3(0.30f, 0.42f, 0.30f))
+                mb.setMaterial(bluePlastic)
+                mb.addBox(V3(0.22f, 0.22f, 0.65f), V3(0.30f, 0.42f, 0.30f))
+            }
+            grp.lods[l].computeBounds()
+        }
+        grp.collision = CollisionBox(V3(0f, 1.15f, 0f), V3(1.2f, 1.15f, 0.95f))
+    }
+
     private fun buildAirplaneLODs(grp: LODGroup) {
         grp.name = "Airplane"
         for (l in 0 until MeshLODLevel.LOD_COUNT) {
@@ -379,6 +445,7 @@ class EnvironmentMeshLibrary {
         buildPalmTreeLODs(props[PropKind.PALM_TREE])
         buildGrassTuftLODs(props[PropKind.GRASS_TUFT])
         buildShrubLODs(props[PropKind.SHRUB])
+        buildKhmerStallLODs(props[PropKind.KHMER_STALL])
         buildAirplaneLODs(airplane)
     }
 
@@ -461,6 +528,13 @@ class EnvironmentMeshLibrary {
                             } else if (!(isMajor && ((k + ri) % 2 == 0)) && rnd() < 0.85f) {
                                 val kind = if (rnd() < 0.25f) PropKind.PALM_TREE else PropKind.TREE
                                 outProps.add(PropInstance(kind, V3(tx, 0f, tz), rnd() * 6.28f, 0.85f + rnd() * 0.35f))
+                            }
+                        }
+                        if (abs(px) < 920f && abs(pz) < 920f && ((k + ri) % 5 == 2)) {
+                            val sx = px + nx * (roadHalfW + 1.95f) * side
+                            val sz = pz + nz * (roadHalfW + 1.95f) * side
+                            if (!insideAnyBuilding(map, sx, sz, 1.85f, tmp) && !map.isOnRoad(sx, sz, 1.60f) && !map.inWater(sx, sz)) {
+                                outProps.add(PropInstance(PropKind.KHMER_STALL, V3(sx, 0.14f, sz), yaw + (if (side < 0f) PI_F * 0.5f else -PI_F * 0.5f), 0.94f + rnd() * 0.12f))
                             }
                         }
 

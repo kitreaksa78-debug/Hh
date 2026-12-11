@@ -1181,7 +1181,7 @@ class Game {
                     px = exitX
                     pz = exitZ
                     swimming = map.inWater(px, pz)
-                    py = if (swimming) -0.32f else map.roadSurfaceY(px, pz)
+                    py = if (swimming) -0.08f else map.roadSurfaceY(px, pz)
                     speed = 0f
                     model = VehicleModel.TUKTUK
                     onFoot = true
@@ -1345,7 +1345,7 @@ class Game {
             }
 
             if (swimming) {
-                py = approach(py, -0.32f + sin(walkPhase * 1.4f) * 0.04f, dt * 6f)
+                py = approach(py, -0.08f + sin(walkPhase * 1.4f) * 0.04f, dt * 6f)
                 jumpVel = 0f
             } else {
                 if (rawIn.jump && py <= surfY + 0.08f) jumpVel = 6.2f

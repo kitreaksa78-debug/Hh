@@ -55,7 +55,7 @@ object Materials {
     fun terracotta() = PbrMat(V3(0.68f, 0.30f, 0.20f), 0.76f, 0f, 0.94f, 0f)
     fun wood(rgb: V3 = V3(0.42f, 0.26f, 0.14f)) = PbrMat(rgb, 0.74f, 0f, 0.92f, 0f)
     fun stone(rgb: V3 = V3(0.66f, 0.62f, 0.55f)) = PbrMat(rgb, 0.82f, 0f, 0.92f, 0f)
-    fun foliage(rgb: V3 = V3(0.16f, 0.42f, 0.14f)) = PbrMat(rgb, 0.72f, 0f, 0.88f, 0f)
+    fun foliage(rgb: V3 = V3(0.15f, 0.26f, 0.09f)) = PbrMat(rgb, 0.74f, 0f, 0.86f, 0f)
     fun bark() = PbrMat(V3(0.30f, 0.22f, 0.16f), 0.90f, 0f, 0.86f, 0f)
     fun skin(rgb: V3 = V3(0.72f, 0.54f, 0.40f)) = PbrMat(rgb, 0.56f, 0f, 0.96f, 0f)
     fun fabric(rgb: V3) = PbrMat(rgb, 0.86f, 0f, 0.92f, 0f)

@@ -439,7 +439,7 @@ class PhnomPenhRenderer(
     // Textures
     private var facadeTex = 0
     private var asphaltTex = 0; private var asphaltNormTex = 0; private var grassTex = 0
-    private var foliageTex = 0; private var monumentTex = 0; private var glassFacadeTex = 0
+    private var foliageTex = 0; private var monumentTex = 0; private var glassFacadeTex = 0; private var cambodianFlagTex = 0
     private var pbrNormTex = 0; private var pbrSurfTex = 0
 
     // Buffers
@@ -485,6 +485,7 @@ class PhnomPenhRenderer(
     private val propGpu = Array(PropKind.COUNT) { Array(MeshLODLevel.LOD_COUNT) { GpuMesh() } }
     private val airplaneGpu = Array(MeshLODLevel.LOD_COUNT) { GpuMesh() }
     private val landmarkGpu = ArrayList<Array<GpuMesh>>()
+    private val cambodianFlagClothGpu = GpuMesh()
     private val powerLinesGpu = GpuMesh()
     private val bridgesGpu = GpuMesh()
     private var envPopulated = false
@@ -712,6 +713,7 @@ class PhnomPenhRenderer(
         for (l in glbVehicles) l.clear()
         glbVehicleTotal = 0
         landmarkGpu.clear()
+        cambodianFlagClothGpu.vbo = 0; cambodianFlagClothGpu.ibo = 0; cambodianFlagClothGpu.indexCount = 0
         powerLinesGpu.vbo = 0; powerLinesGpu.ibo = 0; powerLinesGpu.indexCount = 0
         bridgesGpu.vbo = 0; bridgesGpu.ibo = 0; bridgesGpu.indexCount = 0
         for (p in propGpu.indices) {
@@ -843,6 +845,7 @@ class PhnomPenhRenderer(
         grassTex = loadTextureAsset("tex/grass_albedo.png", true)
         foliageTex = loadTextureAsset("tex/foliage_albedo.png", true)
         monumentTex = loadTextureAsset("tex/monument_stone_albedo.png", true)
+        cambodianFlagTex = loadTextureAsset("tex/cambodian_flag.png", true)
         glassFacadeTex = loadTextureAsset("tex/glass_facade_albedo.png", true)
         val bufs = IntArray(6)
         GLES30.glGenBuffers(6, bufs, 0)
@@ -1658,7 +1661,7 @@ class PhnomPenhRenderer(
     }
 
     private fun pickGlbVehicle(vehModel: Int, variant: Int): GlbGpuModel? {
-        if (isWatercraft(vehModel)) return null
+        if (isWatercraft(vehModel) || vehModel == VehicleModel.MOTO || vehModel == VehicleModel.TUKTUK) return null
         if (vehModel in 0 until VehicleModel.COUNT) {
             val direct = pickGlb(glbVehicles[vehModel], variant)
             if (direct != null) return direct
@@ -1863,6 +1866,37 @@ class PhnomPenhRenderer(
             }
             landmarkGpu.add(arr)
         }
+        run {
+            val fb = MeshBuilder(128, 256)
+            val cols = 10
+            val flagW = 2.85f
+            val yBot = 8.85f
+            val yTop = 10.65f
+            val xStart = 0.07f
+            for (c in 0..cols) {
+                val u = c.toFloat() / cols
+                val x = xStart + u * flagW
+                val wave = sin(u * PI.toFloat() * 2.2f) * 0.14f * u
+                val dWave = cos(u * PI.toFloat() * 2.2f) * 0.14f * PI.toFloat() * 2.2f * u / flagW
+                val nLen = sqrt(dWave * dWave + 1f)
+                val nx = -dWave / nLen
+                val nz = 1f / nLen
+                fb.addVertex(x, yBot, wave, nx, 0f, nz, u, 1f, 1f, 1f, 1f, 0.72f, 0.0f, 1.0f, 0.0f)
+                fb.addVertex(x, yTop, wave, nx, 0f, nz, u, 0f, 1f, 1f, 1f, 0.72f, 0.0f, 1.0f, 0.0f)
+            }
+            for (c in 0 until cols) {
+                val i0 = c * 2
+                val i1 = i0 + 1
+                val i2 = i0 + 2
+                val i3 = i0 + 3
+                // Front & back faces so the flag is crisp from both sides
+                fb.addTriIndices(i0, i2, i3)
+                fb.addTriIndices(i0, i3, i1)
+                fb.addTriIndices(i0, i3, i2)
+                fb.addTriIndices(i0, i1, i3)
+            }
+            uploadGpuMesh(fb.build(), cambodianFlagClothGpu)
+        }
         val powerLines = MeshData()
         val bridges = MeshData()
         envLib.populateFromMap(game.map, propInstances, powerLines, bridges)
@@ -1933,6 +1967,9 @@ class PhnomPenhRenderer(
                 }
                 PropKind.BENCH -> {
                     game.staticObstacles.add(com.phnompenh.drive.engine.StaticObstacle(p.pos.x, p.pos.z, 0.78f, p.pos.y + 0.62f, true))
+                }
+                PropKind.KHMER_STALL -> {
+                    game.staticObstacles.add(com.phnompenh.drive.engine.StaticObstacle(p.pos.x, p.pos.z, 1.05f, p.pos.y + 2.4f, false))
                 }
             }
         }
@@ -2108,6 +2145,16 @@ class PhnomPenhRenderer(
                 GLES30.glUniform1f(uPbrAlbedoMode, 1f)
             }
             drawGpuMesh(landmarkGpu[i][lod], model, vp)
+            if (lm.lodGroup.name == "CambodianFlag" && cambodianFlagTex != 0 && cambodianFlagClothGpu.indexCount > 0 && dist < 480f) {
+                val flagYaw = lm.yaw + sin(timeSeconds * 2.1f + i * 1.3f) * 0.09f
+                val flagModel = M4.translate(lm.worldPos) * M4.rotY(flagYaw)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, cambodianFlagTex)
+                GLES30.glUniform1i(uPbrAlbedoTex, 3)
+                GLES30.glUniform1f(uPbrAlbedoMode, 4f)
+                GLES30.glUniform1f(uPbrUsePaint, 0f)
+                drawGpuMesh(cambodianFlagClothGpu, flagModel, vp)
+            }
         }
         GLES30.glUniform1f(uPbrAlbedoMode, 0f)
 

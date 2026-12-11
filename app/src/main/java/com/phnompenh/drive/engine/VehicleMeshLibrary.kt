@@ -49,10 +49,21 @@ fun getVehicleVariant(variantId: Int): VehicleVariant {
     if (id >= 60) {
         val m = id - 60
         val motoArch = intArrayOf(
+            VehicleBodyArch.UNDERBONE, VehicleBodyArch.UNDERBONE,
             VehicleBodyArch.SCOOTER, VehicleBodyArch.UNDERBONE,
-            VehicleBodyArch.SPORTBIKE, VehicleBodyArch.TOURING_MOTO
+            VehicleBodyArch.SCOOTER, VehicleBodyArch.UNDERBONE,
+            VehicleBodyArch.SCOOTER, VehicleBodyArch.TOURING_MOTO
         )
-        return VehicleVariant(motoArch[m % 4], VehicleModel.MOTO, paint, true)
+        val khmerMotoPaints = arrayOf(
+            V3(0.08f, 0.08f, 0.10f), // Honda Dream Gloss Black
+            V3(0.42f, 0.07f, 0.09f), // Honda Dream Maroon Red
+            V3(0.10f, 0.18f, 0.38f), // Honda Wave Navy Blue
+            V3(0.88f, 0.88f, 0.90f), // Scoopy Pearl White
+            V3(0.68f, 0.12f, 0.14f), // Wave / Click Red
+            V3(0.22f, 0.30f, 0.42f)  // Metallic Slate Blue
+        )
+        val mPaint = khmerMotoPaints[m % khmerMotoPaints.size]
+        return VehicleVariant(motoArch[m % motoArch.size], VehicleModel.MOTO, mPaint, true)
     }
     val arch = kCarArches[id % 12]
     val baseModel = when (arch) {
@@ -94,7 +105,7 @@ class VehicleMeshLibrary {
         VehicleModel.SUV -> VehicleBodyArch.SUV
         VehicleModel.SEDAN -> VehicleBodyArch.SPORTS_COUPE
         VehicleModel.TUKTUK -> VehicleBodyArch.TUKTUK
-        VehicleModel.MOTO -> VehicleBodyArch.SPORTBIKE
+        VehicleModel.MOTO -> VehicleBodyArch.UNDERBONE
         VehicleModel.PICKUP -> VehicleBodyArch.PICKUP
         VehicleModel.BUS -> VehicleBodyArch.BUS
         VehicleModel.TRUCK -> VehicleBodyArch.TRUCK
@@ -701,16 +712,27 @@ class VehicleMeshLibrary {
                 mb.addBeveledBox(V3(0f, 0.76f, -0.28f), V3(0.30f, 0.12f, 0.66f), 0.04f)
             }
             1 -> {
+                // Authentic Cambodian Honda Dream / Wave underbone commuter moto
                 mb.setMaterial(Materials.carPaint(paint))
-                mb.addBeveledBox(V3(0f, 0.66f, 0.36f), V3(0.36f, 0.48f, 0.24f), 0.04f)
-                mb.addBeveledBox(V3(0f, 0.60f, -0.26f), V3(0.28f, 0.25f, 0.74f), 0.04f)
+                mb.addBeveledBox(V3(0f, 0.66f, 0.38f), V3(0.38f, 0.50f, 0.24f), 0.04f)
+                mb.addBeveledBox(V3(0f, 0.60f, -0.26f), V3(0.29f, 0.26f, 0.76f), 0.04f)
+                mb.addBeveledBox(V3(0f, 0.52f, -0.68f), V3(0.16f, 0.18f, 0.22f), 0.03f)
                 mb.setMaterial(Materials.interiorSeat())
-                mb.addBeveledBox(V3(0f, 0.76f, -0.24f), V3(0.27f, 0.11f, 0.66f), 0.03f)
+                mb.addBeveledBox(V3(0f, 0.77f, -0.22f), V3(0.28f, 0.11f, 0.68f), 0.03f)
                 if (lod <= MeshLODLevel.LOD1) {
+                    // Gold/cream Honda Dream side pinstripe & Cambodian blue/white rear plate
+                    mb.setMaterial(Materials.gold())
+                    mb.addBox(V3(-0.155f, 0.63f, -0.26f), V3(0.02f, 0.035f, 0.52f))
+                    mb.addBox(V3(0.155f, 0.63f, -0.26f), V3(0.02f, 0.035f, 0.52f))
+                    mb.setMaterial(Materials.concrete(V3(0.95f, 0.96f, 0.98f)))
+                    mb.addBox(V3(0f, 0.56f, -0.80f), V3(0.15f, 0.10f, 0.02f))
+                    // Chrome rear passenger grab rack & front wire basket (កន្ត្រកមុខ)
                     mb.setMaterial(Materials.chrome())
-                    mb.addBox(V3(0f, 0.75f, -0.70f), V3(0.24f, 0.04f, 0.22f))
+                    mb.addBox(V3(0f, 0.76f, -0.68f), V3(0.26f, 0.04f, 0.22f))
+                    mb.addBox(V3(0f, 0.80f, 0.68f), V3(0.26f, 0.03f, 0.20f))
+                    mb.addBox(V3(0f, 0.96f, 0.68f), V3(0.28f, 0.03f, 0.22f))
                     mb.setMaterial(Materials.darkTrim())
-                    mb.addBox(V3(0f, 0.94f, 0.66f), V3(0.24f, 0.16f, 0.18f))
+                    mb.addBox(V3(0f, 0.88f, 0.68f), V3(0.25f, 0.14f, 0.19f))
                     mb.setMaterial(Materials.neonSign(V3(1.0f, 0.66f, 0.12f)))
                     mb.addBox(V3(-0.15f, 0.90f, 0.60f), V3(0.055f, 0.055f, 0.06f))
                     mb.addBox(V3(0.15f, 0.90f, 0.60f), V3(0.055f, 0.055f, 0.06f))
