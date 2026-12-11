@@ -775,7 +775,7 @@ internal object WorldGeometryBuilder {
                 val mnx0 = wMiterNx[k]; val mnz0 = wMiterNz[k]
                 val mnx1 = wMiterNx[kNext]; val mnz1 = wMiterNz[kNext]
 
-                val stepLen = 14f
+                val stepLen = 6f
                 var s = 0f
                 while (s < segLen) {
                     val s0 = s; val s1 = min(segLen, s + stepLen)
@@ -787,8 +787,9 @@ internal object WorldGeometryBuilder {
                     val smx = 0.5f * (ax0 + bx0); val smz = 0.5f * (az0 + bz0)
                     s += stepLen
 
-                    if (map.onBridge(smx, smz)) continue
-                    if (overlapsOtherRoad(smx + nx * 2.8f, smz + nz * 2.8f, -1, RoadClass.RESIDENTIAL, riverRoadPad)) continue
+                    if (map.onBridge(smx, smz) || map.onBridge(ax0, az0) || map.onBridge(bx0, bz0)) continue
+                    if (overlapsOtherRoad(smx, smz, -1, RoadClass.RESIDENTIAL, 2.5f) ||
+                        overlapsOtherRoad(smx + nx * 2.8f, smz + nz * 2.8f, -1, RoadClass.RESIDENTIAL, 2.5f)) continue
 
                     // Terracotta / red-brick riverside promenade (5.2m wide, y = 0.16f) with seamless mitered corners
                     val promY = 0.16f

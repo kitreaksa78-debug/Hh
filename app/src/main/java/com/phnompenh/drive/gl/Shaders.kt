@@ -652,6 +652,18 @@ void main() {
               + env * (F * (1.0 - rough * 0.78) + vec3(clearcoat * 0.58))) * aoFinal + uDayColor * coatSpec;
 
   vec3 col = amb + Lo * 1.08 + albedo * emissive * (0.35 + 0.85 * uNight);
+  if (uUsePaint < -0.5 && uNight > 0.05 && abs(N.y) < 0.45 && vWorld.y > 0.9) {
+    vec2 wGrid = vec2((vWorld.x + vWorld.z) * 0.42, vWorld.y * 0.34);
+    vec2 wCell = floor(wGrid);
+    vec2 wFrac = fract(wGrid);
+    float pane = smoothstep(0.16, 0.22, wFrac.x) * (1.0 - smoothstep(0.78, 0.84, wFrac.x))
+               * smoothstep(0.20, 0.26, wFrac.y) * (1.0 - smoothstep(0.74, 0.80, wFrac.y));
+    float roomSeed = fract(sin(dot(wCell, vec2(12.9898, 78.233))) * 43758.5453);
+    float litWeight = (vWorld.y < 3.6) ? step(0.28, roomSeed) : step(0.42, roomSeed);
+    float glassBoost = (rough < 0.38) ? 1.35 : 0.92;
+    vec3 roomGlow = mix(vec3(1.0, 0.78, 0.44), vec3(0.84, 0.92, 1.0), step(0.76, roomSeed));
+    col += roomGlow * pane * litWeight * glassBoost * uNight * 0.95;
+  }
 
   float dist = length(uCam - vWorld);
   float fog = 1.0 - exp(-pow(dist * uFog, 2.0));

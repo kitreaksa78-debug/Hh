@@ -1562,7 +1562,17 @@ class Game {
                 speed *= -0.25f
             }
         } else {
-            if (map.inWater(px, pz)) {
+            val wd = vehicleDims(model)
+            val hw = wd.width * 0.48f
+            val hl = wd.length * 0.48f
+            val rx = cos(heading)
+            val rz = -sin(heading)
+            val hitsWater = map.inWater(px, pz) ||
+                map.inWater(px + fwdX * hl + rx * hw, pz + fwdZ * hl + rz * hw) ||
+                map.inWater(px + fwdX * hl - rx * hw, pz + fwdZ * hl - rz * hw) ||
+                map.inWater(px - fwdX * hl + rx * hw, pz - fwdZ * hl + rz * hw) ||
+                map.inWater(px - fwdX * hl - rx * hw, pz - fwdZ * hl - rz * hw)
+            if (hitsWater) {
                 px = prevPx
                 pz = prevPz
                 speed *= -0.25f

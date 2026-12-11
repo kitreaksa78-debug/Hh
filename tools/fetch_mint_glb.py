@@ -147,6 +147,7 @@ BUILDING_EXCLUDE = (
     "waitress", "waiter", "chef", "hand", "finger", "phone", "smartphone", "eiffel",
     "necromancer", "wizard", "magic", "pet", "paw", "cheese", "trophy", "clock",
     "church", "chapel", "shrine", "temple", "palace", "monument", "dragon", "goblin", "orc", "zombie",
+    "donut", "ice", "cream", "icecream", "cupcake", "candy", "motorcycle", "moto",
     "scifi", "cyberpunk", "futuristic", "space", "alien", "interior", "room",
     "furniture", "chair", "table", "bed", "sofa", "door", "window", "wall",
     "kit", "modular", "pack", "city", "block", "street", "bridge", "statue",
@@ -294,7 +295,7 @@ def main():
         nt = tokens(name)
         ct = tokens(cat + " " + page)
         if any(x in nt for x in TREE_EXCLUDE) or any(x in ct for x in (
-            "crystal", "rock", "mushroom", "cactus", "dead", "bare", "dry", "winter", "autumn", "fall", "orange", "red", "yellow", "pink", "purple", "stump", "log", "branch", "pot", "potted", "bonsai", "snow", "ice", "spooky", "haunted", "twisted", "deadwood", "burnt", "charred", "lowpoly", "stylized", "cartoon", "minecraft", "voxel", "people", "person", "character", "human", "avatar", "npc", "man", "woman", "anatomy"
+            "crystal", "rock", "mushroom", "cactus", "dead", "bare", "dry", "winter", "autumn", "fall", "orange", "red", "yellow", "pink", "purple", "stump", "log", "branch", "pot", "potted", "bonsai", "snow", "ice", "spooky", "haunted", "twisted", "deadwood", "burnt", "charred", "baobab", "sparse", "twig", "lowpoly", "stylized", "cartoon", "minecraft", "voxel", "people", "person", "character", "human", "avatar", "npc", "man", "woman", "anatomy"
         )):
             continue
         if any(w in nt for w in TREE_WORDS) or any(w in ct for w in ("tree", "trees")):
@@ -316,9 +317,12 @@ def main():
         page = field(d, "url", "pageUrl", "modelUrl")
         if not name or not url or url in bld_seen:
             continue
+        desc = field(d, "description", "tags", "author", "source")
         nt = set(tokens(name))
         ct = set(tokens(cat + " " + page))
-        if (nt & set(BUILDING_EXCLUDE)) or (ct & {"people", "person", "character", "human", "vehicle", "car", "anatomy", "furniture", "scifi", "fantasy"}):
+        dt = set(tokens(desc + " " + url))
+        scan_kws = {"photogrammetry", "scan", "scanned", "lidar", "polycam", "meshy", "tripo", "luma", "rodin", "stilt", "stilts", "carport"}
+        if (nt & set(BUILDING_EXCLUDE)) or (dt & scan_kws) or (ct & {"people", "person", "character", "human", "vehicle", "car", "anatomy", "furniture", "scifi", "fantasy"}):
             continue
         if (nt & set(BUILDING_WORDS)):
             bld_seen.add(url)
@@ -402,6 +406,9 @@ def main():
     }
     prop_exclude = {
         "flag", "banner", "atv", "quad", "buggy", "vehicle", "car", "truck", "bus", "motorcycle", "scooter", "hydrant", "hanging", "basket", "barrel", "crate", "trash", "garbage", "dumpster",
+        "vise", "clamp", "tool", "wrench", "hammer", "drill", "saw", "lathe", "anvil",
+        "workbench", "bamboo", "pipe", "lion", "gargoyle", "donut", "ice", "cream",
+        "icecream", "cupcake", "candy", "potted",
         "human", "person", "man", "woman", "character", "anatomy", "toy", "lego", "cartoon",
         "minecraft", "voxel", "furniture", "bedroom", "sofa", "desk", "table", "chair",
         "pumpkin", "jack", "halloween", "lantern", "candle", "bowl", "cup", "mug", "plate",
@@ -438,7 +445,10 @@ def main():
 
     # Single test player + single modern car for city exploration
     chosen_people = (men_pool[:1] if men_pool else chosen_people[:1])
-    sedan_pool = [r for r in ranked_vehicles if vehicle_class(r[0]) == "sedan"]
+    vintage_kws = {"vintage", "classic", "retro", "antique", "old", "1950", "1960", "cadillac", "hotrod", "rusty", "wreck"}
+    sedan_pool = [r for r in ranked_vehicles if vehicle_class(r[0]) == "sedan" and not (set(tokens(r[0])) & vintage_kws)]
+    if not sedan_pool:
+        sedan_pool = [r for r in ranked_vehicles if vehicle_class(r[0]) == "sedan"]
     chosen_vehicles = (sedan_pool[:1] if sedan_pool else ranked_vehicles[:1])
     for rec in chosen_vehicles:
         vehicle_classes[rec[1]] = "sedan"
