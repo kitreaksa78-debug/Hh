@@ -248,7 +248,7 @@ object GlbLibraryBuilder {
                                 "kitchen", "bathroom", "stair", "stairs", "spiral", "diagram", "exploded",
                                 "unfinished", "construction", "scaffold", "pavilion", "gazebo", "tent",
                                 "shed", "shack", "barn", "stable", "scan", "photogrammetry", "raw",
-                                "stilt", "stilts", "carport", "parking", "garage", "victorian", "gothic", "farmhouse", "silo", "igloo", "monument", "statue", "sculpture", "stage", "platform",
+                                "stilt", "stilts", "carport", "parking", "garage", "victorian", "gothic", "farmhouse", "silo", "igloo", "ai", "generated", "meshy", "tripo", "luma", "rodin", "scanned", "lidar", "polycam", "monument", "statue", "sculpture", "stage", "platform",
                                 "booth", "kiosk", "billboard", "sign", "signboard",
                                 "hoarding", "banner", "poster", "wall", "fence",
                                 "gate", "chimney", "container", "crate", "box",
@@ -363,8 +363,12 @@ object GlbLibraryBuilder {
                         }
                         var tris = 0
                         for (p in built.parts) tris += p.mesh.idxCount / 3
-                        if ((GlbKind.isBuilding(kind) || GlbKind.isProp(kind)) && tris < 40) {
-                            log.add("$file ($name): skipped low-detail box/cube ($tris tris)")
+                        if (GlbKind.isBuilding(kind) && (built.images.isEmpty() || built.parts.size < 2 || built.parts.none { it.imageIndex >= 0 } || tris < 160)) {
+                            log.add("$file ($name): skipped low-detail/untextured/scan building (parts=${built.parts.size}, imgs=${built.images.size}, tris=$tris)")
+                            continue
+                        }
+                        if (GlbKind.isProp(kind) && tris < 40) {
+                            log.add("$file ($name): skipped low-detail prop ($tris tris)")
                             continue
                         }
                         log.add(
@@ -484,16 +488,21 @@ object GlbLibraryBuilder {
 
             var rough = max(mat.roughness, GlbConfig.MIN_ROUGHNESS)
             if (rough > 1f) rough = 1f
-            var metal = if (isVehicle) min(mat.metallic, GlbConfig.VEHICLE_MAX_METAL) else 0f
+            var metal = when {
+                isVehicle -> min(mat.metallic, GlbConfig.VEHICLE_MAX_METAL)
+                isBld -> min(mat.metallic, 0.35f)
+                else -> 0f
+            }
             if (isVehicle && rough < 0.58f && metal < 0.85f && (mat.baseColor[0] + mat.baseColor[1] + mat.baseColor[2]) > 0.24f) {
                 rough = min(rough, 0.20f)
             }
             var tint = 1f
+            var glassOverride = false
             if (!textured && mat.alphaMode == "BLEND" && mat.baseColor[3] < 0.95f) {
-                // Opaque pass only: show transparent materials (windows) as dark tinted glass.
-                tint = 0.45f
-                rough = 0.06f
-                metal = 0.3f
+                // Opaque pass only: show transparent materials (windows) as crisp reflective dark-blue glass.
+                glassOverride = true
+                rough = 0.08f
+                metal = 0.42f
             }
             val emMax = max(mat.emissive[0], max(mat.emissive[1], mat.emissive[2]))
             val emissive = if (emMax > 0.02f) GlbConfig.EMISSIVE_STRENGTH else 0f
@@ -508,11 +517,14 @@ object GlbLibraryBuilder {
                 val nx = part.normals[i * 3]
                 val ny = part.normals[i * 3 + 1]
                 val nz = part.normals[i * 3 + 2]
-                var r = mat.baseColor[0] * tint
-                var g = mat.baseColor[1] * tint
-                var b = mat.baseColor[2] * tint
-                if (col != null) {
+                var r = if (glassOverride) 0.14f else mat.baseColor[0] * tint
+                var g = if (glassOverride) 0.22f else mat.baseColor[1] * tint
+                var b = if (glassOverride) 0.30f else mat.baseColor[2] * tint
+                if (col != null && !glassOverride) {
                     r *= col[i * 4]; g *= col[i * 4 + 1]; b *= col[i * 4 + 2]
+                }
+                if (isBld && textured && max(r, max(g, b)) < 0.22f) {
+                    r = max(r, 0.72f); g = max(g, 0.72f); b = max(b, 0.72f)
                 }
                 mesh.addVertex(
                     (rx(px, pz) + ox) * scaleX, (py + oy) * scaleY, (rz(px, pz) + oz) * scaleZ,

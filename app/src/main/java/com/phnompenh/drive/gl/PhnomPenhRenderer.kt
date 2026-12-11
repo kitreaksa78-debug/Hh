@@ -1961,10 +1961,11 @@ class PhnomPenhRenderer(
                 val natW = gw * ph
                 val natD = gd * ph
                 val uniScale = min(1f, min(boxW / max(0.1f, natW), boxD / max(0.1f, natD)))
-                val sx = min(boxW, max(natW * uniScale * 0.85f, min(boxW, natW * uniScale * 1.25f)))
-                val sz = min(boxD, max(natD * uniScale * 0.85f, min(boxD, natD * uniScale * 1.25f)))
+                val sy = ph * max(0.65f, uniScale)
+                val sx = min(boxW, natW * uniScale * 1.12f)
+                val sz = min(boxD, natD * uniScale * 1.12f)
                 glbBuildingPlacements.add(
-                    GlbBuildingPlacement(mIdx, fit[0], fit[1], yaw, sx, ph, sz)
+                    GlbBuildingPlacement(mIdx, fit[0], fit[1], yaw, sx, sy, sz)
                 )
             }
         }

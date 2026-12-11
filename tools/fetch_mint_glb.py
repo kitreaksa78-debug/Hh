@@ -156,7 +156,7 @@ BUILDING_EXCLUDE = (
     "shanty", "hut", "cabin", "stall", "stand", "vendor", "cart", "door", "entrance",
     "photogrammetry", "scan", "raw", "stilt", "stilts", "carport", "parking", "garage",
     "victorian", "gothic", "pagoda", "japanese", "chinese", "igloo", "silo", "farmhouse",
-    "unfinished", "construction", "scaffold", "container", "cutaway", "section", "floorplan", "exploded"
+    "unfinished", "construction", "scaffold", "container", "cutaway", "section", "floorplan", "exploded", "ai", "generated", "meshy", "tripo", "luma", "rodin", "scanned", "lidar", "polycam"
 )
 
 def building_class(name):
