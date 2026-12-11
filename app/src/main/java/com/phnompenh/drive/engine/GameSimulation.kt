@@ -102,6 +102,15 @@ class WaterCraft(
     @JvmField var bobPhase: Float = 0f
 )
 
+class GlbBoxCollider(
+    @JvmField val x: Float,
+    @JvmField val z: Float,
+    @JvmField val cosY: Float,
+    @JvmField val sinY: Float,
+    @JvmField val halfW: Float,
+    @JvmField val halfD: Float
+)
+
 class StaticObstacle(
     @JvmField val x: Float,
     @JvmField val z: Float,
@@ -114,6 +123,43 @@ class Game {
     val map = MapData()
 
     val staticObstacles = ArrayList<StaticObstacle>()
+    val glbBuildingColliders = ArrayList<GlbBoxCollider>()
+
+    private fun pushCircleOutOfObb(c: GlbBoxCollider, cx: Float, cz: Float, r: Float, out: FloatArray): Boolean {
+        val dx = cx - c.x
+        val dz = cz - c.z
+        val maxR = max(c.halfW, c.halfD) + r
+        if (abs(dx) > maxR || abs(dz) > maxR) return false
+        val lx = dx * c.cosY - dz * c.sinY
+        val lz = dx * c.sinY + dz * c.cosY
+        val clx = clampf(lx, -c.halfW, c.halfW)
+        val clz = clampf(lz, -c.halfD, c.halfD)
+        val ox = lx - clx
+        val oz = lz - clz
+        val d2 = ox * ox + oz * oz
+        if (d2 >= r * r) return false
+        val pushLx: Float
+        val pushLz: Float
+        if (d2 > 1e-6f) {
+            val d = sqrt(d2)
+            val pen = r - d
+            pushLx = (ox / d) * pen
+            pushLz = (oz / d) * pen
+        } else {
+            val penX = c.halfW - abs(lx)
+            val penZ = c.halfD - abs(lz)
+            if (penX < penZ) {
+                pushLx = if (lx >= 0f) penX + r else -(penX + r)
+                pushLz = 0f
+            } else {
+                pushLx = 0f
+                pushLz = if (lz >= 0f) penZ + r else -(penZ + r)
+            }
+        }
+        out[0] = pushLx * c.cosY + pushLz * c.sinY
+        out[1] = -pushLx * c.sinY + pushLz * c.cosY
+        return true
+    }
     private val obsCellSize = 40f
     private val obsGrid = HashMap<Long, IntArray>()
 
@@ -357,7 +403,7 @@ class Game {
         resetPlayer(tx, tz, th)
         onFoot = preferOnFoot
         if (preferOnFoot) {
-            model = VehicleModel.TUKTUK
+            model = VehicleModel.SEDAN
             px = tx - rightX * 1.15f
             pz = tz - rightZ * 1.15f
             carX = px + rightX * 2.5f + fwdX * 1.0f
@@ -1028,6 +1074,14 @@ class Game {
                     hit = true
                 }
             }
+            for (ci in glbBuildingColliders.indices) {
+                val col = glbBuildingColliders[ci]
+                if (pushCircleOutOfObb(col, ox, oz, radius, pushTmp)) {
+                    px += pushTmp[0]
+                    pz += pushTmp[1]
+                    hit = true
+                }
+            }
         }
         if (hit) {
             val cap = 4.5f
@@ -1183,7 +1237,7 @@ class Game {
                     swimming = map.inWater(px, pz)
                     py = if (swimming) -0.08f else map.roadSurfaceY(px, pz)
                     speed = 0f
-                    model = VehicleModel.TUKTUK
+                    model = VehicleModel.SEDAN
                     onFoot = true
                 } else {
                     carX = px
@@ -1370,8 +1424,15 @@ class Game {
             map.grid.query(px, pz, 5f) { index ->
                 val b = map.buildings[index]
                 val bTop = map.terrainY(px, pz) + b.height
-                if (b.height <= 4.5f && py >= bTop - 1.15f) return@query
-                if (pushCircleOutOfPolygon(map, b, px, pz, 0.28f, pushTmp)) {
+                if (b.height <= 2.2f && py >= bTop - 1.15f) return@query
+                if (pushCircleOutOfPolygon(map, b, px, pz, 0.40f, pushTmp)) {
+                    px += pushTmp[0]
+                    pz += pushTmp[1]
+                }
+            }
+            for (ci in glbBuildingColliders.indices) {
+                val col = glbBuildingColliders[ci]
+                if (pushCircleOutOfObb(col, px, pz, 0.40f, pushTmp)) {
                     px += pushTmp[0]
                     pz += pushTmp[1]
                 }

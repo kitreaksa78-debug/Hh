@@ -748,7 +748,7 @@ class PhnomPenhRenderer(
         val fwdX = sin(lookMon); val fwdZ = cos(lookMon)
         val rightX = -cos(lookMon); val rightZ = sin(lookMon)
         game.resetPlayer(sx, sz, lookMon)
-        game.model = VehicleModel.TUKTUK
+        game.model = VehicleModel.SEDAN
         game.onFoot = true
         // Place hero slightly left on Norodom Blvd and Tuk-Tuk parked neatly on the right curb facing the Monument
         game.px = sx - rightX * 1.15f
@@ -1975,6 +1975,16 @@ class PhnomPenhRenderer(
                     GlbBuildingPlacement(mIdx, fit[0], fit[1], yaw, sx, sy, sz)
                 )
             }
+        }
+        game.glbBuildingColliders.clear()
+        for (bp in glbBuildingPlacements) {
+            game.glbBuildingColliders.add(
+                com.phnompenh.drive.engine.GlbBoxCollider(
+                    bp.x, bp.z,
+                    kotlin.math.cos(bp.yaw), kotlin.math.sin(bp.yaw),
+                    bp.sx * 0.46f, bp.sz * 0.46f
+                )
+            )
         }
         game.staticObstacles.clear()
         for (lm in landmarkLib.instances) {

@@ -144,6 +144,9 @@ BUILDING_WORDS = (
 )
 BUILDING_EXCLUDE = (
     "ruin", "ruins", "castle", "fortress", "dungeon", "medieval", "fantasy",
+    "waitress", "waiter", "chef", "hand", "finger", "phone", "smartphone", "eiffel",
+    "necromancer", "wizard", "magic", "pet", "paw", "cheese", "trophy", "clock",
+    "church", "chapel", "shrine", "temple", "palace", "monument", "dragon", "goblin", "orc", "zombie",
     "scifi", "cyberpunk", "futuristic", "space", "alien", "interior", "room",
     "furniture", "chair", "table", "bed", "sofa", "door", "window", "wall",
     "kit", "modular", "pack", "city", "block", "street", "bridge", "statue",
@@ -291,7 +294,7 @@ def main():
         nt = tokens(name)
         ct = tokens(cat + " " + page)
         if any(x in nt for x in TREE_EXCLUDE) or any(x in ct for x in (
-            "crystal", "rock", "mushroom", "cactus", "people", "person", "character", "human", "avatar", "npc", "man", "woman", "anatomy"
+            "crystal", "rock", "mushroom", "cactus", "dead", "bare", "dry", "winter", "autumn", "fall", "orange", "red", "yellow", "pink", "purple", "stump", "log", "branch", "pot", "potted", "bonsai", "snow", "ice", "spooky", "haunted", "twisted", "deadwood", "burnt", "charred", "lowpoly", "stylized", "cartoon", "minecraft", "voxel", "people", "person", "character", "human", "avatar", "npc", "man", "woman", "anatomy"
         )):
             continue
         if any(w in nt for w in TREE_WORDS) or any(w in ct for w in ("tree", "trees")):
@@ -303,7 +306,7 @@ def main():
         return -s, rec[0].lower()
     palms = sorted([r for r in trees if "palm" in tokens(r[0]) or "coconut" in tokens(r[0])], key=tree_score)
     others = sorted([r for r in trees if r not in palms], key=tree_score)
-    chosen_trees = palms[:15] + others[:45]
+    chosen_trees = palms[:6] + others[:14]
 
     buildings, bld_seen = [], set()
     for d in walk(catalog):
@@ -317,7 +320,7 @@ def main():
         ct = set(tokens(cat + " " + page))
         if (nt & set(BUILDING_EXCLUDE)) or (ct & {"people", "person", "character", "human", "vehicle", "car", "anatomy", "furniture", "scifi", "fantasy"}):
             continue
-        if (nt & set(BUILDING_WORDS)) or (ct & {"building", "buildings", "architecture", "house", "houses"}):
+        if (nt & set(BUILDING_WORDS)):
             bld_seen.add(url)
             buildings.append((name, url, d))
 
@@ -329,7 +332,7 @@ def main():
                 s += 2
         return -s, rec[0].lower()
 
-    bld_caps = {"house": 170, "shop": 140, "tower": 110, "building": 80}
+    bld_caps = {"house": 28, "shop": 22, "tower": 18, "building": 12}
     bld_by_cls = {k: [] for k in bld_caps}
     ranked_blds = sorted(buildings, key=bld_score)
     for rec in ranked_blds:
@@ -337,10 +340,10 @@ def main():
         if len(bld_by_cls[bc]) < bld_caps[bc]:
             bld_by_cls[bc].append(rec)
     chosen_buildings = [r for k in ("house", "shop", "tower", "building") for r in bld_by_cls[k]]
-    if len(chosen_buildings) < 500:
+    if len(chosen_buildings) < 80:
         picked_b = {r[1] for r in chosen_buildings}
         for rec in ranked_blds:
-            if len(chosen_buildings) >= 500:
+            if len(chosen_buildings) >= 80:
                 break
             if rec[1] not in picked_b:
                 chosen_buildings.append(rec)
@@ -398,7 +401,7 @@ def main():
         "stoplight", "boat", "speedboat", "yacht", "ferry", "kayak", "canoe"
     }
     prop_exclude = {
-        "flag", "banner", "atv", "quad", "buggy", "vehicle", "car", "truck", "bus", "motorcycle", "scooter",
+        "flag", "banner", "atv", "quad", "buggy", "vehicle", "car", "truck", "bus", "motorcycle", "scooter", "hydrant", "hanging", "basket", "barrel", "crate", "trash", "garbage", "dumpster",
         "human", "person", "man", "woman", "character", "anatomy", "toy", "lego", "cartoon",
         "minecraft", "voxel", "furniture", "bedroom", "sofa", "desk", "table", "chair",
         "pumpkin", "jack", "halloween", "lantern", "candle", "bowl", "cup", "mug", "plate",
