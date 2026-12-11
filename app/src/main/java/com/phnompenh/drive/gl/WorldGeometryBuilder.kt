@@ -1152,10 +1152,9 @@ internal object WorldGeometryBuilder {
         outFit[4] = height
         outFit[5] = spanV * 0.88f
         outFit[6] = when {
-            (height > 22f || isNamedTower) && !inHeritageZone -> 2f // tower
-            b.kind == BuildingKind.SHOP || b.kind == BuildingKind.MARKET || (height in 11.1f..22f && !isNamedHouse) -> 1f // shop / shophouse
-            isNamedHouse || height <= 11f -> 0f // house / villa
-            else -> 3f // general building
+            height > 20f || isNamedTower -> 2f // tall tower
+            b.kind == BuildingKind.SHOP || b.kind == BuildingKind.MARKET || b.kind == BuildingKind.COMMERCIAL || height > 10.5f -> 1f // shop / mid-rise
+            else -> 0f // low house / villa
         }
         return true
     }

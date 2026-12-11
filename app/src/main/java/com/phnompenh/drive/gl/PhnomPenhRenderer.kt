@@ -1933,32 +1933,42 @@ class PhnomPenhRenderer(
                 if (!WorldGeometryBuilder.computeGlbBuildingFit(game.map, bi, pxTmp, pzTmp, fit)) continue
                 val cat = fit[6].toInt()
                 val pool = when (cat) {
-                    0 -> if (glbHouseIds.isNotEmpty()) glbHouseIds else null
-                    1 -> if (glbShopIds.isNotEmpty()) glbShopIds else null
-                    2 -> if (glbTowerIds.isNotEmpty()) glbTowerIds else null
-                    else -> null
+                    2 -> when {
+                        glbTowerIds.isNotEmpty() -> glbTowerIds
+                        glbShopIds.isNotEmpty() -> glbShopIds
+                        else -> glbHouseIds
+                    }
+                    1 -> when {
+                        glbShopIds.isNotEmpty() -> glbShopIds
+                        glbHouseIds.isNotEmpty() -> glbHouseIds
+                        else -> glbTowerIds
+                    }
+                    else -> when {
+                        glbHouseIds.isNotEmpty() -> glbHouseIds
+                        glbShopIds.isNotEmpty() -> glbShopIds
+                        else -> glbTowerIds
+                    }
                 }
                 val hIdx = ((bi * 2654435761L) and 0x7FFFFFFFL).toInt()
-                val mIdx = if (pool != null) pool[hIdx % pool.size] else (hIdx % glbBuildings.size)
+                val mIdx = if (pool.isNotEmpty()) pool[hIdx % pool.size] else (hIdx % glbBuildings.size)
                 val g = glbBuildings[mIdx]
                 val pw = fit[3]
                 val ph = fit[4]
                 val pd = fit[5]
                 val gw = max(0.25f, g.width)
                 val gd = max(0.25f, g.length)
-                // Choose 0 or 90-degree rotation to best match parcel aspect ratio without stretching
+                // Choose 0 or 90-degree rotation to best match parcel orientation
                 val err0 = abs((pw / max(0.1f, pd)) - (gw / gd))
                 val err90 = abs((pw / max(0.1f, pd)) - (gd / gw))
                 val rot90 = err90 < err0 * 0.85f
                 val yaw = if (rot90) fit[2] + (Math.PI.toFloat() * 0.5f) else fit[2]
                 val boxW = if (rot90) pd else pw
                 val boxD = if (rot90) pw else pd
-                val natW = gw * ph
-                val natD = gd * ph
-                val uniScale = min(1f, min(boxW / max(0.1f, natW), boxD / max(0.1f, natD)))
-                val sy = ph * max(0.65f, uniScale)
-                val sx = min(boxW, natW * uniScale * 1.12f)
-                val sz = min(boxD, natD * uniScale * 1.12f)
+                // Exact 1:1:1 uniform scale so GLB buildings never stretch or distort
+                val uniScale = min(ph, min(boxW / gw, boxD / gd))
+                val sx = gw * uniScale
+                val sy = uniScale
+                val sz = gd * uniScale
                 glbBuildingPlacements.add(
                     GlbBuildingPlacement(mIdx, fit[0], fit[1], yaw, sx, sy, sz)
                 )
