@@ -576,9 +576,14 @@ void main() {
     if (uUsePaint > 1.5) {
       float lum = dot(texCol, vec3(0.299, 0.587, 0.114));
       float sat = max(texCol.r, max(texCol.g, texCol.b)) - min(texCol.r, min(texCol.g, texCol.b));
-      float neutral = 1.0 - smoothstep(0.10, 0.28, sat);
-      float mask = smoothstep(0.035, 0.16, lum) * mix(0.20, 1.0, neutral);
-      albedo = mix(texCol, uPaint * (0.48 + 1.35 * lum), mask * 0.90);
+      float neutral = 1.0 - smoothstep(0.06, 0.18, sat);
+      float nonDark = smoothstep(0.06, 0.18, lum);
+      float nonChrome = 1.0 - smoothstep(0.42, 0.65, metal);
+      float nonGlass = (rough < 0.22 && lum < 0.32) ? 0.0 : 1.0;
+      float mask = nonDark * neutral * nonChrome * nonGlass;
+      albedo = mix(texCol, uPaint * (0.42 + 1.15 * lum), mask * 0.82);
+      rough = mix(rough, 0.15, mask * 0.85);
+      metal = mix(metal, 0.26, mask * 0.65);
     } else {
       albedo = texCol;
     }
@@ -589,9 +594,14 @@ void main() {
   } else if (uUsePaint > 1.5) {
     float lum = dot(albedo, vec3(0.299, 0.587, 0.114));
     float sat = max(albedo.r, max(albedo.g, albedo.b)) - min(albedo.r, min(albedo.g, albedo.b));
-    float neutral = 1.0 - smoothstep(0.10, 0.26, sat);
-    float mask = smoothstep(0.16, 0.32, lum) * neutral;
-    albedo = mix(albedo, uPaint * (0.55 + 0.85 * lum), mask * 0.88);
+    float neutral = 1.0 - smoothstep(0.06, 0.18, sat);
+    float nonDark = smoothstep(0.10, 0.24, lum);
+    float nonChrome = 1.0 - smoothstep(0.42, 0.65, metal);
+    float nonGlass = (rough < 0.22 && lum < 0.32) ? 0.0 : 1.0;
+    float mask = nonDark * neutral * nonChrome * nonGlass;
+    albedo = mix(albedo, uPaint * (0.45 + 1.05 * lum), mask * 0.82);
+    rough = mix(rough, 0.15, mask * 0.85);
+    metal = mix(metal, 0.26, mask * 0.65);
   }
   if (uUsePaint > 0.5 && uUsePaint < 1.5 && metal > 0.10 && metal < 0.46 && rough < 0.22) {
     albedo = uPaint;

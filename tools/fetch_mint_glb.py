@@ -181,7 +181,8 @@ TREE_EXCLUDE = (
     "frog", "toad", "lizard", "gecko", "snake", "turtle", "bird", "fish", "crab",
     "insect", "bug", "butterfly", "spider", "animal", "creature", "monster",
     "dinosaur", "dragon", "gnome", "fairy", "cone", "lamp", "helicopter",
-    "leaf", "leaves", "foliage", "frond", "branch", "twig", "voxel", "cube", "block", "blocky", "toon", "flat"
+    "leaf", "leaves", "foliage", "frond", "branch", "twig", "voxel", "cube", "block", "blocky", "toon", "flat",
+    "bamboo", "stalk", "cane", "reed", "banyan", "umbrella", "blob", "sphere", "ball"
 )
 
 def main():

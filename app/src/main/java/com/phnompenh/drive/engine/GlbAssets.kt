@@ -314,7 +314,9 @@ object GlbLibraryBuilder {
                                     "christmas", "snowman", "person", "man", "woman",
                                     "leaf", "leaves", "foliage", "frond", "branch", "twig",
                                     "lowpoly", "stylized", "cartoon", "toon", "voxel",
-                                    "cube", "block", "blocky", "icon", "symbol", "flat"
+                                    "cube", "block", "blocky", "icon", "symbol", "flat",
+                                    "bamboo", "stalk", "cane", "reed", "banyan", "umbrella",
+                                    "blob", "sphere", "ball", "cloud"
                                 )
                             }
                             if (badTree) {

@@ -2206,8 +2206,16 @@ class PhnomPenhRenderer(
 
         val playerSpin = game.distanceDriven / 0.39f
         val pArch = vehLib.archForModel(game.model)
-        val pUsePaint = 2f
-        val pColor = if (game.playerVariant > 0) getVehicleVariant(game.playerVariant).paintColor else V3(0.76f, 0.11f, 0.13f)
+        fun shouldPaintVehicle(vehModel: Int, variant: Int): Boolean {
+            if (vehModel != VehicleModel.SEDAN && vehModel != VehicleModel.SUV && vehModel != VehicleModel.PICKUP) return false
+            val vg = pickGlbVehicle(vehModel, variant) ?: return false
+            val n = vg.name.lowercase()
+            return !(n.contains("fire") || n.contains("police") || n.contains("taxi") ||
+                n.contains("ambulance") || n.contains("camper") || n.contains("rv") ||
+                n.contains("army") || n.contains("military"))
+        }
+        val pUsePaint = if (shouldPaintVehicle(game.model, game.playerVariant)) 2f else 0f
+        val pColor = if (game.playerVariant > 0) getVehicleVariant(game.playerVariant).paintColor else V3(0.72f, 0.10f, 0.12f)
         GLES30.glUniform1f(uPbrUsePaint, pUsePaint)
         GLES30.glUniform3f(uPbrPaint, pColor.x, pColor.y, pColor.z)
         if (game.onFoot) {
@@ -2236,7 +2244,7 @@ class PhnomPenhRenderer(
         for (i in game.traffic.indices) {
             val c = game.traffic[i]
             val vv = getVehicleVariant(c.variant)
-            val cUsePaint = 2f
+            val cUsePaint = if (shouldPaintVehicle(c.model, c.variant)) 2f else 0f
             GLES30.glUniform1f(uPbrUsePaint, cUsePaint)
             GLES30.glUniform3f(uPbrPaint, vv.paintColor.x, vv.paintColor.y, vv.paintColor.z)
             val cSpin = (c.s * c.dir) / 0.35f
