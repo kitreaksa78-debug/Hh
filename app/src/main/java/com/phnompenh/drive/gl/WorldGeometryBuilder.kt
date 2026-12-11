@@ -1369,9 +1369,13 @@ internal object WorldGeometryBuilder {
             val shadeBase = blockTint(index)
             val isShop = b.kind == BuildingKind.SHOP || b.kind == BuildingKind.MARKET ||
                 (!isTemple && !isNamedHouse && !isHighRise && !isIndustrial && footprintArea in 50f..260f && height in 5.8f..15.5f && ((bh ushr 2) and 1L) == 0L)
+            val isVilla = !isTemple && !isHighRise && !isCommercialMid && !isIndustrial &&
+                (isNamedHouse || (!isShop && b.kind != BuildingKind.APARTMENT && b.kind != BuildingKind.HOTEL && height <= 10.5f && footprintArea in 48f..340f && ((bh ushr 5) % 3L) != 0L))
+            val isShophouse = !isTemple && !isHighRise && !isIndustrial && !isVilla && !isGovHeritage &&
+                (b.kind == BuildingKind.APARTMENT || b.kind == BuildingKind.HOTEL || isShop || (height in 6.5f..22f && footprintArea in 36f..420f))
             val hasPitchedRoof = !isTemple && !isHighRise && height <= 13.5f &&
-                (footprintArea < 360f || isNamedHouse || isGovHeritage || isIndustrial) &&
-                (isNamedHouse || isGovHeritage || isIndustrial || (bh % 5L != 0L))
+                (isVilla || isGovHeritage || isIndustrial || b.kind == BuildingKind.MARKET ||
+                    (footprintArea < 360f && (bh % 5L != 0L)))
 
             val wallCol: V3
             val groundWallCol: V3
@@ -1502,6 +1506,68 @@ internal object WorldGeometryBuilder {
                 mesh.tri8(cx0, y, cz0, u0, v0, cx1, y, cz1, u1, v1, cx0, y, cz1, u0, v1, r, g, bl)
             }
 
+            // 3D oriented box projecting outward along wall normal (nx, nz) and tangent (ex, ez)
+            fun wallBox3D(
+                bx0: Float, bz0: Float, bx1: Float, bz1: Float,
+                ex: Float, ez: Float, nx: Float, nz: Float,
+                d0: Float, d1: Float, y0: Float, y1: Float,
+                t: Int, lt: Float, col: V3
+            ) {
+                tileUV(t)
+                val u0 = uvTmp[0]; val v0 = uvTmp[1]; val u1 = uvTmp[2]; val v1 = uvTmp[3]
+                val ax0 = bx0 + nx * d0; val az0 = bz0 + nz * d0
+                val ax1 = bx1 + nx * d0; val az1 = bz1 + nz * d0
+                val fx0 = bx0 + nx * d1; val fz0 = bz0 + nz * d1
+                val fx1 = bx1 + nx * d1; val fz1 = bz1 + nz * d1
+                // Front face
+                val rf = lt * col.x; val gf = lt * col.y; val bf = lt * col.z
+                mesh.tri8(fx0, y0, fz0, u0, v0, fx1, y0, fz1, u1, v0, fx1, y1, fz1, u1, v1, rf, gf, bf)
+                mesh.tri8(fx0, y0, fz0, u0, v0, fx1, y1, fz1, u1, v1, fx0, y1, fz0, u0, v1, rf, gf, bf)
+                // Side faces
+                val sLt = lt * 0.82f
+                val rs = sLt * col.x; val gs = sLt * col.y; val bs = sLt * col.z
+                mesh.tri8(ax0, y0, az0, u0, v0, fx0, y0, fz0, u1, v0, fx0, y1, fz0, u1, v1, rs, gs, bs)
+                mesh.tri8(ax0, y0, az0, u0, v0, fx0, y1, fz0, u1, v1, ax0, y1, az0, u0, v1, rs, gs, bs)
+                mesh.tri8(fx1, y0, fz1, u0, v0, ax1, y0, az1, u1, v0, ax1, y1, az1, u1, v1, rs, gs, bs)
+                mesh.tri8(fx1, y0, fz1, u0, v0, ax1, y1, az1, u1, v1, fx1, y1, fz1, u0, v1, rs, gs, bs)
+                // Top & bottom faces
+                val au = (u0 + u1) * 0.5f; val av = (v0 + v1) * 0.5f
+                val rt = (lt * 1.06f).coerceAtMost(1.0f) * col.x
+                val gt = (lt * 1.06f).coerceAtMost(1.0f) * col.y
+                val bt = (lt * 1.06f).coerceAtMost(1.0f) * col.z
+                mesh.tri8(ax0, y1, az0, au, av, ax1, y1, az1, au, av, fx1, y1, fz1, au, av, rt, gt, bt)
+                mesh.tri8(ax0, y1, az0, au, av, fx1, y1, fz1, au, av, fx0, y1, fz0, au, av, rt, gt, bt)
+                val rd = lt * 0.65f * col.x; val gd = lt * 0.65f * col.y; val bd = lt * 0.65f * col.z
+                mesh.tri8(fx0, y0, fz0, au, av, fx1, y0, fz1, au, av, ax1, y0, az1, au, av, rd, gd, bd)
+                mesh.tri8(fx0, y0, fz0, au, av, ax1, y0, az1, au, av, ax0, y0, az0, au, av, rd, gd, bd)
+            }
+
+            // 3D sloped Phnom Penh shop/shophouse awning with front valance
+            fun slopedAwning3D(
+                bx0: Float, bz0: Float, bx1: Float, bz1: Float,
+                nx: Float, nz: Float, outDist: Float,
+                yWall: Float, yEdge: Float, lt: Float, col: V3
+            ) {
+                tileUV(kTrim)
+                val u0 = uvTmp[0]; val v0 = uvTmp[1]; val u1 = uvTmp[2]; val v1 = uvTmp[3]
+                val fx0 = bx0 + nx * outDist; val fz0 = bz0 + nz * outDist
+                val fx1 = bx1 + nx * outDist; val fz1 = bz1 + nz * outDist
+                val topLt = (lt * 1.05f).coerceAtMost(1.0f)
+                val r = topLt * col.x; val g = topLt * col.y; val bl = topLt * col.z
+                // Sloped top canopy
+                mesh.tri8(bx0, yWall, bz0, u0, v0, bx1, yWall, bz1, u1, v0, fx1, yEdge, fz1, u1, v1, r, g, bl)
+                mesh.tri8(bx0, yWall, bz0, u0, v0, fx1, yEdge, fz1, u1, v1, fx0, yEdge, fz0, u0, v1, r, g, bl)
+                // Front valance lip
+                val valH = 0.22f
+                val vr = lt * 0.88f * col.x; val vg = lt * 0.88f * col.y; val vb = lt * 0.88f * col.z
+                mesh.tri8(fx0, yEdge - valH, fz0, u0, v0, fx1, yEdge - valH, fz1, u1, v0, fx1, yEdge, fz1, u1, v1, vr, vg, vb)
+                mesh.tri8(fx0, yEdge - valH, fz0, u0, v0, fx1, yEdge, fz1, u1, v1, fx0, yEdge, fz0, u0, v1, vr, vg, vb)
+                // Side end triangles
+                val sr = lt * 0.72f * col.x; val sg2 = lt * 0.72f * col.y; val sb = lt * 0.72f * col.z
+                mesh.tri8(bx0, yEdge, bz0, u0, v0, fx0, yEdge, fz0, u1, v0, bx0, yWall, bz0, u0, v1, sr, sg2, sb)
+                mesh.tri8(fx1, yEdge, fz1, u0, v0, bx1, yEdge, bz1, u1, v0, bx1, yWall, bz1, u0, v1, sr, sg2, sb)
+            }
+
             val floors = if (isHighRise) {
                 clampf(floor(height / 4.2f + 0.5f), 10f, 32f).toInt()
             } else {
@@ -1558,6 +1624,19 @@ internal object WorldGeometryBuilder {
                 val awningY1 = awningY0 + 0.24f + hFrac(bh2, 52) * 0.16f
                 val awningOut = 0.95f + hFrac(bh2, 56) * 0.65f
 
+                val bayLen = len / segs
+                val signCol = when (((bh2 ushr 8) % 6L).toInt()) {
+                    0 -> V3(0.82f, 0.18f, 0.16f)
+                    1 -> V3(0.14f, 0.36f, 0.72f)
+                    2 -> V3(0.88f, 0.66f, 0.14f)
+                    3 -> V3(0.14f, 0.48f, 0.30f)
+                    4 -> V3(0.16f, 0.48f, 0.54f)
+                    else -> V3(0.24f, 0.24f, 0.28f)
+                }
+                val ironRailCol = V3(0.22f, 0.24f, 0.28f)
+                val acBodyCol = V3(0.90f, 0.91f, 0.92f)
+                val acFanCol = V3(0.20f, 0.22f, 0.25f)
+
                 for (sg in 0 until segs) {
                     val t0 = sg.toFloat() / segs
                     val t1 = (sg + 1).toFloat() / segs
@@ -1571,11 +1650,33 @@ internal object WorldGeometryBuilder {
                     }
                     val flipBayU = mirrorAltBay && ((sg and 1) == 1)
 
+                    // Vertical architectural mullions / pilasters between bays
+                    if (bayLen >= 2.2f && sg > 0) {
+                        val pilHalf = if (isHighRise) 0.11f else 0.13f
+                        val pilOut = if (isHighRise) 0.11f else 0.08f
+                        val px0 = sx0 - ex * pilHalf; val pz0 = sz0 - ez * pilHalf
+                        val px1 = sx0 + ex * pilHalf; val pz1 = sz0 + ez * pilHalf
+                        val pilCol = if (isHighRise) trimCol else groundWallCol
+                        wallBox3D(px0, pz0, px1, pz1, ex, ez, nx, nz, 0f, pilOut, 0f, height, kConcrete, light * 0.94f, pilCol)
+                    }
+
+                    // Villa raised stone plinth
+                    if (isVilla) {
+                        wallBox3D(sx0, sz0, sx1, sz1, ex, ez, nx, nz, 0f, 0.07f, 0f, 0.34f, kConcrete, light * 0.88f, groundWallCol)
+                    }
+
                     for (f in 0 until floors) {
                         val y0 = f * fh
                         val y1 = y0 + fh
                         val isGround = (f == 0)
-                        val winLo = y0 + (if (isGround) (if (isShop) 0.12f else fh * sillFrac * 1.4f) else fh * sillFrac)
+                        val hasBalcony = !isGround && !isCornerSolid && isShophouse && bayLen >= 2.4f &&
+                            (f < floors - 1 || (bh and 1L) == 0L) && (((sg + f + (bh and 3L).toInt()) % 2) == 0 || segs <= 2)
+                        val winLo = y0 + when {
+                            isGround && isShop -> 0.12f
+                            hasBalcony -> 0.16f
+                            isGround -> fh * sillFrac * 1.4f
+                            else -> fh * sillFrac
+                        }
                         val winHi = y1 - max(0.24f, fh * headFrac)
                         if (winLo - y0 > 0.08f) {
                             face(sx0, sz0, sx1, sz1, y0, winLo, nx, nz, 0f, kConcrete, light * 0.92f, useGroundCol = isGround)
@@ -1589,18 +1690,74 @@ internal object WorldGeometryBuilder {
                                 (f and 1) == 1 && ((bh2 ushr 2) and 1L) != 0L && !isTemple -> altUpperTile
                                 else -> tile
                             }
-                            val recess = if (isCornerSolid && !isGround) 0f else winRecess
+                            val recess = when {
+                                isCornerSolid && !isGround -> 0f
+                                hasBalcony -> -0.24f
+                                else -> winRecess
+                            }
                             face(sx0, sz0, sx1, sz1, winLo, winHi, nx, nz, recess, faceTile, light, useGroundCol = isGround, flipU = flipBayU)
+                            // Window sill projection on upper windows without balconies
+                            if (!hasBalcony && !isCornerSolid && !isHighRise && !isTemple && bayLen >= 2.0f) {
+                                val sillH = 0.09f
+                                wallBox3D(
+                                    sx0 + ex * 0.18f, sz0 + ez * 0.18f,
+                                    sx1 - ex * 0.18f, sz1 - ez * 0.18f,
+                                    ex, ez, nx, nz, 0f, 0.11f, winLo - sillH, winLo,
+                                    kTrim, light * 0.95f, trimCol
+                                )
+                            }
                         } else {
                             face(sx0, sz0, sx1, sz1, winLo, y1, nx, nz, 0f, kConcrete, light * 0.92f, useGroundCol = isGround)
                         }
-                        face(sx0, sz0, sx1, sz1, winHi, y1, nx, nz, trimOut, kTrim, light * 0.90f)
-                        ledge(sx0, sz0, sx1, sz1, y1, nx, nz, trimOut, kTrim, lightTop)
-                        ledge(sx0, sz0, sx1, sz1, winHi, nx, nz, trimOut, kTrim, lightDown)
+                        val bandOut = if (isHighRise && f < 2) 0.16f else trimOut
+                        face(sx0, sz0, sx1, sz1, winHi, y1, nx, nz, bandOut, kTrim, light * 0.90f)
+                        ledge(sx0, sz0, sx1, sz1, y1, nx, nz, bandOut, kTrim, lightTop)
+                        ledge(sx0, sz0, sx1, sz1, winHi, nx, nz, bandOut, kTrim, lightDown)
+
+                        // 3D Balcony (យ៉ាប) with floor slab & parapet/railing
+                        if (hasBalcony) {
+                            val bDepth = 0.68f + hFrac(bh2, 14) * 0.24f
+                            val bx0 = sx0 + ex * 0.16f; val bz0 = sz0 + ez * 0.16f
+                            val bx1 = sx1 - ex * 0.16f; val bz1 = sz1 - ez * 0.16f
+                            wallBox3D(bx0, bz0, bx1, bz1, ex, ez, nx, nz, 0f, bDepth, y0, y0 + 0.15f, kTrim, light * 0.95f, trimCol)
+                            val railTop = y0 + 0.96f
+                            if ((bh and 2L) == 0L) {
+                                // Solid Khmer concrete balcony parapet + top coping
+                                wallBox3D(bx0, bz0, bx1, bz1, ex, ez, nx, nz, bDepth - 0.10f, bDepth, y0 + 0.15f, railTop, kConcrete, light * 0.92f, wallCol)
+                                wallBox3D(bx0, bz0, bx1, bz1, ex, ez, nx, nz, bDepth - 0.13f, bDepth + 0.03f, railTop, railTop + 0.07f, kTrim, lightTop, trimCol)
+                            } else {
+                                // Sleek dark metal handrail + mid bar
+                                wallBox3D(bx0, bz0, bx1, bz1, ex, ez, nx, nz, bDepth - 0.07f, bDepth, railTop - 0.07f, railTop, kMetal, light * 0.88f, ironRailCol)
+                                wallBox3D(bx0, bz0, bx1, bz1, ex, ez, nx, nz, bDepth - 0.06f, bDepth - 0.01f, y0 + 0.48f, y0 + 0.54f, kMetal, light * 0.85f, ironRailCol)
+                            }
+                        }
+
+                        // 3D Exterior AC outdoor unit (ម៉ាស៊ីនត្រជាក់) on shophouse/apartment walls
+                        if (!isGround && !isCornerSolid && !isHighRise && !isTemple && bayLen >= 2.2f &&
+                            (((bh ushr ((f * 3 + sg) and 15)) and 3L) == 0L)
+                        ) {
+                            val acW = 0.68f
+                            val acH = 0.48f
+                            val acD = 0.28f
+                            val acStart = bayLen * 0.14f
+                            val ax0 = sx0 + ex * acStart; val az0 = sz0 + ez * acStart
+                            val ax1 = sx0 + ex * (acStart + acW); val az1 = sz0 + ez * (acStart + acW)
+                            val acY0 = y0 + 0.34f
+                            wallBox3D(ax0, az0, ax1, az1, ex, ez, nx, nz, 0f, acD, acY0, acY0 + acH, kMetal, light * 0.96f, acBodyCol)
+                            // Dark fan grille on front of AC unit
+                            val gx0 = sx0 + ex * (acStart + 0.10f); val gz0 = sz0 + ez * (acStart + 0.10f)
+                            val gx1 = sx0 + ex * (acStart + 0.42f); val gz1 = sz0 + ez * (acStart + 0.42f)
+                            faceC(gx0, gz0, gx1, gz1, acY0 + 0.08f, acY0 + 0.40f, nx, nz, acD + 0.012f, kMetal, light * 0.85f, acFanCol)
+                        }
+
+                        // Ground-floor sloped awning (សំយាប) + shop signboard
                         if (isGround && showAwning && (pierMode == 0 || sg != 0 || ((bh ushr 9) and 1L) == 0L)) {
-                            faceC(sx0, sz0, sx1, sz1, awningY0, awningY1, nx, nz, awningOut, kTrim, light * 0.94f, awningCol)
-                            ledge(sx0, sz0, sx1, sz1, awningY1, nx, nz, awningOut, kTrim, lightTop)
-                            ledge(sx0, sz0, sx1, sz1, awningY0, nx, nz, awningOut, kTrim, lightDown)
+                            slopedAwning3D(sx0, sz0, sx1, sz1, nx, nz, awningOut, awningY1 + 0.26f, awningY0, light, awningCol)
+                            if (b.kind == BuildingKind.SHOP || b.kind == BuildingKind.MARKET || (isShop && segs >= 2)) {
+                                val sbX0 = sx0 + ex * 0.12f; val sbZ0 = sz0 + ez * 0.12f
+                                val sbX1 = sx1 - ex * 0.12f; val sbZ1 = sz1 - ez * 0.12f
+                                wallBox3D(sbX0, sbZ0, sbX1, sbZ1, ex, ez, nx, nz, 0f, 0.16f, awningY1 + 0.32f, min(y1 - 0.08f, awningY1 + 0.86f), kTrim, light * 0.96f, signCol)
+                            }
                         }
                     }
                 }
@@ -1724,10 +1881,10 @@ internal object WorldGeometryBuilder {
                             lightTop * tankCol.x, lightTop * tankCol.y, lightTop * tankCol.z
                         )
                     }
-                } else if (prop == 1 && height > 12f) {
-                    val bw = 2.4f + hFrac(bh, 20) * 1.4f
-                    val bd = 2.0f + hFrac(bh, 28) * 1.2f
-                    val bhBox = 1.25f + hFrac(bh, 36) * 0.75f
+                } else if (isHighRise || (prop == 1 && height > 12f)) {
+                    val bw = if (isHighRise) max(3.6f, (maxBx - minBx) * 0.46f) else 2.4f + hFrac(bh, 20) * 1.4f
+                    val bd = if (isHighRise) max(3.6f, (maxBz - minBz) * 0.46f) else 2.0f + hFrac(bh, 28) * 1.2f
+                    val bhBox = if (isHighRise) 2.4f + hFrac(bh, 36) * 2.2f else 1.25f + hFrac(bh, 36) * 0.75f
                     val ox = cxs + propOffX; val oz = czs + propOffZ
                     val x0 = ox - bw * 0.5f; val x1 = ox + bw * 0.5f
                     val z0 = oz - bd * 0.5f; val z1 = oz + bd * 0.5f
@@ -1737,6 +1894,16 @@ internal object WorldGeometryBuilder {
                     faceC(x1, z1, x0, z1, height, height + bhBox, 0f, 1f, 0f, kMetal, baseLight * 1.02f, metalCol)
                     faceC(x0, z1, x0, z0, height, height + bhBox, -1f, 0f, 0f, kMetal, baseLight * 0.80f, metalCol)
                     cap(x0, z0, x1, z1, height + bhBox, kMetal, lightTop, metalCol)
+                    if (isHighRise && height > 48f) {
+                        val spR = 0.22f
+                        val spH = 6.5f + hFrac(bh2, 42) * 5.5f
+                        val spTop = height + bhBox + spH
+                        val spCol = V3(0.84f, 0.88f, 0.94f)
+                        faceC(ox - spR, oz - spR, ox + spR, oz - spR, height + bhBox, spTop, 0f, -1f, 0f, kMetal, lightTop, spCol)
+                        faceC(ox + spR, oz - spR, ox + spR, oz + spR, height + bhBox, spTop, 1f, 0f, 0f, kMetal, lightTop, spCol)
+                        faceC(ox + spR, oz + spR, ox - spR, oz + spR, height + bhBox, spTop, 0f, 1f, 0f, kMetal, lightTop, spCol)
+                        faceC(ox - spR, oz + spR, ox - spR, oz - spR, height + bhBox, spTop, -1f, 0f, 0f, kMetal, lightTop, spCol)
+                    }
                 } else if (prop == 2 && footprintArea > 80f) {
                     // Compact twin AC / utility units
                     val acCol = V3(0.78f, 0.80f, 0.82f)

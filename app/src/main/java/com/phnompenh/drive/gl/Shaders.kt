@@ -107,11 +107,11 @@ void main() {
   }
 
   if (!isRoadSurface && vUV.x >= 0.0) {
-    vec2 detailCoord = (abs(N.y) > 0.60) ? vWorld.xz * 0.22 : vec2(vWorld.x + vWorld.z, vWorld.y) * 0.24;
-    vec3 surf = texture(uSurfTex, detailCoord + vUV * 1.5).rgb;
-    vec3 macroSurf = texture(uSurfTex, vWorld.xz * 0.037 + vec2(vWorld.y * 0.05)).rgb;
-    wallRough = mix(0.42, 0.86, surf.r) * (1.0 - winMask * 0.70);
-    c *= mix(0.88, 1.07, surf.g) * mix(vec3(0.93), vec3(1.07), macroSurf);
+    vec2 detailCoord = (abs(N.y) > 0.60) ? vWorld.xz * 0.28 : vec2(vWorld.x + vWorld.z, vWorld.y) * 0.30;
+    vec3 surf = texture(uSurfTex, detailCoord + vUV * 1.8).rgb;
+    vec3 macroSurf = texture(uSurfTex, vWorld.xz * 0.042 + vec2(vWorld.y * 0.06)).rgb;
+    wallRough = mix(0.38, 0.88, surf.r) * (1.0 - winMask * 0.78);
+    c *= mix(0.85, 1.09, surf.g) * mix(vec3(0.91), vec3(1.09), macroSurf);
   }
 
   if (isRoadSurface) {
@@ -120,8 +120,9 @@ void main() {
     N = normalize(mix(N, aspN, 0.75));
     wallRough = clamp(nm.a, 0.22, 0.92);
   } else if (vUV.x >= 0.0) {
-    vec3 wNm = texture(uAsphaltNorm, vec2(vWorld.x + vWorld.z, vWorld.y) * 0.32).xyz * 2.0 - 1.0;
-    N = normalize(N + vec3(wNm.x * 0.12, wNm.y * 0.08, wNm.x * 0.12) * wallRough);
+    vec2 bNormUV = (abs(N.y) > 0.60) ? vWorld.xz * 0.42 : vec2(vWorld.x + vWorld.z, vWorld.y) * 0.38;
+    vec3 wNm = texture(uAsphaltNorm, bNormUV).xyz * 2.0 - 1.0;
+    N = normalize(N + vec3(wNm.x * 0.18, wNm.y * 0.12, wNm.x * 0.18) * wallRough);
   }
 
   float NdotL = max(dot(N, L), 0.0);
@@ -138,10 +139,10 @@ void main() {
     float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0) * 0.08 * (1.0 - uNight);
     c += uDayColor * spec * 0.26 + mix(vec3(0.55, 0.65, 0.78), vec3(0.06, 0.08, 0.12), uNight) * fres;
   } else if (winMask > 0.20) {
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.6);
-    float winSpec = pow(max(dot(N, H), 0.0), 64.0) * sh;
-    vec3 skyRefl = mix(vec3(0.56, 0.76, 0.96), vec3(0.10, 0.14, 0.24), uNight);
-    c += (skyRefl * fresnel * 0.46 + uDayColor * winSpec * 0.36) * winMask;
+    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
+    float winSpec = pow(max(dot(N, H), 0.0), 84.0) * sh;
+    vec3 skyRefl = mix(vec3(0.52, 0.78, 1.00), vec3(0.10, 0.14, 0.24), uNight);
+    c += (skyRefl * fresnel * 0.56 + uDayColor * winSpec * 0.44) * winMask;
   }
 
   float lampGrid = smoothstep(0.65, 1.0, sin(vWorld.x * 0.22) * sin(vWorld.z * 0.22));

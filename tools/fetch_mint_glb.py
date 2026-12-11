@@ -447,8 +447,8 @@ def main():
     chosen_people = (men_pool[:1] if men_pool else chosen_people[:1])
     vintage_kws = {"vintage", "classic", "retro", "antique", "old", "1950", "1960", "cadillac", "hotrod", "rusty", "wreck"}
     sport_kws = {"supercar", "hypercar", "sportscar", "sport", "sports", "coupe", "gt", "lamborghini", "ferrari", "porsche", "audi", "bmw", "tesla", "gtr", "mustang", "camaro", "corvette", "modern"}
-    modern_sedans = [r for r in ranked_vehicles if vehicle_class(r[0]) == "sedan" and not (set(tokens(r[0])) & vintage_kws)]
-    sport_pool = [r for r in modern_sedans if (set(tokens(r[0])) & sport_kws)]
+    modern_sedans = [r for r in ranked_vehicles if vehicle_class(r[0]) in ("sedan", "suv", "unknown") and not (set(tokens(r[0])) & vintage_kws)]
+    sport_pool = [r for r in ranked_vehicles if (set(tokens(r[0])) & sport_kws) and not (set(tokens(r[0])) & vintage_kws)]
     chosen_vehicles = (sport_pool[:1] if sport_pool else (modern_sedans[:1] if modern_sedans else ranked_vehicles[:1]))
     for rec in chosen_vehicles:
         vehicle_classes[rec[1]] = "sedan"
@@ -456,7 +456,8 @@ def main():
     manifest = {"source": "Mint public CC0 catalog", "license": "Check each model page/license before redistribution",
                 "people": [], "vehicles": [], "trees": [], "buildings": [], "props": []}
     jobs = []
-    for group, records in (("people", chosen_people), ("vehicles", chosen_vehicles), ("trees", chosen_trees), ("buildings", chosen_buildings), ("props", chosen_props)):
+    chosen_buildings = []  # Buildings are generated in Kotlin (WorldGeometryBuilder.kt)
+    for group, records in (("people", chosen_people), ("vehicles", chosen_vehicles), ("trees", chosen_trees), ("props", chosen_props)):
         for i, (name, url, raw) in enumerate(records, 1):
             filename = f"{group[:-1] if group != 'people' else 'person'}_{i:03d}.glb"
             jobs.append((group, i, name, url, raw, filename))
@@ -497,7 +498,7 @@ def main():
         manifest[group].append(rec_out)
         print(f"Downloaded {group}: {name} -> {filename} ({size_b:,} bytes)")
     (OUT / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    for group in ("buildings",):
+    for group in ("people", "vehicles"):
         if not manifest[group]:
             raise SystemExit(f"ERROR: no {group} GLB models downloaded")
     if not manifest["trees"]:

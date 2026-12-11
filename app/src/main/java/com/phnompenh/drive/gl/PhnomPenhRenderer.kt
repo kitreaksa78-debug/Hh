@@ -1582,13 +1582,7 @@ class PhnomPenhRenderer(
                     m.kind == GlbKind.PARK_PROP -> glbParkProps.add(gpu)
                     m.kind == GlbKind.BOAT -> glbBoats.add(gpu)
                     GlbKind.isBuilding(m.kind) -> {
-                        val idx = glbBuildings.size
-                        glbBuildings.add(gpu)
-                        when (m.kind) {
-                            GlbKind.HOUSE -> glbHouseIds.add(idx)
-                            GlbKind.SHOP -> glbShopIds.add(idx)
-                            GlbKind.TOWER -> glbTowerIds.add(idx)
-                        }
+                        // Buildings are generated procedurally in Kotlin (WorldGeometryBuilder)
                     }
                     m.kind in 0 until VehicleModel.COUNT -> {
                         glbVehicles[m.kind].add(gpu)

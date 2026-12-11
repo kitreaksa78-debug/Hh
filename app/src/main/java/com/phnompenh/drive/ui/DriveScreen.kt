@@ -253,6 +253,13 @@ fun DriveScreen(
                     Image(
                         painter = painterResource(id = R.drawable.loading_screen),
                         contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alpha = 0.35f,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Image(
+                        painter = painterResource(id = R.drawable.loading_screen),
+                        contentDescription = null,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
                     )

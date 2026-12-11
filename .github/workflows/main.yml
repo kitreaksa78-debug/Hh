@@ -120,9 +120,9 @@ jobs:
                   raise SystemExit(f"ERROR: {manifest_path} missing from APK")
               manifest = json.loads(z.read(manifest_path).decode("utf-8"))
               checked = []
-              for group in ("people", "vehicles", "buildings", "trees", "props"):
+              for group in ("people", "vehicles", "trees", "props"):
                   records = manifest.get(group) or []
-                  if not records and group == "buildings":
+                  if not records and group in ("people", "vehicles"):
                       raise SystemExit(f"ERROR: manifest has no {group} records")
                   for rec in records:
                       rel = rec.get("file")
