@@ -445,10 +445,18 @@ def main():
 
     # Single test player + single modern car for city exploration
     chosen_people = (men_pool[:1] if men_pool else chosen_people[:1])
-    vintage_kws = {"vintage", "classic", "retro", "antique", "old", "1950", "1960", "cadillac", "hotrod", "rusty", "wreck"}
+    vintage_kws = {
+        "vintage", "classic", "retro", "antique", "old", "cadillac", "hotrod", "rusty", "wreck",
+        "chevy", "chevrolet", "belair", "impala", "buick", "pontiac", "oldsmobile", "chrysler",
+        "mercury", "studebaker", "packard", "lincoln", "cruiser", "lowrider", "noir", "mafia",
+        "50s", "60s", "70s", "80s", "1940", "1950", "1951", "1952", "1953", "1954", "1955",
+        "1956", "1957", "1958", "1959", "1960", "1965", "1970", "1980"
+    }
     sport_kws = {"supercar", "hypercar", "sportscar", "sport", "sports", "coupe", "gt", "lamborghini", "ferrari", "porsche", "audi", "bmw", "tesla", "gtr", "mustang", "camaro", "corvette", "modern"}
     modern_sedans = [r for r in ranked_vehicles if vehicle_class(r[0]) in ("sedan", "suv", "unknown") and not (set(tokens(r[0])) & vintage_kws)]
-    sport_pool = [r for r in ranked_vehicles if (set(tokens(r[0])) & sport_kws) and not (set(tokens(r[0])) & vintage_kws)]
+    hyper_kws = {"supercar", "hypercar", "sportscar", "lamborghini", "ferrari", "porsche", "mclaren", "bugatti", "audi", "bmw", "gtr", "tesla", "corvette"}
+    hyper_pool = [r for r in ranked_vehicles if (set(tokens(r[0])) & hyper_kws) and not (set(tokens(r[0])) & vintage_kws)]
+    sport_pool = hyper_pool or [r for r in ranked_vehicles if (set(tokens(r[0])) & sport_kws) and not (set(tokens(r[0])) & vintage_kws)]
     chosen_vehicles = (sport_pool[:1] if sport_pool else (modern_sedans[:1] if modern_sedans else ranked_vehicles[:1]))
     for rec in chosen_vehicles:
         vehicle_classes[rec[1]] = "sedan"

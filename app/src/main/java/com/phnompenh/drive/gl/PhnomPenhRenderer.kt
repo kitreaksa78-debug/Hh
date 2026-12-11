@@ -2259,36 +2259,7 @@ class PhnomPenhRenderer(
                     continue
                 }
             }
-            if (p.kind == PropKind.STREET_LAMP && glbLamps.isNotEmpty()) {
-                val lg = pickGlb(glbLamps, i)
-                if (lg != null) {
-                    if (dist2 <= 140f * 140f) {
-                        val lm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
-                        drawGlbModel(lg, lm, vp)
-                        if (cambodianFlagTex != 0 && smallPoleFlagGpu.indexCount > 0 && dist2 < 110f * 110f) {
-                            GLES30.glUniform1f(uPbrWindAmp, 0f)
-                            GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
-                            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, cambodianFlagTex)
-                            GLES30.glUniform1i(uPbrAlbedoTex, 3)
-                            GLES30.glUniform1f(uPbrAlbedoMode, 4f)
-                            GLES30.glUniform1f(uPbrUsePaint, 0f)
-                            drawGpuMesh(smallPoleFlagGpu, lm, vp)
-                            GLES30.glUniform1f(uPbrAlbedoMode, 0f)
-                        }
-                    }
-                    continue
-                }
-            }
-            if (p.kind == PropKind.SHRUB && glbParkProps.isNotEmpty()) {
-                val pg = pickGlb(glbParkProps, i)
-                if (pg != null) {
-                    if (dist2 <= 115f * 115f) {
-                        val pm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
-                        drawGlbModel(pg, pm, vp)
-                    }
-                    continue
-                }
-            }
+            // Use clean built-in street lamps and green shrubs (Mint lamp/park GLBs can have giant horizontal bars or cat-trees)
             // Keep roadside shrubs clean; only use verified planter/fountain park props in parks (never giant cones/helicopters)
             val lod = envLib.getProp(p.kind).selectLOD(dist)
             val model = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
