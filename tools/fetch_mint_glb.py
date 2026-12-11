@@ -10,6 +10,7 @@ Trees are optional: if the catalog has none, the game keeps its built-in trees.
 import json, re, sys, time
 from pathlib import Path
 from urllib.request import Request, urlopen
+from concurrent.futures import ThreadPoolExecutor
 
 CATALOG_URLS = [
     "https://raw.githubusercontent.com/mintdotgg/free-3d-models/main/catalog.json",
