@@ -1867,7 +1867,7 @@ class PhnomPenhRenderer(
             landmarkGpu.add(arr)
         }
         run {
-            val fb = MeshBuilder(128, 256)
+            val fb = MeshData()
             val cols = 10
             val flagW = 2.85f
             val yBot = 8.85f
@@ -1895,7 +1895,8 @@ class PhnomPenhRenderer(
                 fb.addTriIndices(i0, i3, i2)
                 fb.addTriIndices(i0, i1, i3)
             }
-            uploadGpuMesh(fb.build(), cambodianFlagClothGpu)
+            fb.computeBounds()
+            uploadGpuMesh(fb, cambodianFlagClothGpu)
         }
         val powerLines = MeshData()
         val bridges = MeshData()

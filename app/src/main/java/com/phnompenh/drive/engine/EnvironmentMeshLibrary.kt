@@ -530,7 +530,7 @@ class EnvironmentMeshLibrary {
                                 outProps.add(PropInstance(kind, V3(tx, 0f, tz), rnd() * 6.28f, 0.85f + rnd() * 0.35f))
                             }
                         }
-                        if (abs(px) < 920f && abs(pz) < 920f && ((k + ri) % 5 == 2)) {
+                        if (kotlin.math.abs(px) < 920f && kotlin.math.abs(pz) < 920f && ((k + ri) % 5 == 2)) {
                             val sx = px + nx * (roadHalfW + 1.95f) * side
                             val sz = pz + nz * (roadHalfW + 1.95f) * side
                             if (!insideAnyBuilding(map, sx, sz, 1.85f, tmp) && !map.isOnRoad(sx, sz, 1.60f) && !map.inWater(sx, sz)) {
