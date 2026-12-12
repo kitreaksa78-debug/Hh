@@ -293,15 +293,17 @@ def decompress_glb_if_needed(data, name="model"):
     if len(data) < 20 or data[:4] != b"glTF":
         return None
     cli = shutil.which("gltf-transform")
-    if not cli:
+    npx = shutil.which("npx")
+    if not cli and not npx:
         return None
     try:
         with tempfile.TemporaryDirectory() as td:
             in_p = Path(td) / "in.glb"
             out_p = Path(td) / "out.glb"
             in_p.write_bytes(data)
+            cmd = [cli, "copy", str(in_p), str(out_p)] if cli else [npx, "-y", "@gltf-transform/cli", "copy", str(in_p), str(out_p)]
             res = subprocess.run(
-                [cli, "copy", str(in_p), str(out_p)],
+                cmd,
                 capture_output=True, text=True, timeout=60, check=False
             )
             if res.returncode == 0 and out_p.exists():
@@ -474,6 +476,7 @@ def fetch_mint_cc0_candidates():
         print(f"Mint CC0 vehicles.csv skipped: {exc}", file=sys.stderr)
 
     for page_url, default_cls in (
+        ("https://mint.gg/free-3d-models/category/realistic-cars", "sedan"),
         ("https://mint.gg/free-3d-models/category/cars", "sedan"),
         ("https://mint.gg/free-3d-models/collection/motorcycles", "moto"),
     ):
@@ -593,7 +596,7 @@ def main():
 
         elif any(k in pl for k in ("nature", "tree", "forest", "plant", "birch", "maple", "willow", "common")) and not has_bad_tree_sub(pl):
             if (t & {"tree", "palm", "coconut", "oak", "birch", "maple", "willow", "commontree", "birchtree", "mapletree", "palmtree"}) or "tree" in stem.lower():
-                if len(chosen_trees) < 24:
+                if False:  # Skip low-poly Quaternius trees; use Poly Haven 1K PBR & Mint CC0
                     chosen_trees.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
                     seen_urls.add(url)
         elif "bench" in t and not (t & {"workbench"}) and len(chosen_props) < 28:
@@ -612,10 +615,10 @@ def main():
         stem = Path(path).stem
         sl = stem.lower()
         t = set(tokens(stem))
-        if len(chosen_trees) < 24 and any(k in sl for k in ("commontree", "birchtree", "mapletree", "willow", "palmtree", "pinetree", "pine", "spruce", "oak", "tree")) and not any(b in sl for b in ("dead", "bare", "dry", "winter", "snow", "ice", "stump", "log", "burnt", "charred", "spooky", "haunted", "coconut", "acorn", "seed", "icosphere", "sphere")):
+        if False and any(k in sl for k in ("commontree", "birchtree", "mapletree", "willow", "palmtree", "pinetree", "pine", "spruce", "oak", "tree")) and not any(b in sl for b in ("dead", "bare", "dry", "winter", "snow", "ice", "stump", "log", "burnt", "charred", "spooky", "haunted", "coconut", "acorn", "seed", "icosphere", "sphere")):
             chosen_trees.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
             seen_urls.add(url)
-        elif len(chosen_nature) < 24 and any(k in sl for k in ("bush", "shrub", "fern", "grass", "flower", "petal", "clover", "rock", "stone", "pebble", "plant")) and not any(b in sl for b in ("icosphere", "sphere", "dead", "stump", "mushroom", "crystal", "snow", "winter", "pot", "potted")):
+        elif False and any(k in sl for k in ("bush", "shrub", "fern", "grass", "flower", "petal", "clover", "rock", "stone", "pebble", "plant")) and not any(b in sl for b in ("icosphere", "sphere", "dead", "stump", "mushroom", "crystal", "snow", "winter", "pot", "potted")):
             p_cls = "shrub" if any(k in sl for k in ("bush", "shrub")) else ("flower" if any(k in sl for k in ("flower", "petal")) else ("rock" if any(k in sl for k in ("rock", "stone", "pebble")) else "grass"))
             chosen_nature.append((f"Quaternius {stem}", url, {"source": "quaternius", "class": p_cls}))
             seen_urls.add(url)
@@ -652,10 +655,10 @@ def main():
         if t & {"road", "pavement", "grass", "water", "building", "house", "shop", "tower", "skyscraper", "tile"}:
             continue
 
-        elif (t & {"palm"}) and not has_bad_tree_sub(path) and len(chosen_trees) < 24:
+        elif False:
             chosen_trees.append((f"Kenney {stem}", url, {"source": "kenney"}))
             seen_urls.add(url)
-        elif (t & {"bench", "streetlight", "lamppost", "planter", "fountain", "hydrant"}) and len(chosen_props) < 14:
+        elif False:
             chosen_props.append((f"Kenney {stem}", url, {"source": "kenney"}))
             seen_urls.add(url)
 

@@ -288,7 +288,29 @@ class OsmMapBuilder:
             self.roads.append((self.add_name(rname), cls, lanes, flags, first_pt, len(pts)))
             return
 
-        if (nat == "water" or tags.get("waterway") == "riverbank") and len(pts) >= 3:
+        if (tags.get("waterway") in ("river", "canal") and not is_closed and len(pts) >= 2 and nat != "water"):
+            half_w = 24.0 if tags.get("waterway") == "river" else 7.0
+            left_pts, right_pts = [], []
+            for si in range(len(pts)):
+                x0, z0 = pts[si]
+                if si + 1 < len(pts):
+                    dx, dz = pts[si + 1][0] - x0, pts[si + 1][1] - z0
+                else:
+                    dx, dz = x0 - pts[si - 1][0], z0 - pts[si - 1][1]
+                ln = math.hypot(dx, dz) or 1.0
+                nx, nz = -dz / ln * half_w, dx / ln * half_w
+                left_pts.append((x0 + nx, z0 + nz))
+                right_pts.append((x0 - nx, z0 - nz))
+            poly = left_pts + list(reversed(right_pts))
+            if len(poly) >= 4:
+                first_pt = len(self.water_pts)
+                for wx, wz in poly:
+                    self.water_pts.append((wx, wz))
+                    self.track_bounds(wx, wz)
+                self.waters.append((first_pt, len(poly)))
+            return
+
+        if (nat == "water" or tags.get("water") in ("river", "canal", "lake", "pond", "reservoir") or tags.get("waterway") == "riverbank") and len(pts) >= 3:
             if len(pts) > 3 and abs(pts[0][0] - pts[-1][0]) < 0.05 and abs(pts[0][1] - pts[-1][1]) < 0.05:
                 pts = pts[:-1]
             if len(pts) >= 3:
@@ -439,7 +461,7 @@ def fetch_via_geofabrik_osmium():
 
         bbox_arg = f"{BBOX_W},{BBOX_S},{BBOX_E},{BBOX_N}"
         subprocess.run(
-            ["osmium", "extract", "-b", bbox_arg, str(cambodia_pbf), "-O", "-o", str(extract_pbf)],
+            ["osmium", "extract", "-s", "simple", "-b", bbox_arg, str(cambodia_pbf), "-O", "-o", str(extract_pbf)],
             check=True,
         )
         subprocess.run(

@@ -2208,7 +2208,7 @@ class PhnomPenhRenderer(
         val bridges = MeshData()
         envLib.populateFromMap(game.map, propInstances, powerLines, bridges)
         applyBakedOsmProps(readAssetOrNull("osm_props.json"))
-        uploadGpuMesh(powerLines, powerLinesGpu)
+        // Floating procedural power lines disabled for clean 1:1 OSM street view
         uploadGpuMesh(bridges, bridgesGpu)
         val ubData = MeshData()
         val ubMb = MeshBuilder(ubData)
@@ -2432,7 +2432,7 @@ class PhnomPenhRenderer(
 
         val ident = M4.identity()
         drawGpuMesh(bridgesGpu, ident, vp)
-        drawGpuMesh(powerLinesGpu, ident, vp)
+        // Floating procedural power lines disabled
 
         for (i in landmarkLib.instances.indices) {
             val lm = landmarkLib.instances[i]

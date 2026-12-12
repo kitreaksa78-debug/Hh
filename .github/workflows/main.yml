@@ -267,8 +267,8 @@ jobs:
               checked = []
               for group in ("people", "vehicles", "trees", "props"):
                   records = manifest.get(group) or []
-                  if not records and group == "vehicles":
-                      print("INFO: manifest has 0 GLB vehicles; built-in 3D vehicles will be used.")
+                  if len(records) < 3 and group == "vehicles":
+                      raise SystemExit(f"ERROR: manifest only has {len(records)} GLB vehicles; expected >= 3 realistic Mint CC0 vehicles")
                   for rec in records:
                       rel = rec.get("file")
                       if not isinstance(rel, str) or not rel:
