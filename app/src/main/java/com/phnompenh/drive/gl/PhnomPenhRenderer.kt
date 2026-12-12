@@ -539,6 +539,22 @@ class PhnomPenhRenderer(
         }
     }
 
+    fun switchPlayerVehicle(newModel: Int, newVariant: Int = 0) {
+        game.postAction {
+            game.model = newModel
+            game.playerVariant = newVariant
+            if (game.onFoot) {
+                val fwdX = sin(game.heading)
+                val fwdZ = cos(game.heading)
+                val rightX = -cos(game.heading)
+                val rightZ = sin(game.heading)
+                game.carX = game.px + rightX * 2.15f + fwdX * 3.60f
+                game.carZ = game.pz + rightZ * 2.15f + fwdZ * 3.60f
+                game.carHeading = game.heading
+            }
+        }
+    }
+
     fun teleportTo(lat: Double, lon: Double, onFoot: Boolean) {
         game.postAction {
             game.teleportToLatLon(lat, lon, preferOnFoot = onFoot)
@@ -764,6 +780,25 @@ class PhnomPenhRenderer(
         game.traffic.removeAll {
             hypot(it.x - game.px, it.z - game.pz) < 12f || hypot(it.x - game.carX, it.z - game.carZ) < 10f
         }
+        // Spawn a Khmer Moto (Honda Dream) & Tuk-Tuk nearby along the curb so they are visible right at start
+        game.traffic.add(
+            com.phnompenh.drive.engine.TrafficCar(
+                road = 0, s = 0f, dir = 1f, speed = 0f,
+                model = VehicleModel.MOTO, variant = 65,
+                x = game.px - rightX * 2.35f + fwdX * 5.20f,
+                z = game.pz - rightZ * 2.35f + fwdZ * 5.20f,
+                heading = lookMon
+            )
+        )
+        game.traffic.add(
+            com.phnompenh.drive.engine.TrafficCar(
+                road = 0, s = 0f, dir = 1f, speed = 0f,
+                model = VehicleModel.TUKTUK, variant = 5,
+                x = game.px + rightX * 2.40f + fwdX * 11.50f,
+                z = game.pz + rightZ * 2.40f + fwdZ * 11.50f,
+                heading = lookMon
+            )
+        )
 
         inputController.mapMinX = game.map.minX
         inputController.mapMaxX = game.map.maxX
@@ -2099,13 +2134,16 @@ class PhnomPenhRenderer(
             val dx = x - game.px; val dz = z - game.pz
             if (dx * dx + dz * dz > 36f * 36f) return
             if (!isWatercraft(vehModel)) {
-                val vg = pickGlbVehicle(vehModel, packVariant) ?: return
-                val fit = glbFit(vg, vehModel)
-                val gm = M4.translate(x, game.map.roadSurfaceY(x, z), z) * (M4.rotY(heading) * M4.scale(fit, fit, fit))
-                for (part in vg.parts) if (!part.cutout) drawDepth(part.mesh, gm)
-                return
+                val vg = pickGlbVehicle(vehModel, packVariant)
+                if (vg != null) {
+                    val fit = glbFit(vg, vehModel)
+                    val gm = M4.translate(x, game.map.roadSurfaceY(x, z), z) * (M4.rotY(heading) * M4.scale(fit, fit, fit))
+                    for (part in vg.parts) if (!part.cutout) drawDepth(part.mesh, gm)
+                    return
+                }
             }
-            val m = M4.translate(x, 0.02f, z) * M4.rotY(heading)
+            val vy = if (isWatercraft(vehModel)) 0.02f else game.map.roadSurfaceY(x, z)
+            val m = M4.translate(x, vy, z) * M4.rotY(heading)
             val mIdx = if (arch in vehGpu.indices) arch else VehicleBodyArch.BOAT
             drawDepth(vehGpu[mIdx].body[MeshLODLevel.LOD1], m)
         }
@@ -2315,6 +2353,17 @@ class PhnomPenhRenderer(
             }
             val carMat = M4.translate(x, vy, z) * dynRot
             drawGpuMesh(vehGpu[mIdx].body[lod], carMat, vp)
+            val wheelMesh = vehGpu[mIdx].wheel[lod]
+            if (wheelMesh.indexCount > 0 && va.wheels.isNotEmpty()) {
+                val savedPaint = if (vehModel == VehicleModel.SEDAN || vehModel == VehicleModel.SUV || vehModel == VehicleModel.PICKUP) 2f else 0f
+                GLES30.glUniform1f(uPbrUsePaint, 0f)
+                for (w in va.wheels) {
+                    val steerM = if (w.steerable) M4.rotY(steerAng) else M4.identity()
+                    val wm = carMat * (M4.translate(w.offset.x, w.offset.y, w.offset.z) * (steerM * M4.rotX(spinAng)))
+                    drawGpuMesh(wheelMesh, wm, vp)
+                }
+                GLES30.glUniform1f(uPbrUsePaint, savedPaint)
+            }
         }
 
         val playerSpin = game.distanceDriven / 0.39f

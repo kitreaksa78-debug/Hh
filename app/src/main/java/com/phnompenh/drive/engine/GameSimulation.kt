@@ -633,9 +633,9 @@ class Game {
         if (drivableRoads.isEmpty()) return
         traffic.ensureCapacity(count)
         val baseModels = intArrayOf(
-            VehicleModel.SEDAN, VehicleModel.SUV, VehicleModel.SEDAN, VehicleModel.SEDAN,
-            VehicleModel.PICKUP, VehicleModel.TUKTUK, VehicleModel.SEDAN, VehicleModel.SUV,
-            VehicleModel.SEDAN, VehicleModel.SEDAN, VehicleModel.BUS, VehicleModel.TRUCK
+            VehicleModel.SEDAN, VehicleModel.MOTO, VehicleModel.TUKTUK, VehicleModel.SEDAN,
+            VehicleModel.MOTO, VehicleModel.TUKTUK, VehicleModel.SUV, VehicleModel.PICKUP,
+            VehicleModel.MOTO, VehicleModel.SEDAN, VehicleModel.BUS, VehicleModel.TRUCK
         )
         for (i in 0 until count) {
             val road = drivableRoads[(rnd01() * drivableRoads.size).toInt() % drivableRoads.size]
@@ -644,7 +644,7 @@ class Game {
             val dir = if (rnd01() < 0.5f) -1f else 1f
             val spd = rndRange(6f, 14f)
             val variant = (rnd01() * 99.99f).toInt() % 100
-            val mdl = if (variant >= 60) VehicleModel.MOTO else baseModels[variant % 12]
+            val mdl = if (variant >= 55) VehicleModel.MOTO else baseModels[variant % 12]
             val wobble = rndRange(0f, TWO_PI_F)
             val c = TrafficCar(road = road, s = s, dir = dir, speed = spd, model = mdl, variant = variant, wobble = wobble)
             if (sampleRoad(road, s, sampleTmp)) {
