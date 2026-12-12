@@ -659,11 +659,64 @@ class PhnomPenhRenderer(
                 }
                 chunks.clear()
                 if (glbBuildings.isNotEmpty() || game.map.buildings.size != beforeSz) {
-                    buildGlbBuildingPlacements()
+                    rebuildGlbBuildingPlacements()
                 }
             }
             onComplete?.invoke(added)
         }
+    }
+
+    private fun rebuildGlbBuildingPlacements() {
+            glbBuildingPlacements.clear()
+            if (glbBuildings.isNotEmpty()) {
+                val pxTmp = FloatVec(64)
+                val pzTmp = FloatVec(64)
+                val fit = FloatArray(7)
+                for (bi in game.map.buildings.indices) {
+                    if (!WorldGeometryBuilder.computeGlbBuildingFit(game.map, bi, pxTmp, pzTmp, fit)) continue
+                    val cat = fit[6].toInt()
+                    val pool = when (cat) {
+                        2 -> when {
+                            glbTowerIds.isNotEmpty() -> glbTowerIds
+                            glbShopIds.isNotEmpty() -> glbShopIds
+                            else -> glbHouseIds
+                        }
+                        1 -> when {
+                            glbShopIds.isNotEmpty() -> glbShopIds
+                            glbHouseIds.isNotEmpty() -> glbHouseIds
+                            else -> glbTowerIds
+                        }
+                        else -> when {
+                            glbHouseIds.isNotEmpty() -> glbHouseIds
+                            glbShopIds.isNotEmpty() -> glbShopIds
+                            else -> glbTowerIds
+                        }
+                    }
+                    val hIdx = ((bi * 2654435761L) and 0x7FFFFFFFL).toInt()
+                    val mIdx = if (pool.isNotEmpty()) pool[hIdx % pool.size] else (hIdx % glbBuildings.size)
+                    val g = glbBuildings[mIdx]
+                    val pw = fit[3]
+                    val ph = fit[4]
+                    val pd = fit[5]
+                    val gw = max(0.25f, g.width)
+                    val gd = max(0.25f, g.length)
+                    // Choose 0 or 90-degree rotation to best match parcel orientation
+                    val err0 = abs((pw / max(0.1f, pd)) - (gw / gd))
+                    val err90 = abs((pw / max(0.1f, pd)) - (gd / gw))
+                    val rot90 = err90 < err0 * 0.85f
+                    val yaw = if (rot90) fit[2] + (Math.PI.toFloat() * 0.5f) else fit[2]
+                    val boxW = if (rot90) pd else pw
+                    val boxD = if (rot90) pw else pd
+                    // Use exact old-system OSM building height (ph) while fitting footprint (pw x pd)
+                    val footScale = min(boxW / gw, boxD / gd)
+                    val sx = gw * footScale
+                    val sy = ph
+                    val sz = gd * footScale
+                    glbBuildingPlacements.add(
+                        GlbBuildingPlacement(mIdx, fit[0], fit[1], yaw, sx, sy, sz)
+                    )
+                }
+            }
     }
 
     private fun applyBakedOsmProps(jsonBytes: ByteArray?) {
@@ -674,7 +727,7 @@ class PhnomPenhRenderer(
             val it = propInstances.iterator()
             while (it.hasNext()) {
                 val k = it.next().kind
-                if (k == PropKind.TREE || k == PropKind.PALM_TREE || k == PropKind.BUSH || k == PropKind.KHMER_STALL) {
+                if (k == PropKind.TREE || k == PropKind.PALM_TREE || k == PropKind.SHRUB || k == PropKind.KHMER_STALL) {
                     it.remove()
                 }
             }
@@ -682,7 +735,8 @@ class PhnomPenhRenderer(
                 if (propInstances.size >= 22_000) break
                 val rec = arr.optJSONArray(i) ?: continue
                 val kindId = rec.optInt(0, -1)
-                val kind = PropKind.values().getOrNull(kindId) ?: continue
+                if (kindId !in 0 until PropKind.COUNT) continue
+                val kind = kindId
                 val wx = rec.optDouble(1, 0.0).toFloat()
                 val wz = rec.optDouble(2, 0.0).toFloat()
                 val yaw = rec.optDouble(3, 0.0).toFloat()
@@ -703,7 +757,7 @@ class PhnomPenhRenderer(
             val it = propInstances.iterator()
             while (it.hasNext()) {
                 val ex = it.next()
-                if (ex.kind == PropKind.TREE || ex.kind == PropKind.PALM_TREE || ex.kind == PropKind.BUSH || ex.kind == PropKind.KHMER_STALL) {
+                if (ex.kind == PropKind.TREE || ex.kind == PropKind.PALM_TREE || ex.kind == PropKind.SHRUB || ex.kind == PropKind.KHMER_STALL) {
                     val dx = ex.pos.x - centerX
                     val dz = ex.pos.z - centerZ
                     if (dx * dx + dz * dz <= r2) {
@@ -2166,56 +2220,7 @@ class PhnomPenhRenderer(
         ubMb.setMaterial(Materials.concrete(V3(1f, 1f, 1f)))
         ubMb.addBox(V3(), V3(1f, 1f, 1f))
         uploadGpuMesh(ubData, unitBoxGpu)
-        glbBuildingPlacements.clear()
-        if (glbBuildings.isNotEmpty()) {
-            val pxTmp = FloatVec(64)
-            val pzTmp = FloatVec(64)
-            val fit = FloatArray(7)
-            for (bi in game.map.buildings.indices) {
-                if (!WorldGeometryBuilder.computeGlbBuildingFit(game.map, bi, pxTmp, pzTmp, fit)) continue
-                val cat = fit[6].toInt()
-                val pool = when (cat) {
-                    2 -> when {
-                        glbTowerIds.isNotEmpty() -> glbTowerIds
-                        glbShopIds.isNotEmpty() -> glbShopIds
-                        else -> glbHouseIds
-                    }
-                    1 -> when {
-                        glbShopIds.isNotEmpty() -> glbShopIds
-                        glbHouseIds.isNotEmpty() -> glbHouseIds
-                        else -> glbTowerIds
-                    }
-                    else -> when {
-                        glbHouseIds.isNotEmpty() -> glbHouseIds
-                        glbShopIds.isNotEmpty() -> glbShopIds
-                        else -> glbTowerIds
-                    }
-                }
-                val hIdx = ((bi * 2654435761L) and 0x7FFFFFFFL).toInt()
-                val mIdx = if (pool.isNotEmpty()) pool[hIdx % pool.size] else (hIdx % glbBuildings.size)
-                val g = glbBuildings[mIdx]
-                val pw = fit[3]
-                val ph = fit[4]
-                val pd = fit[5]
-                val gw = max(0.25f, g.width)
-                val gd = max(0.25f, g.length)
-                // Choose 0 or 90-degree rotation to best match parcel orientation
-                val err0 = abs((pw / max(0.1f, pd)) - (gw / gd))
-                val err90 = abs((pw / max(0.1f, pd)) - (gd / gw))
-                val rot90 = err90 < err0 * 0.85f
-                val yaw = if (rot90) fit[2] + (Math.PI.toFloat() * 0.5f) else fit[2]
-                val boxW = if (rot90) pd else pw
-                val boxD = if (rot90) pw else pd
-                // Use exact old-system OSM building height (ph) while fitting footprint (pw x pd)
-                val footScale = min(boxW / gw, boxD / gd)
-                val sx = gw * footScale
-                val sy = ph
-                val sz = gd * footScale
-                glbBuildingPlacements.add(
-                    GlbBuildingPlacement(mIdx, fit[0], fit[1], yaw, sx, sy, sz)
-                )
-            }
-        }
+        rebuildGlbBuildingPlacements()
         game.glbBuildingColliders.clear()
         for (bp in glbBuildingPlacements) {
             game.glbBuildingColliders.add(

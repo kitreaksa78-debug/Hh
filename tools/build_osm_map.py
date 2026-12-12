@@ -175,11 +175,11 @@ def main():
                 yaw = ((eid % 360) * 0.0174533)
                 sc = 0.85 + ((eid >> 3) % 5) * 0.12
                 species = (tags.get("species") or tags.get("leaf_type") or "").lower()
-                kind = 2 if ("palm" in species or "coconut" in species) else 1  # 1=TREE, 2=PALM_TREE
+                kind = 9 if ("palm" in species or "coconut" in species) else 0  # 0=TREE, 9=PALM_TREE
                 props_out.append([kind, round(wx, 2), round(wz, 2), round(yaw, 3), round(sc, 2)])
             elif tags.get("shop") or tags.get("amenity") in ("cafe", "fast_food", "marketplace", "kiosk", "restaurant"):
                 yaw = ((eid % 360) * 0.0174533)
-                props_out.append([14, round(wx, 2), round(wz, 2), round(yaw, 3), 1.0])  # 14=KHMER_STALL
+                props_out.append([12, round(wx, 2), round(wz, 2), round(yaw, 3), 1.0])  # 12=KHMER_STALL
             continue
 
         if etype != "way":
@@ -199,7 +199,7 @@ def main():
 
         if tags.get("natural") == "tree_row" and len(pts) >= 2:
             for wx, wz in pts:
-                props_out.append([1, round(wx, 2), round(wz, 2), 0.0, 1.0])
+                props_out.append([0, round(wx, 2), round(wz, 2), 0.0, 1.0])
             continue
 
         if tags.get("highway") and len(pts) >= 2:
@@ -271,7 +271,11 @@ def main():
             for wx, wz in pts:
                 build_pts.append((wx, wz))
                 track_bounds(wx, wz)
-            bname = tags.get("name") or tags.get("name:km") or tags.get("name:en") or ""
+            n_main = (tags.get("name") or "").strip()
+            n_km = (tags.get("name:km") or "").strip()
+            n_en = (tags.get("name:en") or "").strip()
+            parts = [p for p in dict.fromkeys([n_main, n_km, n_en]) if p]
+            bname = " / ".join(parts)
             b_idx = len(buildings)
             tile = (b_idx * 3 + kind) & 7
             buildings.append((add_name(bname), kind, tile, levels, h, first_pt, len(pts)))
