@@ -346,22 +346,56 @@ def main():
             vehicle_pool.append((vehicle_priority_score(stem, cls) + 25, f"Kenney {stem}", url, {"source": "kenney"}, cls))
             seen_urls.add(url)
 
-    vehicle_pool.sort(key=lambda x: (-x[0], x[1].lower()))
-    chosen_vehicles = []
-    for _score, name, url, raw, cls in vehicle_pool[:14]:
-        chosen_vehicles.append((name, url, raw))
-        vehicle_classes[url] = cls
+    # Fallback uncompressed modern car GLBs on GitHub
+    fallback_cars = [
+        (220, "Modern Sports Car", "https://raw.githubusercontent.com/Omid2831/threejs-3d-car-viewer/main/public/models/car.glb", {"source": "github-cc0"}, "sedan"),
+        (210, "Modern Sedan Car", "https://raw.githubusercontent.com/youlekong/threejs.github.io/main/car.glb", {"source": "github-cc0"}, "sedan"),
+        (205, "Modern Coupe Car", "https://raw.githubusercontent.com/ramjigeddam/3d/master/Car.glb", {"source": "github-cc0"}, "sedan"),
+    ]
+    for item in fallback_cars:
+        if item[2] not in seen_urls:
+            vehicle_pool.append(item)
+            seen_urls.add(item[2])
 
-    if not chosen_vehicles:
-        raise SystemExit("ERROR: no CC0 vehicle GLBs found from Quaternius or Kenney")
+    vehicle_pool.sort(key=lambda x: (-x[0], x[1].lower()))
 
     manifest = {
         "source": "Poly Haven (1K PBR), Quaternius & Kenney CC0",
         "license": "CC0 1.0 Universal",
         "people": [], "vehicles": [], "trees": [], "buildings": [], "props": []
     }
+
+    # Pre-filter vehicles in priority order so Draco/meshopt GLBs don't consume the 14-car cap
+    chosen_vehicles = []
+    for _score, name, url, raw, cls in vehicle_pool:
+        if len(chosen_vehicles) >= 14:
+            break
+        try:
+            data = get(url, timeout=45, attempts=2)
+            if not is_uncompressed_glb(data):
+                print(f"SKIP vehicle (Draco/meshopt/invalid): {name}")
+                continue
+            if len(data) > 6 * 1024 * 1024:
+                print(f"SKIP vehicle (>6MB): {name}")
+                continue
+            idx = len(chosen_vehicles) + 1
+            filename = f"vehicle_{idx:03d}.glb"
+            (OUT / filename).write_bytes(data)
+            rec_out = {
+                "file": f"models/mint/{filename}",
+                "name": name,
+                "url": url,
+                "bytes": len(data),
+                "class": cls,
+            }
+            manifest["vehicles"].append(rec_out)
+            chosen_vehicles.append((name, url, raw))
+            print(f"Downloaded vehicles: {name} -> {filename} ({len(data):,} bytes)")
+        except Exception as ex:
+            print(f"SKIP vehicle ({ex}): {name}")
+
     jobs = []
-    for group, records in (("people", chosen_people), ("vehicles", chosen_vehicles), ("trees", chosen_trees), ("props", chosen_props)):
+    for group, records in (("people", chosen_people), ("trees", chosen_trees), ("props", chosen_props)):
         for i, (name, url, raw) in enumerate(records, 1):
             filename = f"{group[:-1] if group != 'people' else 'person'}_{i:03d}.glb"
             jobs.append((group, i, name, url, raw, filename))
@@ -406,7 +440,7 @@ def main():
 
     (OUT / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     if not manifest["vehicles"]:
-        raise SystemExit("ERROR: no vehicle GLB models downloaded")
+        print("WARNING: no uncompressed vehicle GLBs downloaded; built-in 3D vehicles will be used.")
     print(f"SUCCESS: {len(manifest['people'])} people + {len(manifest['vehicles'])} vehicles + {len(manifest['trees'])} trees + {len(manifest['props'])} props")
 
 

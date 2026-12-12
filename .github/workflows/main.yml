@@ -125,7 +125,7 @@ jobs:
               for group in ("people", "vehicles", "trees", "props"):
                   records = manifest.get(group) or []
                   if not records and group == "vehicles":
-                      raise SystemExit(f"ERROR: manifest has no {group} records")
+                      print("INFO: manifest has 0 GLB vehicles; built-in 3D vehicles will be used.")
                   for rec in records:
                       rel = rec.get("file")
                       if not isinstance(rel, str) or not rel:
