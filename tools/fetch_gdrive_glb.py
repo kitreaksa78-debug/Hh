@@ -178,7 +178,7 @@ def classify_asset(stem: str):
         return "trees", "tree"
     if any(b in s for b in ("old", "vintage", "retro", "antique", "classic", "rust", "wreck", "1950", "1960", "1970")):
         return None, None
-    if any(k in s for k in ("car", "sedan", "suv", "truck", "bus", "moto", "van", "pickup", "taxi", "tuktuk")):
+    if False:  # Skip low-poly Quaternius cars; use smooth Mint CC0 vehicles
         return "vehicles", "sedan"
     if any(k in s for k in ("character", "person", "human", "man", "woman", "pedestrian")):
         return "people", "person"

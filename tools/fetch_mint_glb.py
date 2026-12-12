@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Fetch curated CC0 GLBs from Poly Haven (1K PBR), Quaternius, and Kenney."""
-import json, os, re, struct, sys, time
+import json, os, re, shutil, socket, struct, subprocess, sys, tempfile, time
+
+_orig_getaddrinfo = socket.getaddrinfo
+def _ipv4_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
+    return _orig_getaddrinfo(host, port, socket.AF_INET, type, proto, flags)
+socket.getaddrinfo = _ipv4_getaddrinfo
 from pathlib import Path
 from urllib.parse import urljoin
 from urllib.request import Request, urlopen
@@ -281,6 +286,34 @@ def is_uncompressed_glb(data):
     return True
 
 
+def decompress_glb_if_needed(data, name="model"):
+    """Return uncompressed GLB bytes, using gltf-transform to decode Draco/Meshopt if needed."""
+    if is_uncompressed_glb(data):
+        return data
+    if len(data) < 20 or data[:4] != b"glTF":
+        return None
+    cli = shutil.which("gltf-transform")
+    if not cli:
+        return None
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            in_p = Path(td) / "in.glb"
+            out_p = Path(td) / "out.glb"
+            in_p.write_bytes(data)
+            res = subprocess.run(
+                [cli, "copy", str(in_p), str(out_p)],
+                capture_output=True, text=True, timeout=60, check=False
+            )
+            if res.returncode == 0 and out_p.exists():
+                out_data = out_p.read_bytes()
+                if is_uncompressed_glb(out_data):
+                    print(f"Decompressed Draco/Meshopt GLB: {name} ({len(data):,} -> {len(out_data):,} bytes)")
+                    return out_data
+    except Exception as exc:
+        print(f"GLB decompress failed for {name}: {exc}", file=sys.stderr)
+    return None
+
+
 def pack_polyhaven_1k_glb(asset_id):
     """Fetch a Poly Haven 1K glTF model and pack its .bin + textures into a single .glb."""
     files_info = json.loads(get(f"https://api.polyhaven.com/files/{asset_id}", timeout=30, attempts=2).decode("utf-8"))
@@ -537,8 +570,8 @@ def main():
     chosen_people = list(mint_people[:20])
     vehicle_pool = list(mint_vehicles)
     building_pool = []
-    chosen_trees = []
-    chosen_nature = []
+    chosen_trees = list((ph_trees + mint_trees)[:16])
+    chosen_nature = list(mint_nature_props[:12])
     chosen_props = list(ph_props[:14])
     vehicle_classes = {}
     seen_urls = {r[1] for r in chosen_trees + chosen_nature + chosen_props} | {r[1] for r in chosen_people} | {r[2] for r in vehicle_pool}
@@ -557,11 +590,7 @@ def main():
             if len(chosen_people) < 20:
                 chosen_people.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
                 seen_urls.add(url)
-        elif len(mint_vehicles) < 10 and any(k in pl for k in ("vehicle", "car", "transport", "city")) and not (t & VEHICLE_EXCLUDE):
-            cls = vehicle_class(stem)
-            if cls in VEHICLE_CLASS_ORDER:
-                vehicle_pool.append((vehicle_priority_score(stem, cls) + 35, f"Quaternius {stem}", url, {"source": "quaternius"}, cls))
-                seen_urls.add(url)
+
         elif any(k in pl for k in ("nature", "tree", "forest", "plant", "birch", "maple", "willow", "common")) and not has_bad_tree_sub(pl):
             if (t & {"tree", "palm", "coconut", "oak", "birch", "maple", "willow", "commontree", "birchtree", "mapletree", "palmtree"}) or "tree" in stem.lower():
                 if len(chosen_trees) < 24:
@@ -622,10 +651,7 @@ def main():
             continue
         if t & {"road", "pavement", "grass", "water", "building", "house", "shop", "tower", "skyscraper", "tile"}:
             continue
-        cls = vehicle_class(stem)
-        if len(mint_vehicles) < 6 and cls in VEHICLE_CLASS_ORDER and not (t & VEHICLE_EXCLUDE):
-            vehicle_pool.append((vehicle_priority_score(stem, cls), f"Kenney {stem}", url, {"source": "kenney"}, cls))
-            seen_urls.add(url)
+
         elif (t & {"palm"}) and not has_bad_tree_sub(path) and len(chosen_trees) < 24:
             chosen_trees.append((f"Kenney {stem}", url, {"source": "kenney"}))
             seen_urls.add(url)
@@ -674,7 +700,8 @@ def main():
             break
         try:
             data = get(url, timeout=45, attempts=2)
-            if not is_uncompressed_glb(data):
+            data = decompress_glb_if_needed(data, name)
+            if not data:
                 print(f"SKIP vehicle (Draco/meshopt/invalid): {name}")
                 continue
             data = embed_glb_external_images(data, url)
@@ -714,7 +741,8 @@ def main():
                     return (group, i, name, url, raw, filename, None, "polyhaven 1k pack skipped")
             else:
                 data = get(url, timeout=60, attempts=3)
-            if not is_uncompressed_glb(data):
+            data = decompress_glb_if_needed(data, name)
+            if not data:
                 return (group, i, name, url, raw, filename, None, "invalid or Draco/meshopt compressed GLB")
             if not url.startswith("polyhaven://"):
                 data = embed_glb_external_images(data, url)

@@ -41,6 +41,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          npm install -g @gltf-transform/cli || true
           python3 -m pip install -q pillow || true
           python3 tools/fetch_mint_glb.py
           python3 tools/fetch_gdrive_glb.py

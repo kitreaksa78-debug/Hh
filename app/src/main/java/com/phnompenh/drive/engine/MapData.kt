@@ -860,6 +860,51 @@ class MapData {
         return max(baseT + 0.06f, 0.06f + (11.5f - 0.06f) * t)
     }
 
+    fun surfaceRoughnessAt(x: Float, z: Float): Float {
+        if (roadGridOffsets.isEmpty()) return 0.085f
+        val kCell = 40f
+        val kGridW = 220
+        val kHalf = kGridW / 2
+        val gx = max(0, min(kGridW - 1, floor(x / kCell).toInt() + kHalf))
+        val gz = max(0, min(kGridW - 1, floor(z / kCell).toInt() + kHalf))
+        val cell = gz * kGridW + gx
+        val start = roadGridOffsets[cell]
+        val end = roadGridOffsets[cell + 1]
+        for (k in start until end) {
+            val si = roadGridData[k]
+            val ax = roadSegAx[si]
+            val az = roadSegAz[si]
+            val vx = roadSegBx[si] - ax
+            val vz = roadSegBz[si] - az
+            val l2 = vx * vx + vz * vz
+            if (l2 < 0.01f) continue
+            var t = ((x - ax) * vx + (z - az) * vz) / l2
+            if (t < 0f) t = 0f
+            if (t > 1f) t = 1f
+            val dx = x - (ax + vx * t)
+            val dz = z - (az + vz * t)
+            val r = roadSegHalf[si]
+            if (dx * dx + dz * dz <= r * r) {
+                val cls = roads[roadSegRoad[si]].cls
+                return when (cls) {
+                    RoadClass.TRUNK, RoadClass.PRIMARY -> 0.012f
+                    RoadClass.SECONDARY, RoadClass.TERTIARY -> 0.022f
+                    RoadClass.RESIDENTIAL -> 0.038f
+                    else -> 0.055f
+                }
+            }
+        }
+        return 0.085f // off-road dirt/grass
+    }
+
+    fun groundBumpY(x: Float, z: Float): Float {
+        val amp = surfaceRoughnessAt(x, z)
+        val w1 = kotlin.math.sin(x * 0.42f + z * 0.31f)
+        val w2 = kotlin.math.cos(x * 0.95f - z * 0.87f) * 0.55f
+        val w3 = kotlin.math.sin(x * 2.15f + z * 1.95f) * 0.25f
+        return (w1 + w2 + w3) * amp
+    }
+
     fun roadSurfaceY(x: Float, z: Float): Float {
         var bestY = watPhnomSurfaceY(x, z)
         var bestD2 = 1e30f

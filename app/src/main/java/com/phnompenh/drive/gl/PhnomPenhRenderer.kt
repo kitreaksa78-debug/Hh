@@ -744,26 +744,9 @@ class PhnomPenhRenderer(
                     osmPts.add(PropInstance(kindId, com.phnompenh.drive.engine.V3(wx, py, wz), yaw, sc))
                 }
             }
-            if (osmPts.isEmpty()) return
-            // Only replace procedural props of matching category near real mapped OSM props
-            val cellSize = 24f
-            val occupiedKeys = HashSet<Long>(osmPts.size * 2)
-            for (op in osmPts) {
-                val cx = kotlin.math.floor(op.pos.x / cellSize).toInt()
-                val cz = kotlin.math.floor(op.pos.z / cellSize).toInt()
-                val cat = if (op.kind == PropKind.PALM_TREE) PropKind.TREE else op.kind
-                occupiedKeys.add(((cx.toLong() and 0xFFFFFFL) shl 40) or ((cz.toLong() and 0xFFFFFFL) shl 16) or (cat.toLong() and 0xFFFFL))
-            }
-            val it = propInstances.iterator()
-            while (it.hasNext()) {
-                val ex = it.next()
-                val cx = kotlin.math.floor(ex.pos.x / cellSize).toInt()
-                val cz = kotlin.math.floor(ex.pos.z / cellSize).toInt()
-                val cat = if (ex.kind == PropKind.PALM_TREE) PropKind.TREE else ex.kind
-                if (occupiedKeys.contains(((cx.toLong() and 0xFFFFFFL) shl 40) or ((cz.toLong() and 0xFFFFFFL) shl 16) or (cat.toLong() and 0xFFFFL))) {
-                    it.remove()
-                }
-            }
+            if (osmPts.size < 50) return
+            // Replace ALL old procedural props with 1:1 baked OpenStreetMap props
+            propInstances.clear()
             for (op in osmPts) {
                 if (propInstances.size >= 65_000) break
                 propInstances.add(op)
@@ -775,22 +758,20 @@ class PhnomPenhRenderer(
     private fun injectLiveStreetProps(props: List<LiveStreetProp>, centerX: Float, centerZ: Float, replaceRadiusM: Float) {
         if (props.isEmpty()) return
         game.postAction {
+            val r2 = replaceRadiusM * replaceRadiusM
+            val it = propInstances.iterator()
+            while (it.hasNext()) {
+                val ex = it.next()
+                val dx = ex.pos.x - centerX
+                val dz = ex.pos.z - centerZ
+                if (dx * dx + dz * dz < r2) {
+                    it.remove()
+                }
+            }
             for (p in props) {
-                val it = propInstances.iterator()
-                while (it.hasNext()) {
-                    val ex = it.next()
-                    if (ex.kind == p.kind || (p.kind == PropKind.TREE && ex.kind == PropKind.PALM_TREE)) {
-                        val dx = ex.pos.x - p.wx
-                        val dz = ex.pos.z - p.wz
-                        if (dx * dx + dz * dz < 225f) {
-                            it.remove()
-                        }
-                    }
-                }
-                if (propInstances.size < 24_000) {
-                    val py = game.map.terrainY(p.wx, p.wz)
-                    propInstances.add(PropInstance(p.kind, com.phnompenh.drive.engine.V3(p.wx, py, p.wz), p.yaw, p.scale))
-                }
+                if (propInstances.size >= 65_000) break
+                val py = game.map.terrainY(p.wx, p.wz)
+                propInstances.add(PropInstance(p.kind, com.phnompenh.drive.engine.V3(p.wx, py, p.wz), p.yaw, p.scale))
             }
         }
     }
@@ -813,11 +794,15 @@ class PhnomPenhRenderer(
         val t = Thread({
             try {
                 val res = OsmLiveClient.fetchLiveBuildingsAround(lat, lon, game.map, radiusMeters = 520)
-                if (res.footprints.isNotEmpty()) {
-                    injectLiveBuildings(res.footprints, null)
-                }
-                if (res.streetProps.isNotEmpty()) {
-                    injectLiveStreetProps(res.streetProps, fx, fz, 480f)
+                if (res.footprints.isEmpty() && res.streetProps.isEmpty()) {
+                    lastOsmFetchX = Float.NaN
+                } else {
+                    if (res.footprints.isNotEmpty()) {
+                        injectLiveBuildings(res.footprints, null)
+                    }
+                    if (res.streetProps.isNotEmpty()) {
+                        injectLiveStreetProps(res.streetProps, fx, fz, 480f)
+                    }
                 }
             } catch (_: Exception) {
             } finally {
@@ -2695,9 +2680,19 @@ class PhnomPenhRenderer(
         if (game.onFoot) {
             drawVehicle(pArch, game.playerVariant, game.carX, game.carZ, game.carHeading, 0f, playerSpin, game.model)
         } else {
-            val yAhead = game.map.roadSurfaceY(game.px + sin(game.heading) * 1.4f, game.pz + cos(game.heading) * 1.4f)
-            val yBehind = game.map.roadSurfaceY(game.px - sin(game.heading) * 1.4f, game.pz - cos(game.heading) * 1.4f)
+            val sh = sin(game.heading)
+            val ch = cos(game.heading)
+            val yAhead = game.map.roadSurfaceY(game.px + sh * 1.4f, game.pz + ch * 1.4f) +
+                game.map.groundBumpY(game.px + sh * 1.4f, game.pz + ch * 1.4f)
+            val yBehind = game.map.roadSurfaceY(game.px - sh * 1.4f, game.pz - ch * 1.4f) +
+                game.map.groundBumpY(game.px - sh * 1.4f, game.pz - ch * 1.4f)
+            val yLeft = game.map.roadSurfaceY(game.px - ch * 0.9f, game.pz + sh * 0.9f) +
+                game.map.groundBumpY(game.px - ch * 0.9f, game.pz + sh * 0.9f)
+            val yRight = game.map.roadSurfaceY(game.px + ch * 0.9f, game.pz - sh * 0.9f) +
+                game.map.groundBumpY(game.px + ch * 0.9f, game.pz - sh * 0.9f)
             val slopePitch = if (isWatercraft(game.model)) 0f else clampf((yBehind - yAhead) / 2.8f, -0.35f, 0.35f)
+            val terrainRoll = if (isWatercraft(game.model)) 0f else clampf((yLeft - yRight) / 1.8f, -0.22f, 0.22f)
+            val bumpBob = if (isWatercraft(game.model)) 0f else game.map.groundBumpY(game.px, game.pz) * clampf(abs(game.speed) / 8f, 0.15f, 1f)
             val pRoll: Float
             val pPitch: Float
             val pBob: Float
@@ -2706,12 +2701,12 @@ class PhnomPenhRenderer(
                     game.speed, hudState.steer, hudState.throttle, hudState.brake,
                     timeSeconds, game.model == VehicleModel.MOTO, slopePitch, vehDynTmp
                 )
-                pRoll = vehDynTmp[0]; pPitch = vehDynTmp[1]; pBob = vehDynTmp[2]
+                pRoll = vehDynTmp[0] + terrainRoll; pPitch = vehDynTmp[1]; pBob = vehDynTmp[2] + bumpBob
             } else {
                 val spdNorm = clampf(abs(game.speed) / 12f, 0f, 1f)
-                pRoll = if (game.model == VehicleModel.MOTO) -hudState.steer * spdNorm * 0.26f else hudState.steer * spdNorm * 0.045f
+                pRoll = (if (game.model == VehicleModel.MOTO) -hudState.steer * spdNorm * 0.26f else hudState.steer * spdNorm * 0.045f) + terrainRoll
                 pPitch = slopePitch - clampf(hudState.throttle - hudState.brake, -1f, 1f) * 0.028f
-                pBob = sin(timeSeconds * 20f) * 0.0035f + sin(game.distanceDriven * 1.4f) * 0.006f * spdNorm
+                pBob = sin(timeSeconds * 20f) * 0.0035f + sin(game.distanceDriven * 1.4f) * 0.006f * spdNorm + bumpBob
             }
             drawVehicle(pArch, game.playerVariant, game.px, game.pz, game.heading, hudState.steer * 0.45f, playerSpin, game.model, pRoll, pPitch, pBob)
         }
