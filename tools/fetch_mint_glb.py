@@ -172,6 +172,84 @@ def has_rich_appearance(data):
         return False
 
 
+def embed_glb_external_images(data, glb_url):
+    """If a GLB references external image URIs (e.g. Kenney Textures/colormap.png), embed them into the BIN chunk."""
+    if len(data) < 28 or data[:4] != b"glTF":
+        return data
+    j_len, j_type = struct.unpack_from("<II", data, 12)
+    if j_type != 0x4E4F534A or 20 + j_len > len(data):
+        return data
+    doc = json.loads(data[20:20 + j_len].decode("utf-8"))
+    imgs = doc.get("images") or []
+    if not any((im.get("uri") and not str(im.get("uri")).startswith("data:")) for im in imgs):
+        return data
+
+    bin_off = 20 + ((j_len + 3) & ~3)
+    if bin_off + 8 <= len(data):
+        b_len, b_type = struct.unpack_from("<II", data, bin_off)
+        if b_type == 0x004E4942 and bin_off + 8 + b_len <= len(data):
+            bin_buf = bytearray(data[bin_off + 8:bin_off + 8 + b_len])
+        else:
+            bin_buf = bytearray()
+    else:
+        bin_buf = bytearray()
+
+    while len(bin_buf) % 4 != 0:
+        bin_buf.append(0)
+
+    bvs = doc.setdefault("bufferViews", [])
+    buffers = doc.setdefault("buffers", [{"byteLength": len(bin_buf)}])
+    tex_cache = {}
+    changed = False
+    for im in imgs:
+        uri = im.get("uri")
+        if not uri or str(uri).startswith("data:"):
+            continue
+        img_bytes = tex_cache.get(uri)
+        if img_bytes is None:
+            candidates = [
+                urljoin(glb_url, uri),
+                urljoin(glb_url, "Textures/" + Path(uri).name),
+                urljoin(glb_url, "../Textures/" + Path(uri).name),
+                urljoin(glb_url, Path(uri).name),
+            ]
+            for cu in candidates:
+                try:
+                    img_bytes = get(cu, timeout=25, attempts=2)
+                    if img_bytes and (img_bytes[:8] == b"\x89PNG\r\n\x1a\n" or img_bytes[:2] == b"\xff\xd8"):
+                        break
+                    img_bytes = None
+                except Exception:
+                    img_bytes = None
+            tex_cache[uri] = img_bytes
+        if not img_bytes:
+            continue
+        mime = "image/jpeg" if img_bytes[:2] == b"\xff\xd8" else "image/png"
+        offset = len(bin_buf)
+        bin_buf.extend(img_bytes)
+        while len(bin_buf) % 4 != 0:
+            bin_buf.append(0)
+        bv_idx = len(bvs)
+        bvs.append({"buffer": 0, "byteOffset": offset, "byteLength": len(img_bytes)})
+        im.pop("uri", None)
+        im["bufferView"] = bv_idx
+        im["mimeType"] = mime
+        changed = True
+
+    if not changed:
+        return data
+    buffers[0].pop("uri", None)
+    buffers[0]["byteLength"] = len(bin_buf)
+    json_bytes = json.dumps(doc, separators=(",", ":")).encode("utf-8")
+    while len(json_bytes) % 4 != 0:
+        json_bytes += b" "
+    total_len = 12 + 8 + len(json_bytes) + 8 + len(bin_buf)
+    header = struct.pack("<III", 0x46546C67, 2, total_len)
+    j_hdr = struct.pack("<II", len(json_bytes), 0x4E4F534A)
+    b_hdr = struct.pack("<II", len(bin_buf), 0x004E4942)
+    return header + j_hdr + json_bytes + b_hdr + bytes(bin_buf)
+
+
 def is_uncompressed_glb(data):
     """Ensure GLB uses standard glTF 2.0 buffers without Draco or meshopt."""
     if len(data) < 20 or data[:4] != b"glTF":
@@ -425,6 +503,7 @@ def main():
             if not is_uncompressed_glb(data):
                 print(f"SKIP vehicle (Draco/meshopt/invalid): {name}")
                 continue
+            data = embed_glb_external_images(data, url)
             if len(data) > 6 * 1024 * 1024:
                 print(f"SKIP vehicle (>6MB): {name}")
                 continue
@@ -459,6 +538,7 @@ def main():
             if not is_uncompressed_glb(data) or not has_rich_appearance(data) or len(data) > 6 * 1024 * 1024:
                 print(f"SKIP building (Draco/meshopt/oversized): {name}")
                 continue
+            data = embed_glb_external_images(data, url)
             seen_bnames.add(bkey)
             chosen_buildings += 1
             filename = f"building_{chosen_buildings:03d}.glb"
@@ -491,6 +571,8 @@ def main():
                 data = get(url, timeout=60, attempts=3)
             if not is_uncompressed_glb(data):
                 return (group, i, name, url, raw, filename, None, "invalid or Draco/meshopt compressed GLB")
+            if not url.startswith("polyhaven://"):
+                data = embed_glb_external_images(data, url)
             (OUT / filename).write_bytes(data)
             return (group, i, name, url, raw, filename, len(data), None)
         except Exception as ex:
