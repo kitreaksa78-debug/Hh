@@ -20,8 +20,9 @@ object GlbKind {
     const val GRASS = 112
     const val FLOWER = 113
     const val ROCK = 114
+    const val FENCE = 115
     fun isBuilding(k: Int): Boolean = k in BUILDING..SHOP
-    fun isProp(k: Int): Boolean = k in BENCH..ROCK
+    fun isProp(k: Int): Boolean = k in BENCH..FENCE
 }
 
 /**
@@ -294,8 +295,8 @@ object GlbLibraryBuilder {
                                 it in setOf(
                                     "pumpkin", "jack", "halloween", "lantern", "candle", "bowl",
                                     "cup", "mug", "plate", "food", "fruit", "spooky", "skull", "ghost",
-                                    "cube", "box", "crate", "furniture", "sofa", "chair", "table", "desk",
-                                    "cone", "pylon", "oil", "genie", "aladdin", "teapot", "magic",
+                                    "cube", "furniture", "sofa",
+                                    "oil", "genie", "aladdin", "teapot", "magic",
                                     "helicopter", "helipad", "chopper", "aircraft", "airplane", "plane"
                                 )
                             }
@@ -309,6 +310,7 @@ object GlbLibraryBuilder {
                                 pt.contains("bench") -> GlbKind.BENCH
                                 pt.any { it in setOf("bush", "shrub") } -> GlbKind.SHRUB
                                 pt.any { it in setOf("flower", "petal") } -> GlbKind.FLOWER
+                                pt.any { it in setOf("fence", "railing", "gate", "wall", "barrier") } -> GlbKind.FENCE
                                 pt.any { it in setOf("rock", "stone", "boulder", "pebble") } -> GlbKind.ROCK
                                 pt.any { it in setOf("grass", "fern", "clover", "plant") } -> GlbKind.GRASS
                                 else -> GlbKind.PARK_PROP
@@ -481,6 +483,7 @@ object GlbLibraryBuilder {
             kind == GlbKind.GRASS -> 0.72f / dy
             kind == GlbKind.FLOWER -> 0.58f / dy
             kind == GlbKind.ROCK -> 1.15f / dy
+            kind == GlbKind.FENCE -> 1.50f / max(dy, 0.3f)
             kind == GlbKind.PARK_PROP -> 0.90f / dy
             kind == GlbKind.BOAT -> 5.6f / max(1e-4f, bz1 - bz0)
             else -> GlbConfig.TREE_HEIGHT / dy

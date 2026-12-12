@@ -22,7 +22,8 @@ object PropKind {
     const val GRASS_TUFT = 10
     const val SHRUB = 11
     const val KHMER_STALL = 12
-    const val COUNT = 13
+    const val FENCE = 13
+    const val COUNT = 14
 }
 
 class PropInstance(
@@ -268,6 +269,31 @@ class EnvironmentMeshLibrary {
         grp.collision = CollisionBox(V3(0f, 0.45f, 0f), V3(0.30f, 0.45f, 1.2f))
     }
 
+    private fun buildFenceLODs(grp: LODGroup) {
+        grp.name = "CompoundFence"
+        for (l in 0 until MeshLODLevel.LOD_COUNT) {
+            val mb = MeshBuilder(grp.lods[l])
+            // Concrete base plinth & end pillar
+            mb.setMaterial(Materials.concrete(V3(0.84f, 0.81f, 0.75f)))
+            mb.addBox(V3(0f, 0.22f, 0f), V3(0.22f, 0.44f, 2.6f))
+            mb.addBox(V3(0f, 0.80f, -1.25f), V3(0.30f, 1.60f, 0.30f))
+            // Iron rails & vertical pickets
+            mb.setMaterial(Materials.darkTrim())
+            mb.addBox(V3(0f, 1.44f, 0f), V3(0.08f, 0.06f, 2.55f))
+            mb.addBox(V3(0f, 0.56f, 0f), V3(0.08f, 0.06f, 2.55f))
+            if (l <= MeshLODLevel.LOD1) {
+                val step = if (l == MeshLODLevel.LOD0) 0.24f else 0.48f
+                var z = -1.05f
+                while (z <= 1.06f) {
+                    mb.addBox(V3(0f, 0.98f, z), V3(0.05f, 0.96f, 0.05f))
+                    z += step
+                }
+            }
+            grp.lods[l].computeBounds()
+        }
+        grp.collision = CollisionBox(V3(0f, 0.80f, 0f), V3(0.20f, 0.80f, 1.3f))
+    }
+
     private fun buildDrainCoverLODs(grp: LODGroup) {
         grp.name = "DrainCover"
         for (l in 0 until MeshLODLevel.LOD_COUNT) {
@@ -447,6 +473,7 @@ class EnvironmentMeshLibrary {
         buildGrassTuftLODs(props[PropKind.GRASS_TUFT])
         buildShrubLODs(props[PropKind.SHRUB])
         buildKhmerStallLODs(props[PropKind.KHMER_STALL])
+        buildFenceLODs(props[PropKind.FENCE])
         buildAirplaneLODs(airplane)
     }
 

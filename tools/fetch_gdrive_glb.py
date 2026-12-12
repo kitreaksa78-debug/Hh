@@ -19,8 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 MINT_DIR = ROOT / "app/src/main/assets/models/mint"
 MANIFEST_PATH = MINT_DIR / "manifest.json"
 DEFAULT_FOLDER_ID = "1IV3bXHzkNvuNWFHPi4KPx-G4ghuxIuT-"
-MAX_GDRIVE_MODELS = 24
-MAX_TOTAL_BYTES = 18 * 1024 * 1024
+MAX_GDRIVE_MODELS = 80
+MAX_TOTAL_BYTES = 35 * 1024 * 1024
 
 
 def find_gltf_subfolder_id(root_folder_id: str) -> str:
@@ -188,6 +188,12 @@ def classify_asset(stem: str):
         return "props", "rock"
     if any(k in s for k in ("grass", "fern", "clover")):
         return "props", "grass"
+    if "bench" in s:
+        return "props", "bench"
+    if "lamp" in s or "streetlight" in s:
+        return "props", "streetlight"
+    if any(k in s for k in ("fence", "gate", "railing", "wall", "barrier")):
+        return "props", "fence"
     return "props", "park_prop"
 
 

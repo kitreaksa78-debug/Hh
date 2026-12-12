@@ -108,10 +108,15 @@ def main():
             f"way[\"highway\"]({s},{w},{n},{e});"
             f"way[\"natural\"=\"water\"]({s},{w},{n},{e});"
             f"way[\"waterway\"=\"riverbank\"]({s},{w},{n},{e});"
-            f"node[\"natural\"=\"tree\"]({s},{w},{n},{e});"
-            f"way[\"natural\"=\"tree_row\"]({s},{w},{n},{e});"
+            f"node[\"natural\"~\"tree|shrub|scrub|rock|stone\"]({s},{w},{n},{e});"
+            f"way[\"natural\"~\"tree_row|shrub|scrub\"]({s},{w},{n},{e});"
+            f"way[\"barrier\"~\"fence|wall|hedge|retaining_wall|guard_rail\"]({s},{w},{n},{e});"
             f"node[\"shop\"]({s},{w},{n},{e});"
-            f"node[\"amenity\"~\"cafe|fast_food|marketplace|kiosk|restaurant\"]({s},{w},{n},{e});"
+            f"node[\"amenity\"~\"cafe|fast_food|marketplace|kiosk|restaurant|bench|waste_basket|post_box|drinking_water|fountain\"]({s},{w},{n},{e});"
+            f"node[\"highway\"~\"street_lamp|traffic_signals\"]({s},{w},{n},{e});"
+            f"node[\"barrier\"~\"bollard|gate\"]({s},{w},{n},{e});"
+            f"node[\"power\"=\"pole\"]({s},{w},{n},{e});"
+            f"node[\"man_made\"~\"utility_pole|street_cabinet\"]({s},{w},{n},{e});"
             f");out body geom;"
         )
         els = query_overpass(ql)
@@ -177,6 +182,25 @@ def main():
                 species = (tags.get("species") or tags.get("leaf_type") or "").lower()
                 kind = 9 if ("palm" in species or "coconut" in species) else 0  # 0=TREE, 9=PALM_TREE
                 props_out.append([kind, round(wx, 2), round(wz, 2), round(yaw, 3), round(sc, 2)])
+            elif tags.get("natural") in ("shrub", "scrub", "rock", "stone"):
+                yaw = ((eid % 360) * 0.0174533)
+                sc = 0.8 + ((eid >> 2) % 4) * 0.15
+                props_out.append([11, round(wx, 2), round(wz, 2), round(yaw, 3), round(sc, 2)])  # 11=SHRUB
+            elif tags.get("amenity") == "bench":
+                yaw = ((eid % 360) * 0.0174533)
+                props_out.append([7, round(wx, 2), round(wz, 2), round(yaw, 3), 1.0])  # 7=BENCH
+            elif tags.get("highway") == "street_lamp":
+                props_out.append([1, round(wx, 2), round(wz, 2), 0.0, 1.0])  # 1=STREET_LAMP
+            elif tags.get("highway") == "traffic_signals":
+                props_out.append([2, round(wx, 2), round(wz, 2), 0.0, 1.0])  # 2=TRAFFIC_LIGHT
+            elif tags.get("barrier") in ("bollard", "gate"):
+                yaw = ((eid % 360) * 0.0174533)
+                props_out.append([5, round(wx, 2), round(wz, 2), round(yaw, 3), 1.0])  # 5=BARRIER
+            elif tags.get("power") == "pole" or tags.get("man_made") == "utility_pole":
+                props_out.append([4, round(wx, 2), round(wz, 2), 0.0, 1.0])  # 4=UTILITY_POLE
+            elif tags.get("amenity") in ("waste_basket", "post_box", "drinking_water", "fountain") or tags.get("man_made") == "street_cabinet":
+                yaw = ((eid % 360) * 0.0174533)
+                props_out.append([8, round(wx, 2), round(wz, 2), round(yaw, 3), 1.0])  # 8=SHOP_SIGN / park prop
             elif tags.get("shop") or tags.get("amenity") in ("cafe", "fast_food", "marketplace", "kiosk", "restaurant"):
                 yaw = ((eid % 360) * 0.0174533)
                 props_out.append([12, round(wx, 2), round(wz, 2), round(yaw, 3), 1.0])  # 12=KHMER_STALL
@@ -200,6 +224,27 @@ def main():
         if tags.get("natural") == "tree_row" and len(pts) >= 2:
             for wx, wz in pts:
                 props_out.append([0, round(wx, 2), round(wz, 2), 0.0, 1.0])
+            continue
+        if tags.get("natural") in ("shrub", "scrub") and len(pts) >= 2:
+            for wx, wz in pts[::2]:
+                props_out.append([11, round(wx, 2), round(wz, 2), 0.0, 1.0])
+            continue
+        if tags.get("barrier") in ("fence", "wall", "hedge", "retaining_wall", "guard_rail") and len(pts) >= 2:
+            btype = str(tags.get("barrier")).lower()
+            pkind = 11 if btype == "hedge" else 13  # 11=SHRUB, 13=FENCE
+            step_m = 2.0 if btype == "hedge" else 2.6
+            for si in range(len(pts) - 1):
+                x0, z0 = pts[si]
+                x1, z1 = pts[si + 1]
+                dx, dz = x1 - x0, z1 - z0
+                seg_len = math.hypot(dx, dz)
+                if seg_len < 0.8:
+                    continue
+                yaw = math.atan2(dx, dz)
+                n_segs = max(1, min(60, int(round(seg_len / step_m))))
+                for k in range(n_segs):
+                    t = (k + 0.5) / n_segs
+                    props_out.append([pkind, round(x0 + dx * t, 2), round(z0 + dz * t, 2), round(yaw, 3), 1.0])
             continue
 
         if tags.get("highway") and len(pts) >= 2:
