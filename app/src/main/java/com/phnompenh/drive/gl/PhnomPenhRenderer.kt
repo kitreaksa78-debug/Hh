@@ -88,6 +88,8 @@ class DriveInputController {
     private var gas = false
     private var brake = false
     private var enterExit = false
+    private var fire = false
+    private var switchWeapon = false
 
     private var mapPanning = false
     private var mapPanLastX = 0f
@@ -142,6 +144,7 @@ class DriveInputController {
         synchronized(lock) {
             gas = false
             brake = false
+            fire = false
             steer = 0f
             moveY = 0f
             joyPointerId = -1
@@ -161,6 +164,9 @@ class DriveInputController {
             outInput.handbrake = false
             outInput.enterExit = enterExit
             enterExit = false
+            outInput.fire = fire
+            outInput.switchWeapon = switchWeapon
+            switchWeapon = false
             outInput.lookYawDelta = lookYawDelta
             outInput.lookPitchDelta = lookPitchDelta
             outInput.isLooking = lookPointerId != -1
@@ -169,6 +175,7 @@ class DriveInputController {
 
             outHud.gasHeld = gas
             outHud.brakeHeld = brake
+            outHud.fireHeld = fire
             outHud.fullMap = fullMap
             outHud.fullMapCenterX = fullMapCenterX
             outHud.fullMapCenterZ = fullMapCenterZ
@@ -261,6 +268,8 @@ class DriveInputController {
             val brkY = if (onFoot) -0.68f else -0.64f
             val carX = if (onFoot) ax - 0.42f else ax - 0.40f
             val carY = if (onFoot) -0.30f else -0.26f
+            val fireX = ax - 0.19f; val fireY = -0.26f
+            val weapX = ax - 0.19f; val weapY = 0.04f
 
             if (isDown && index in 0 until count) {
                 val pid = event.getPointerId(index)
@@ -277,6 +286,11 @@ class DriveInputController {
                     hitControl = true
                 } else if (canCar && hypot(hx - carX, hy - carY) < 0.20f) {
                     enterExit = true
+                    hitControl = true
+                } else if (onFoot && hypot(hx - fireX, hy - fireY) < 0.18f) {
+                    hitControl = true
+                } else if (onFoot && hypot(hx - weapX, hy - weapY) < 0.14f) {
+                    switchWeapon = true
                     hitControl = true
                 } else if (hypot(hx - gasX, hy - gasY) < 0.28f || hypot(hx - brkX, hy - brkY) < 0.24f) {
                     hitControl = true
@@ -313,6 +327,7 @@ class DriveInputController {
             var newMoveY = 0f
             var newGas = false
             var newBrake = false
+            var newFire = false
 
             for (i in 0 until count) {
                 if (masked == MotionEvent.ACTION_POINTER_UP && i == index) continue
@@ -339,6 +354,7 @@ class DriveInputController {
                     val dBrk = hypot(hx - brkX, hy - brkY)
                     if (dGas < 0.28f) newGas = true
                     else if (dBrk < 0.24f) newBrake = true
+                    if (onFoot && hypot(hx - fireX, hy - fireY) < 0.18f) newFire = true
                 }
             }
 
@@ -349,11 +365,13 @@ class DriveInputController {
                 newMoveY = 0f
                 newGas = false
                 newBrake = false
+                newFire = false
             }
             steer = newSteer
             moveY = newMoveY
             gas = newGas
             brake = newBrake
+            fire = newFire
         }
         return true
     }
@@ -489,6 +507,7 @@ class PhnomPenhRenderer(
     private val smallPoleFlagGpu = GpuMesh()
     private val powerLinesGpu = GpuMesh()
     private val bridgesGpu = GpuMesh()
+    private val unitBoxGpu = GpuMesh()
     private var envPopulated = false
     private val propInstances = ArrayList<PropInstance>()
 
@@ -1808,6 +1827,20 @@ class PhnomPenhRenderer(
             } else {
                 drawGlbModel(gpu, rootMat, vp)
             }
+            if (game.activeWeapon > 0 && !game.swimming) {
+                val gunLen = when (game.activeWeapon) { 1 -> 0.34f; 3 -> 0.72f; else -> 0.64f }
+                val gunMat = rootMat * M4.translate(0.24f, 1.18f, 0.34f)
+                GLES30.glUniform1f(uPbrAlbedoMode, 0f)
+                GLES30.glUniform1f(uPbrUsePaint, 2f)
+                GLES30.glUniform3f(uPbrPaint, 0.10f, 0.11f, 0.13f)
+                drawGpuMesh(unitBoxGpu, gunMat * M4.scale(0.07f, 0.11f, gunLen), vp)
+                drawGpuMesh(unitBoxGpu, gunMat * M4.translate(0f, -0.09f, -0.06f) * M4.scale(0.06f, 0.16f, 0.08f), vp)
+                if (game.muzzleFlashTimer > 0f) {
+                    GLES30.glUniform3f(uPbrPaint, 1.0f, 0.72f, 0.18f)
+                    drawGpuMesh(unitBoxGpu, gunMat * M4.translate(0f, 0.02f, gunLen * 0.5f + 0.10f) * M4.scale(0.18f, 0.18f, 0.22f), vp)
+                }
+                GLES30.glUniform1f(uPbrUsePaint, 0f)
+            }
         } else if (isWatercraft(game.model) || ((game.model == VehicleModel.TUKTUK || game.model == VehicleModel.MOTO) && (glbVehicles[game.model].isNotEmpty() || glbVehicleTotal == 0))) {
             val idx = ((game.playerVariant % glbPeople.size) + glbPeople.size) % glbPeople.size
             val gpu = glbPeople[idx]
@@ -1874,8 +1907,19 @@ class PhnomPenhRenderer(
             if (src != null && d2 < 32f * 32f && animPeds < 10) {
                 animPeds++
                 val st = if (p.running || p.speed > 2.4f) CharAnimState.RUN else CharAnimState.WALK
-                val rootMat = M4.translate(p.x, gy, p.z) * M4.rotY(p.heading)
+                val rootMat = if (p.downed) {
+                    M4.translate(p.x, gy + 0.18f, p.z) * (M4.rotY(p.heading) * M4.rotX(1.52f))
+                } else {
+                    M4.translate(p.x, gy, p.z) * M4.rotY(p.heading)
+                }
                 drawAnimatedGlbPerson(src, gpu, rootMat, st, p.phase, vp)
+                if (p.isPolice && !p.downed) {
+                    GLES30.glUniform1f(uPbrAlbedoMode, 0f)
+                    GLES30.glUniform1f(uPbrUsePaint, 2f)
+                    GLES30.glUniform3f(uPbrPaint, 0.08f, 0.22f, 0.68f)
+                    drawGpuMesh(unitBoxGpu, rootMat * M4.translate(0f, 1.72f, 0.02f) * M4.scale(0.24f, 0.10f, 0.26f), vp)
+                    GLES30.glUniform1f(uPbrUsePaint, 0f)
+                }
             } else {
                 val mm = glbPersonMatrix(
                     p.x, gy, p.z, p.heading, p.phase, true, p.running || p.speed > 2.4f, p.variant
@@ -1956,6 +2000,10 @@ class PhnomPenhRenderer(
         envLib.populateFromMap(game.map, propInstances, powerLines, bridges)
         uploadGpuMesh(powerLines, powerLinesGpu)
         uploadGpuMesh(bridges, bridgesGpu)
+        val ubMb = MeshBuilder()
+        ubMb.setMaterial(Materials.concrete(V3(1f, 1f, 1f)))
+        ubMb.addBox(V3(), V3(1f, 1f, 1f))
+        uploadGpuMesh(ubMb.build(), unitBoxGpu)
         glbBuildingPlacements.clear()
         if (glbBuildings.isNotEmpty()) {
             val pxTmp = FloatVec(64)
@@ -2318,14 +2366,7 @@ class PhnomPenhRenderer(
                     continue
                 }
             }
-            if (p.kind == PropKind.SHRUB && glbParkProps.isNotEmpty() && dist2 <= 110f * 110f && (i % 3 == 0)) {
-                val pg = pickGlb(glbParkProps, i)
-                if (pg != null) {
-                    val pm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
-                    drawGlbModel(pg, pm, vp)
-                    continue
-                }
-            }
+            // Keep PropKind.SHRUB as lush green bushes so sidewalks/parks stay clean
             val lod = envLib.getProp(p.kind).selectLOD(dist)
             val model = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
             if (p.kind == PropKind.TREE && foliageTex != 0) {
@@ -2442,6 +2483,33 @@ class PhnomPenhRenderer(
                 clampf((tyB - tyA) / 2.8f, -0.35f, 0.35f)
             } else 0f
             drawVehicle(vv.arch, c.variant, c.x, c.z, c.heading, 0f, cSpin, c.model, 0f, cPitch, 0f)
+            if (c.isPolice) {
+                val flash = ((game.elapsed * 9f).toInt() % 2 == 0)
+                val pyS = game.map.roadSurfaceY(c.x, c.z) + 1.56f
+                val sMat = M4.translate(c.x, pyS, c.z) * M4.rotY(c.heading)
+                GLES30.glUniform1f(uPbrAlbedoMode, 0f)
+                GLES30.glUniform1f(uPbrUsePaint, 2f)
+                GLES30.glUniform3f(uPbrPaint, if (flash) 1f else 0.12f, 0.15f, if (flash) 0.15f else 1f)
+                drawGpuMesh(unitBoxGpu, sMat * M4.translate(-0.24f, 0f, 0f) * M4.scale(0.36f, 0.12f, 0.22f), vp)
+                GLES30.glUniform3f(uPbrPaint, if (flash) 0.12f else 1f, 0.15f, if (flash) 1f else 0.15f)
+                drawGpuMesh(unitBoxGpu, sMat * M4.translate(0.24f, 0f, 0f) * M4.scale(0.36f, 0.12f, 0.22f), vp)
+                GLES30.glUniform1f(uPbrUsePaint, 0f)
+            }
+        }
+        if (game.tracers.isNotEmpty()) {
+            GLES30.glUniform1f(uPbrAlbedoMode, 0f)
+            GLES30.glUniform1f(uPbrUsePaint, 2f)
+            GLES30.glUniform3f(uPbrPaint, 1.0f, 0.85f, 0.25f)
+            for (tr in game.tracers) {
+                val dx = tr.x1 - tr.x0; val dy = tr.y1 - tr.y0; val dz = tr.z1 - tr.z0
+                val len = sqrt(dx * dx + dy * dy + dz * dz)
+                if (len > 0.1f) {
+                    val yaw = atan2(dx, dz)
+                    val mid = M4.translate((tr.x0 + tr.x1) * 0.5f, (tr.y0 + tr.y1) * 0.5f, (tr.z0 + tr.z1) * 0.5f) * M4.rotY(yaw)
+                    drawGpuMesh(unitBoxGpu, mid * M4.scale(0.055f, 0.055f, len), vp)
+                }
+            }
+            GLES30.glUniform1f(uPbrUsePaint, 0f)
         }
         GLES30.glUniform1f(uPbrUsePaint, 0f)
 

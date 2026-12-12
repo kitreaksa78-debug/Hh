@@ -48,7 +48,9 @@ class InputState(
     @JvmField var enterExit: Boolean = false,
     @JvmField var lookYawDelta: Float = 0f,
     @JvmField var lookPitchDelta: Float = 0f,
-    @JvmField var isLooking: Boolean = false
+    @JvmField var isLooking: Boolean = false,
+    @JvmField var fire: Boolean = false,
+    @JvmField var switchWeapon: Boolean = false
 )
 
 class TrafficCar(
@@ -61,7 +63,8 @@ class TrafficCar(
     @JvmField var heading: Float = 0f,
     @JvmField var model: Int = VehicleModel.SEDAN,
     @JvmField var variant: Int = 0,
-    @JvmField var wobble: Float = 0f
+    @JvmField var wobble: Float = 0f,
+    @JvmField var isPolice: Boolean = false
 )
 
 class Pedestrian(
@@ -76,7 +79,22 @@ class Pedestrian(
     @JvmField var phase: Float = 0f,
     @JvmField var look: Int = 0,
     @JvmField var variant: Int = 0,
-    @JvmField var running: Boolean = false
+    @JvmField var running: Boolean = false,
+    @JvmField var hp: Float = 100f,
+    @JvmField var downed: Boolean = false,
+    @JvmField var downTimer: Float = 0f,
+    @JvmField var isPolice: Boolean = false,
+    @JvmField var fleeing: Boolean = false
+)
+
+class BulletTracer(
+    @JvmField var x0: Float,
+    @JvmField var y0: Float,
+    @JvmField var z0: Float,
+    @JvmField var x1: Float,
+    @JvmField var y1: Float,
+    @JvmField var z1: Float,
+    @JvmField var life: Float = 0.14f
 )
 
 class Airplane(
@@ -221,7 +239,15 @@ class Game {
     @JvmField var health: Float = 1f
     @JvmField var armor: Float = 0.85f
     @JvmField var money: Int = 45280
-    @JvmField var wantedStars: Int = 2
+    @JvmField var wantedStars: Int = 0
+    @JvmField var activeWeapon: Int = 2 // 0=Fist, 1=Pistol, 2=Rifle, 3=Shotgun
+    @JvmField var fireCooldown: Float = 0f
+    @JvmField var muzzleFlashTimer: Float = 0f
+    @JvmField var punchTimer: Float = 0f
+    @JvmField var bustedTimer: Float = 0f
+    @JvmField var bustedBannerTimer: Float = 0f
+    @JvmField var wantedDecayTimer: Float = 0f
+    val tracers = ArrayList<BulletTracer>()
 
     @JvmField var camX: Float = 0f
     @JvmField var camY: Float = 8f
@@ -664,6 +690,185 @@ class Game {
         }
     }
 
+    private fun updateCombatAndPolice(dt: Float, rawIn: InputState) {
+        if (fireCooldown > 0f) fireCooldown = max(0f, fireCooldown - dt)
+        if (muzzleFlashTimer > 0f) muzzleFlashTimer = max(0f, muzzleFlashTimer - dt)
+        if (punchTimer > 0f) punchTimer = max(0f, punchTimer - dt)
+        if (bustedBannerTimer > 0f) bustedBannerTimer = max(0f, bustedBannerTimer - dt)
+        var ti = tracers.size - 1
+        while (ti >= 0) {
+            tracers[ti].life -= dt
+            if (tracers[ti].life <= 0f) tracers.removeAt(ti)
+            ti--
+        }
+        if (rawIn.switchWeapon) {
+            activeWeapon = (activeWeapon + 1) % 4
+        }
+        if (onFoot && rawIn.fire && fireCooldown <= 0f && !swimming) {
+            val isMelee = (activeWeapon == 0)
+            if (isMelee) {
+                punchTimer = 0.26f
+                fireCooldown = 0.38f
+                val fx = sin(heading); val fz = cos(heading)
+                for (p in peds) {
+                    if (p.downed) continue
+                    val dx = p.x - px; val dz = p.z - pz
+                    val d = hypot(dx, dz)
+                    if (d < 2.35f && (dx * fx + dz * fz) > -0.2f) {
+                        p.hp -= 60f
+                        p.fleeing = true; p.running = true
+                        if (p.hp <= 0f) { p.downed = true; p.downTimer = 14f; money += 35 }
+                        wantedStars = min(5, max(1, wantedStars + 1))
+                        wantedDecayTimer = 0f
+                        break
+                    }
+                }
+            } else {
+                muzzleFlashTimer = 0.08f
+                fireCooldown = when (activeWeapon) {
+                    1 -> 0.28f
+                    3 -> 0.65f
+                    else -> 0.12f
+                }
+                val pellets = if (activeWeapon == 3) 4 else 1
+                val dmg = when (activeWeapon) {
+                    1 -> 45f
+                    3 -> 40f
+                    else -> 55f
+                }
+                val gunY = max(map.roadSurfaceY(px, pz), py) + 1.28f
+                var hitAny = false
+                for (pel in 0 until pellets) {
+                    val spread = if (pellets > 1) (pel - 1.5f) * 0.055f else 0f
+                    val ang = heading + spread
+                    val fx = sin(ang); val fz = cos(ang)
+                    var bestDist = 48f
+                    var bestPed: Pedestrian? = null
+                    for (p in peds) {
+                        if (p.downed) continue
+                        val dx = p.x - px; val dz = p.z - pz
+                        val proj = dx * fx + dz * fz
+                        if (proj <= 0.4f || proj >= bestDist) continue
+                        val perp = abs(dx * fz - dz * fx)
+                        if (perp < 0.85f) {
+                            bestDist = proj
+                            bestPed = p
+                        }
+                    }
+                    val sx = px + fx * 0.55f; val sz = pz + fz * 0.55f
+                    val ex = px + fx * bestDist; val ez = pz + fz * bestDist
+                    tracers.add(BulletTracer(sx, gunY, sz, ex, gunY - 0.08f, ez, 0.13f))
+                    if (bestPed != null) {
+                        hitAny = true
+                        bestPed.hp -= dmg
+                        bestPed.fleeing = true; bestPed.running = true
+                        if (bestPed.hp <= 0f) {
+                            bestPed.downed = true
+                            bestPed.downTimer = 14f
+                            money += 50
+                        }
+                    }
+                }
+                for (p in peds) {
+                    if (!p.downed && !p.isPolice) {
+                        val d2 = (p.x - px) * (p.x - px) + (p.z - pz) * (p.z - pz)
+                        if (d2 < 24f * 24f) { p.fleeing = true; p.running = true }
+                    }
+                }
+                if (hitAny) {
+                    wantedStars = min(5, max(1, wantedStars + 1))
+                    wantedDecayTimer = 0f
+                } else if (wantedStars == 0) {
+                    wantedStars = 1
+                    wantedDecayTimer = 0f
+                }
+            }
+        }
+
+        if (wantedStars > 0) {
+            val targetCopCars = min(traffic.size, 1 + wantedStars * 2)
+            var copCarCount = 0
+            for (c in traffic) if (c.isPolice) copCarCount++
+            if (copCarCount < targetCopCars) {
+                for (c in traffic) {
+                    if (!c.isPolice && !isWatercraft(c.model)) {
+                        c.isPolice = true
+                        c.model = VehicleModel.SEDAN
+                        copCarCount++
+                        if (copCarCount >= targetCopCars) break
+                    }
+                }
+            }
+            val targetCops = min(peds.size, 2 + wantedStars * 2)
+            var copCount = 0
+            var closestCopD2 = 1e9f
+            for (p in peds) {
+                if (p.isPolice && !p.downed) {
+                    copCount++
+                    val d2 = (p.x - px) * (p.x - px) + (p.z - pz) * (p.z - pz)
+                    if (d2 < closestCopD2) closestCopD2 = d2
+                }
+            }
+            if (copCount < targetCops) {
+                for (p in peds) {
+                    if (!p.isPolice && !p.downed) {
+                        val d2 = (p.x - px) * (p.x - px) + (p.z - pz) * (p.z - pz)
+                        if (d2 > 18f * 18f && d2 < 95f * 95f) {
+                            p.isPolice = true
+                            p.hp = 120f
+                            copCount++
+                            if (copCount >= targetCops) break
+                        }
+                    }
+                }
+            }
+            var closestCopCarD2 = 1e9f
+            for (c in traffic) {
+                if (c.isPolice) {
+                    val d2 = (c.x - px) * (c.x - px) + (c.z - pz) * (c.z - pz)
+                    if (d2 < closestCopCarD2) closestCopCarD2 = d2
+                }
+            }
+            val arrestDist2 = if (onFoot) 2.2f * 2.2f else 5.0f * 5.0f
+            val canArrest = (closestCopD2 < arrestDist2) || (closestCopCarD2 < 5.2f * 5.2f && abs(speed) < 2.2f)
+            if (canArrest) {
+                bustedTimer += dt
+                if (bustedTimer >= 1.15f) {
+                    bustedBannerTimer = 3.0f
+                    bustedTimer = 0f
+                    wantedStars = 0
+                    health = 1f
+                    money = max(0, money - 250)
+                    for (c in traffic) c.isPolice = false
+                    for (p in peds) {
+                        if (p.isPolice) {
+                            p.isPolice = false
+                            relocatePed(p, 55f, 150f)
+                        }
+                    }
+                }
+            } else {
+                bustedTimer = max(0f, bustedTimer - dt * 0.6f)
+            }
+            if (closestCopD2 > 45f * 45f && closestCopCarD2 > 55f * 55f) {
+                wantedDecayTimer += dt
+                if (wantedDecayTimer > 22f) {
+                    wantedStars = max(0, wantedStars - 1)
+                    wantedDecayTimer = 0f
+                    if (wantedStars == 0) {
+                        for (c in traffic) c.isPolice = false
+                        for (p in peds) p.isPolice = false
+                    }
+                }
+            } else {
+                wantedDecayTimer = 0f
+            }
+        } else {
+            bustedTimer = 0f
+            for (c in traffic) c.isPolice = false
+        }
+    }
+
     private fun updateTraffic(dt: Float) {
         for (idx in traffic.indices) {
             val c = traffic[idx]
@@ -701,6 +906,30 @@ class Game {
                 }
             }
 
+            if (c.isPolice && wantedStars > 0) {
+                val dxP = px - c.x
+                val dzP = pz - c.z
+                val dP = hypot(dxP, dzP)
+                if (dP > 360f) {
+                    relocateTraffic(c, 55f, 140f)
+                } else if (dP > 6.5f) {
+                    val chaseSpd = 12.5f + wantedStars * 2.2f
+                    val desiredYaw = atan2(dxP, dzP)
+                    c.heading += angleDelta(c.heading, desiredYaw) * clampf(dt * 4.5f, 0f, 1f)
+                    val step = min(chaseSpd * dt, dP - 4.5f)
+                    val nx = c.x + sin(c.heading) * step
+                    val nz = c.z + cos(c.heading) * step
+                    if (!map.inWater(nx, nz)) {
+                        c.x = nx
+                        c.z = nz
+                    }
+                    c.wobble += dt
+                    continue
+                } else {
+                    c.wobble += dt
+                    continue
+                }
+            }
             val prevS = c.s
             c.s += c.speed * yieldFactor * dt * c.dir
 
@@ -861,11 +1090,40 @@ class Game {
     private fun updatePeds(dt: Float) {
         for (i in peds.indices) {
             val p = peds[i]
+            if (p.downed) {
+                p.downTimer -= dt
+                if (p.downTimer <= 0f) {
+                    p.downed = false
+                    p.hp = 100f
+                    p.isPolice = false
+                    p.fleeing = false
+                    relocatePed(p, 75f, 175f)
+                }
+                continue
+            }
             val len = roadTotal[p.road]
             if (len < 1f) continue
             val dpx = p.x - px
             val dpz = p.z - pz
             val far2 = dpx * dpx + dpz * dpz
+            if (p.isPolice && wantedStars > 0) {
+                val distP = sqrt(far2)
+                if (distP > 190f) {
+                    relocatePed(p, 35f, 90f)
+                } else if (distP > 1.35f) {
+                    val chaseYaw = atan2(px - p.x, pz - p.z)
+                    p.heading = chaseYaw
+                    p.running = true
+                    val spd = 5.4f + wantedStars * 0.35f
+                    p.x += sin(chaseYaw) * spd * dt
+                    p.z += cos(chaseYaw) * spd * dt
+                    p.phase += dt * 13f
+                }
+                continue
+            } else if (p.isPolice && wantedStars == 0) {
+                p.isPolice = false
+                p.running = false
+            }
             if (far2 > 220f * 220f) {
                 relocatePed(p, 28f, 180f)
                 continue
@@ -1487,6 +1745,8 @@ class Game {
             if (timeOfDay >= 24f) timeOfDay -= 24f
             updateTraffic(dt)
             updatePeds(dt)
+        updateCombatAndPolice(dt, rawIn)
+            updateCombatAndPolice(dt, rawIn)
             updateBoats(dt)
             updatePlanes(dt)
 

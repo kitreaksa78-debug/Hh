@@ -313,7 +313,7 @@ object GlbLibraryBuilder {
                                     "rock", "stone", "flower", "pot", "potted", "vase", "bonsai",
                                     "christmas", "snowman", "person", "man", "woman",
                                     "leaf", "leaves", "foliage", "frond", "branch", "twig",
-                                    "lowpoly", "stylized", "cartoon", "toon", "voxel",
+                                    "lowpoly", "cartoon", "toon", "voxel",
                                     "cube", "block", "blocky", "icon", "symbol", "flat",
                                     "bamboo", "stalk", "cane", "reed", "banyan", "umbrella",
                                     "blob", "sphere", "ball", "cloud"
@@ -455,8 +455,12 @@ object GlbLibraryBuilder {
             kind == GlbKind.PERSON -> GlbConfig.PERSON_HEIGHT / dy
             kind == GlbKind.PALM -> GlbConfig.PALM_HEIGHT / dy
             kind == GlbKind.BENCH -> 0.90f / dy
-            kind == GlbKind.LAMP -> 4.6f / dy
-            kind == GlbKind.PARK_PROP -> 2.2f / dy
+            kind == GlbKind.LAMP -> {
+                val horiz = max(bx1 - bx0, bz1 - bz0)
+                if (dy < horiz * 2.4f) return null
+                4.6f / dy
+            }
+            kind == GlbKind.PARK_PROP -> 0.90f / dy
             kind == GlbKind.BOAT -> 5.6f / max(1e-4f, bz1 - bz0)
             else -> GlbConfig.TREE_HEIGHT / dy
         }

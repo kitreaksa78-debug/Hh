@@ -84,7 +84,7 @@ VEHICLE_EXCLUDE = {
 }
 
 TREE_EXCLUDE = {
-    "dead", "bare", "dry", "winter", "snow", "ice", "autumn", "fall", "fallen",
+    "dead", "bare", "dry", "winter", "snow", "ice", "fall", "fallen",
     "stump", "trunk", "log", "wood", "pile", "stack", "plank", "branch", "twig",
     "mushroom", "fungus", "rock", "stone", "cactus", "crystal", "burnt", "charred",
     "spooky", "haunted", "pine", "spruce", "fir", "cypress", "cedar", "chop", "cut",
@@ -125,6 +125,7 @@ POLYHAVEN_EXCLUDE = {
     "chair", "table", "bed", "sofa", "rock", "cliff", "mushroom", "dead",
     "stump", "log", "indoor", "kitchen", "bathroom", "book", "shoe", "boot",
     "barrel", "crate", "pallet", "cardboard", "trash", "garbage",
+    "lantern", "sconce", "chandelier", "hanging", "wall",
 }
 
 
@@ -397,6 +398,8 @@ def fetch_github_glb_tree(owner, repo):
 def main():
     ph_trees, ph_props = fetch_polyhaven_candidates()
     q_files = fetch_github_glb_tree("trebeljahr", "quaternius-showcase")
+    qn_files = fetch_github_glb_tree("SharpWizard", "ironvale")
+    qn2_files = fetch_github_glb_tree("ggfat", "island")
     k_files = fetch_github_glb_tree("KenneyNL", "Starter-Kit-City-Builder")
     kc_files = fetch_github_glb_tree("CagriCatik", "RaceTrack")
     ks_files = fetch_github_glb_tree("SublimeCT", "hole.io.webrtc")
@@ -421,20 +424,32 @@ def main():
         t = set(tokens(stem + " " + pack))
 
         if ("men" in pack or "women" in pack or "character" in pack or "people" in pack) and not (t & PEOPLE_EXCLUDE):
-            if len(chosen_people) < 4:
+            if len(chosen_people) < 20:
                 chosen_people.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
                 seen_urls.add(url)
         elif any(k in pl for k in ("vehicle", "car", "transport", "city")) and not (t & VEHICLE_EXCLUDE):
             cls = vehicle_class(stem)
             if cls in VEHICLE_CLASS_ORDER:
-                vehicle_pool.append((vehicle_priority_score(stem, cls), f"Quaternius {stem}", url, {"source": "quaternius"}, cls))
+                vehicle_pool.append((vehicle_priority_score(stem, cls) + 35, f"Quaternius {stem}", url, {"source": "quaternius"}, cls))
                 seen_urls.add(url)
-        elif any(k in pl for k in ("nature", "tree", "forest", "plant")) and not has_bad_tree_sub(pl):
-            if t & {"tree", "palm", "coconut", "oak"} and len(chosen_trees) < 16:
-                chosen_trees.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
-                seen_urls.add(url)
+        elif any(k in pl for k in ("nature", "tree", "forest", "plant", "birch", "maple", "willow", "common")) and not has_bad_tree_sub(pl):
+            if (t & {"tree", "palm", "coconut", "oak", "birch", "maple", "willow", "commontree", "birchtree", "mapletree", "palmtree"}) or "tree" in stem.lower():
+                if len(chosen_trees) < 24:
+                    chosen_trees.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
+                    seen_urls.add(url)
         elif "bench" in t and not (t & {"workbench"}) and len(chosen_props) < 8:
             chosen_props.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
+            seen_urls.add(url)
+
+    # 1b. Quaternius Ultimate Stylized Nature Pack (CommonTree, BirchTree, MapleTree, Willow, Palm)
+    for path, url in sorted(qn_files + qn2_files, key=lambda x: x[0].lower()):
+        if url in seen_urls or len(chosen_trees) >= 24:
+            continue
+        pl = path.lower()
+        stem = Path(path).stem
+        sl = stem.lower()
+        if any(k in sl for k in ("commontree", "birchtree", "mapletree", "willow", "palmtree", "oak", "tree")) and not has_bad_tree_sub(pl):
+            chosen_trees.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
             seen_urls.add(url)
 
     # 2. Kenney CC0 City Kit (Suburban + Commercial) & Car Kit from SublimeCT & tdrose01 FIRST
@@ -450,7 +465,7 @@ def main():
                     continue
                 cls = vehicle_class(stem)
                 if cls in VEHICLE_CLASS_ORDER:
-                    vehicle_pool.append((vehicle_priority_score(stem, cls) + 25, f"Kenney {stem}", url, {"source": "kenney"}, cls))
+                    vehicle_pool.append((vehicle_priority_score(stem, cls), f"Kenney {stem}", url, {"source": "kenney"}, cls))
                     seen_urls.add(url)
             elif any(k in pl for k in ("city-kit", "city_kit", "kenney-city", "suburban", "commercial")):
                 if t & {"road", "pavement", "grass", "water", "tile", "fence", "sign", "lamp", "light", "tree", "path", "driveway", "planter", "bench"}:
@@ -476,7 +491,7 @@ def main():
         if cls in VEHICLE_CLASS_ORDER and not (t & VEHICLE_EXCLUDE):
             vehicle_pool.append((vehicle_priority_score(stem, cls), f"Kenney {stem}", url, {"source": "kenney"}, cls))
             seen_urls.add(url)
-        elif (t & {"tree", "palm"}) and not has_bad_tree_sub(path) and len(chosen_trees) < 20:
+        elif (t & {"palm"}) and not has_bad_tree_sub(path) and len(chosen_trees) < 24:
             chosen_trees.append((f"Kenney {stem}", url, {"source": "kenney"}))
             seen_urls.add(url)
         elif (t & {"bench", "streetlight", "lamppost", "planter", "fountain", "hydrant"}) and len(chosen_props) < 14:
@@ -496,7 +511,7 @@ def main():
     # Pre-filter vehicles in priority order so Draco/meshopt GLBs don't consume the 14-car cap
     chosen_vehicles = []
     for _score, name, url, raw, cls in vehicle_pool:
-        if len(chosen_vehicles) >= 14:
+        if len(chosen_vehicles) >= 30:
             break
         try:
             data = get(url, timeout=45, attempts=2)

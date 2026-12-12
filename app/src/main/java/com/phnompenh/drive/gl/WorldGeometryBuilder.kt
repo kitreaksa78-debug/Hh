@@ -1225,6 +1225,21 @@ internal object WorldGeometryBuilder {
                 cxs += ptx; czs += ptz
             }
             cxs /= n; czs /= n
+            if (map.isOnRoad(cxs, czs, 0.8f)) return@forEachInCell
+            for (k in 0 until n) {
+                val vx = px.data[k]; val vz = pz.data[k]
+                if (map.isOnRoad(vx, vz, 1.85f)) {
+                    var lo = 0f; var hi = 0.72f
+                    for (it in 0 until 6) {
+                        val mid = (lo + hi) * 0.5f
+                        val tx = vx + (cxs - vx) * mid
+                        val tz = vz + (czs - vz) * mid
+                        if (map.isOnRoad(tx, tz, 1.85f)) lo = mid else hi = mid
+                    }
+                    px.data[k] = vx + (cxs - vx) * hi
+                    pz.data[k] = vz + (czs - vz) * hi
+                }
+            }
 
             var hh = (index.toLong() * 2654435761L) and 0xFFFFFFFFL
             hh = hh xor (hh ushr 13)

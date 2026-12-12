@@ -528,23 +528,42 @@ class EnvironmentMeshLibrary {
                             }
                         }
 
-                        if (r.cls >= RoadClass.SECONDARY && r.cls <= RoadClass.RESIDENTIAL && (k % 2 == 0)) {
-                            val poleX = px + nx * (roadHalfW + 1.75f)
-                            val poleZ = pz + nz * (roadHalfW + 1.75f)
-                            if (!insideAnyBuilding(map, poleX, poleZ, 1.5f, tmp) && !map.isOnRoad(poleX, poleZ, 1.45f) && !map.inWater(poleX, poleZ)) {
+                        if (r.cls >= RoadClass.PRIMARY && r.cls <= RoadClass.RESIDENTIAL && (k % 2 == 0)) {
+                            val poleX = px + nx * (roadHalfW + 1.85f)
+                            val poleZ = pz + nz * (roadHalfW + 1.85f)
+                            if (!insideAnyBuilding(map, poleX, poleZ, 1.5f, tmp) && !map.isOnRoad(poleX, poleZ, 1.55f) && !map.inWater(poleX, poleZ)) {
                                 val polePos = V3(poleX, 0f, poleZ)
                                 outProps.add(PropInstance(PropKind.UTILITY_POLE, polePos, yaw, 1f))
-                                val poleTop = V3(poleX, 7.6f, poleZ)
+                                val poleTop = V3(poleX, 7.45f, poleZ)
                                 val prev = prevPoleTop
                                 if (prev != null) {
                                     val d = poleTop - prev
                                     val dist = sqrt(dot(d, d))
-                                    if (dist > 4f && dist < 65f) {
+                                    if (dist > 4f && dist < 75f) {
                                         plBuilder.setMaterial(Materials.darkTrim())
-                                        val mid = (prev + poleTop) * 0.5f - V3(0f, 0.45f, 0f)
                                         val cableYaw = atan2(d.x, d.z)
-                                        val cRot = M4.translate(mid) * M4.rotY(cableYaw)
-                                        plBuilder.addBox(V3(), V3(0.035f, 0.035f, dist), cRot)
+                                        val perpX = cos(cableYaw)
+                                        val perpZ = -sin(cableYaw)
+                                        val sagDepth = clampf(dist * 0.018f, 0.28f, 0.68f)
+                                        val segs = 4
+                                        for (wOff in floatArrayOf(-0.62f, 0f, 0.62f)) {
+                                            val ox = perpX * wOff
+                                            val oz = perpZ * wOff
+                                            for (sg in 0 until segs) {
+                                                val u0 = sg.toFloat() / segs
+                                                val u1 = (sg + 1).toFloat() / segs
+                                                val sag0 = 4f * u0 * (1f - u0) * sagDepth
+                                                val sag1 = 4f * u1 * (1f - u1) * sagDepth
+                                                val p0 = V3(prev.x + d.x * u0 + ox, prev.y + d.y * u0 - sag0, prev.z + d.z * u0 + oz)
+                                                val p1 = V3(prev.x + d.x * u1 + ox, prev.y + d.y * u1 - sag1, prev.z + d.z * u1 + oz)
+                                                val sd = p1 - p0
+                                                val sLen = sqrt(dot(sd, sd))
+                                                val sMid = (p0 + p1) * 0.5f
+                                                val pitch = -atan2(sd.y, max(0.01f, hypot(sd.x, sd.z)))
+                                                val cRot = M4.translate(sMid) * M4.rotY(cableYaw) * M4.rotX(pitch)
+                                                plBuilder.addBox(V3(), V3(0.068f, 0.068f, sLen + 0.04f), cRot)
+                                            }
+                                        }
                                     }
                                 }
                                 prevPoleTop = poleTop

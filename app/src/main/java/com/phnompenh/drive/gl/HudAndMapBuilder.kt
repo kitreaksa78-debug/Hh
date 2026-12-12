@@ -20,7 +20,8 @@ data class HudState(
     var fullMap: Boolean = false,
     var fullMapCenterX: Float = 0f,
     var fullMapCenterZ: Float = 0f,
-    var fullMapRange: Float = 1600f
+    var fullMapRange: Float = 1600f,
+    var fireHeld: Boolean = false
 )
 
 private class MapPoi(
@@ -381,6 +382,30 @@ internal object HudAndMapBuilder {
             tri(bx, by + br * 0.38f, bx - br * 0.30f, by - br * 0.12f, bx + br * 0.30f, by - br * 0.12f, 1f, 1f, 1f, 0.96f)
             text("JUMP", bx - textWidth("JUMP", 0.0056f) * 0.5f, by - br - 0.046f, 0.0056f, 1f, 1f, 1f, 0.98f)
 
+            // FIRE / PUNCH trigger button & GUN switch button
+            run {
+                val fx = ax - 0.19f; val fy = -0.26f; val fr = 0.145f
+                disc(fx, fy, fr * 1.06f, 0.04f, 0.02f, 0.02f, 0.55f, 24)
+                disc(fx, fy, fr, if (hud.fireHeld) 0.98f else 0.82f, if (hud.fireHeld) 0.34f else 0.22f, 0.14f, 0.88f, 24)
+                arc(fx, fy, fr * 0.88f, fr, 0f, 6.2831853f, 1f, 0.86f, 0.45f, 0.88f)
+                arc(fx, fy, fr * 0.28f, fr * 0.40f, 0f, 6.2831853f, 1f, 1f, 1f, 0.94f)
+                quad(fx - fr * 0.52f, fy - 0.008f, fr * 1.04f, 0.016f, 1f, 1f, 1f, 0.92f)
+                quad(fx - 0.008f, fy - fr * 0.52f, 0.016f, fr * 1.04f, 1f, 1f, 1f, 0.92f)
+                val fLbl = if (game.activeWeapon == 0) "PUNCH" else "FIRE"
+                text(fLbl, fx - textWidth(fLbl, 0.0052f) * 0.5f, fy - fr - 0.042f, 0.0052f, 1f, 1f, 1f, 0.98f)
+
+                val wx = ax - 0.19f; val wy = 0.04f; val wr = 0.105f
+                disc(wx, wy, wr * 1.06f, 0.03f, 0.04f, 0.06f, 0.55f, 20)
+                disc(wx, wy, wr, 0.12f, 0.16f, 0.24f, 0.84f, 20)
+                arc(wx, wy, wr * 0.86f, wr, 0f, 6.2831853f, 0.45f, 0.86f, 0.98f, 0.85f)
+                val wLbl = when (game.activeWeapon) {
+                    0 -> "FIST"
+                    1 -> "PISTOL"
+                    3 -> "SHOTGUN"
+                    else -> "RIFLE"
+                }
+                text(wLbl, wx - textWidth(wLbl, 0.0046f) * 0.5f, wy - 0.014f, 0.0046f, 0.96f, 0.98f, 1f, 0.98f)
+            }
             if (game.nearVehicle(6f)) {
                 val cx2 = ax - 0.42f; val cy2 = -0.30f; val cr2 = 0.125f
                 disc(cx2, cy2, cr2 * 1.06f, 0.03f, 0.04f, 0.05f, 0.50f, 22)
@@ -528,6 +553,37 @@ internal object HudAndMapBuilder {
             text(clockStr, pxc + 0.074f, pyc + 0.025f, 0.0102f, 0.05f, 0.08f, 0.12f, 0.55f)
             text(clockStr, pxc + 0.072f, pyc + 0.027f, 0.0102f, 0.98f, 0.99f, 1f, 0.98f)
         }
-        // Clean HUD: clock only (health, armor, money, wanted stars removed).
+        // GTA Wanted Stars, Weapon Badge & BUSTED banner
+        run {
+            val wLabel = when (game.activeWeapon) {
+                0 -> "FIST"
+                1 -> "PISTOL"
+                3 -> "SHOTGUN"
+                else -> "RIFLE"
+            }
+            val badgeX = ax - 0.30f
+            val badgeY = 0.825f
+            panel(badgeX, badgeY, 0.25f, 0.056f, 0.04f, 0.06f, 0.10f, 0.78f)
+            text(wLabel, badgeX + 0.125f - textWidth(wLabel, 0.0056f) * 0.5f, badgeY + 0.017f, 0.0056f, 0.45f, 0.90f, 1f, 0.98f)
+            if (game.wantedStars > 0) {
+                val starY = 0.765f
+                val flashRed = ((game.elapsed * 5f).toInt() % 2 == 0)
+                for (si in 0 until 5) {
+                    val sx = ax - 0.07f - (4 - si) * 0.052f
+                    val active = si < game.wantedStars
+                    val sr = if (active) (if (flashRed) 1f else 0.96f) else 0.22f
+                    val sg = if (active) (if (flashRed) 0.78f else 0.28f) else 0.24f
+                    val sb = if (active) (if (flashRed) 0.14f else 0.22f) else 0.28f
+                    disc(sx, starY, 0.020f, 0.03f, 0.04f, 0.06f, 0.75f, 10)
+                    disc(sx, starY, 0.015f, sr, sg, sb, if (active) 0.98f else 0.45f, 10)
+                }
+            }
+            if (game.bustedBannerTimer > 0f) {
+                val bw = 0.62f; val bh = 0.15f
+                panel(-bw * 0.5f, 0.36f, bw, bh, 0.06f, 0.04f, 0.06f, 0.88f)
+                val bTxt = "BUSTED! -\$250"
+                text(bTxt, -textWidth(bTxt, 0.012f) * 0.5f, 0.415f, 0.012f, 0.98f, 0.24f, 0.24f, 1f)
+            }
+        }
     }
 }
