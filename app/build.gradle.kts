@@ -80,6 +80,18 @@ android {
         defaultPropertiesFileName = ".env.example"
     }
 
+    testOptions {
+        unitTests.all {
+            it.testLogging {
+                events("passed", "skipped", "failed", "standardError")
+                exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                showExceptions = true
+                showCauses = true
+                showStackTraces = true
+            }
+        }
+    }
+
     androidResources {
         noCompress += listOf("m4a", "ppmap", "pptex", "ppmesh", "glb")
     }

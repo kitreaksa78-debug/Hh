@@ -48,15 +48,119 @@ jobs:
           ls -lh app/src/main/assets/models/mint/
 
       - name: Run unit tests (GLB parser and asset builder)
+        id: unit_tests
         continue-on-error: true
-        run: ./gradlew --no-daemon --console=plain :app:testDebugUnitTest --tests "com.phnompenh.drive.GlbModelTest"
+        shell: bash
+        run: |
+          set -o pipefail
+          LOG_FILE="$RUNNER_TEMP/gradle_test.log"
+          if ! ./gradlew --no-daemon --console=plain --stacktrace :app:testDebugUnitTest --tests "com.phnompenh.drive.GlbModelTest" 2>&1 | tee "$LOG_FILE"; then
+            echo "test_failed=true" >> "$GITHUB_OUTPUT"
+            echo ""
+            echo "================ CLEAR UNIT TEST ERROR SUMMARY ================"
+            python3 - "$LOG_FILE" <<'PY'
+          import re, sys, xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          log_path = Path(sys.argv[1])
+          lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+
+          pattern = re.compile(
+              r"^("
+              r"e:\s|"
+              r"FAILURE:|"
+              r"\*\s*What went wrong:|"
+              r"Execution failed for task|"
+              r"Caused by:|"
+              r"ERROR:|"
+              r"error:|"
+              r"AAPT:\s*error:|"
+              r"> Task .* FAILED|"
+              r".*?\sFAILED$"
+              r")|"
+              r":\d+(?::\d+)?:\s*(?:error|fatal error):"
+          )
+
+          hits = []
+          for i, line in enumerate(lines):
+              if pattern.search(line.strip()):
+                  start = max(0, i - 1)
+                  end = min(len(lines), i + 8)
+                  hits.extend(lines[start:end])
+                  hits.append("---")
+
+          xml_failures = []
+          results_dir = Path("app/build/test-results/testDebugUnitTest")
+          if results_dir.exists():
+              for xml_file in sorted(results_dir.glob("TEST-*.xml")):
+                  try:
+                      root = ET.fromstring(xml_file.read_text(encoding="utf-8", errors="replace"))
+                      for tc in root.findall("testcase"):
+                          for tag in ("failure", "error"):
+                              el = tc.find(tag)
+                              if el is not None:
+                                  cls = tc.attrib.get("classname", "")
+                                  name = tc.attrib.get("name", "")
+                                  msg = el.attrib.get("message", "")
+                                  body = (el.text or "").strip()
+                                  xml_failures.append(f"[{cls}.{name}] {msg}\n{body[:1200]}")
+                  except Exception as exc:
+                      xml_failures.append(f"Could not parse {xml_file.name}: {exc}")
+
+          summary_parts = []
+          if xml_failures:
+              summary_parts.append("=== JUnit Test Failures ===")
+              summary_parts.extend(xml_failures)
+          if hits:
+              summary_parts.append("=== Gradle / Compiler Error Lines ===")
+              summary_parts.append("\n".join(hits[-140:]))
+          elif not xml_failures:
+              summary_parts.append("\n".join(lines[-80:]))
+
+          out = "\n".join(summary_parts)
+          print(out)
+
+          emitted = 0
+          for f in xml_failures[:5]:
+              first_line = f.splitlines()[0]
+              print(f"::error title=Unit Test Failure::{first_line[:300]}")
+              emitted += 1
+          for line in lines:
+              s = line.strip()
+              if s.startswith("e: ") or s.startswith("Execution failed for task") or s.startswith("Caused by:") or re.search(r":\d+(?::\d+)?:\s*error:", s):
+                  print(f"::error title=Unit Test Build Error::{s[:300]}")
+                  emitted += 1
+                  if emitted >= 10:
+                      break
+          PY
+            echo "==============================================================="
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### Unit Tests Failed (non-blocking)"
+                echo '```text'
+                tail -n 100 "$LOG_FILE"
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 1
+          fi
+
+      - name: Upload unit test log on failure
+        if: steps.unit_tests.outputs.test_failed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-failure-log
+          path: |
+            ${{ runner.temp }}/gradle_test.log
+            app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
 
       - name: Build release APK
         shell: bash
         run: |
           set -o pipefail
           LOG_FILE="$RUNNER_TEMP/gradle_build.log"
-          if ! ./gradlew --no-daemon --console=plain assembleRelease 2>&1 | tee "$LOG_FILE"; then
+          if ! ./gradlew --no-daemon --console=plain --stacktrace assembleRelease 2>&1 | tee "$LOG_FILE"; then
             echo ""
             echo "================ CLEAR BUILD ERROR SUMMARY ================"
             python3 - "$LOG_FILE" <<'PY'
@@ -64,29 +168,56 @@ jobs:
           from pathlib import Path
 
           lines = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace").splitlines()
+          pattern = re.compile(
+              r"^("
+              r"e:\s|"
+              r"FAILURE:|"
+              r"\*\s*What went wrong:|"
+              r"Execution failed for task|"
+              r"Caused by:|"
+              r"ERROR:|"
+              r"error:|"
+              r"AAPT:\s*error:|"
+              r"> Task .* FAILED|"
+              r"FAILED:"
+              r")|"
+              r":\d+(?::\d+)?:\s*(?:error|fatal error):|"
+              r"ld(?:\.lld)?:\s*error:"
+          )
           hits = []
           for i, line in enumerate(lines):
-              if re.match(r"^(e:\s|FAILURE:|\\*\s*What went wrong:|Execution failed for task|Caused by:|ERROR:|error:)", line.strip()):
+              if pattern.search(line.strip()):
                   start = max(0, i - 1)
-                  end = min(len(lines), i + 6)
+                  end = min(len(lines), i + 8)
                   hits.extend(lines[start:end])
                   hits.append("---")
           if hits:
-              out = "\n".join(hits[-120:])
+              out = "\n".join(hits[-140:])
           else:
               out = "\n".join(lines[-80:])
           print(out)
+          emitted = 0
           for line in lines:
               s = line.strip()
-              if s.startswith("e: ") or s.startswith("Execution failed for task") or s.startswith("Caused by:"):
-                  print(f"::error::{s[:300]}")
+              if (
+                  s.startswith("e: ")
+                  or s.startswith("Execution failed for task")
+                  or s.startswith("Caused by:")
+                  or s.startswith("AAPT: error:")
+                  or re.search(r":\d+(?::\d+)?:\s*(?:error|fatal error):", s)
+                  or re.search(r"ld(?:\.lld)?:\s*error:", s)
+              ):
+                  print(f"::error title=Release Build Error::{s[:300]}")
+                  emitted += 1
+                  if emitted >= 10:
+                      break
           PY
             echo "==========================================================="
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
                 echo "### Build Release APK Failed"
                 echo '```text'
-                tail -n 80 "$LOG_FILE"
+                tail -n 100 "$LOG_FILE"
                 echo '```'
               } >> "$GITHUB_STEP_SUMMARY"
             fi
