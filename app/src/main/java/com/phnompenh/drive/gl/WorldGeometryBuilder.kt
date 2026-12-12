@@ -1696,15 +1696,24 @@ internal object WorldGeometryBuilder {
                                 else -> winRecess
                             }
                             face(sx0, sz0, sx1, sz1, winLo, winHi, nx, nz, recess, faceTile, light, useGroundCol = isGround, flipU = flipBayU)
-                            // Window sill projection on upper windows without balconies
+                            // Realistic 3D window sill + upper lintel hood on houses & shophouses
                             if (!hasBalcony && !isCornerSolid && !isHighRise && !isTemple && bayLen >= 2.0f) {
                                 val sillH = 0.09f
-                                wallBox3D(
-                                    sx0 + ex * 0.18f, sz0 + ez * 0.18f,
-                                    sx1 - ex * 0.18f, sz1 - ez * 0.18f,
-                                    ex, ez, nx, nz, 0f, 0.11f, winLo - sillH, winLo,
-                                    kTrim, light * 0.95f, trimCol
-                                )
+                                val wxL0 = sx0 + ex * 0.18f; val wzL0 = sz0 + ez * 0.18f
+                                val wxL1 = sx1 - ex * 0.18f; val wzL1 = sz1 - ez * 0.18f
+                                wallBox3D(wxL0, wzL0, wxL1, wzL1, ex, ez, nx, nz, 0f, 0.12f, winLo - sillH, winLo, kTrim, light * 0.95f, trimCol)
+                                wallBox3D(wxL0, wzL0, wxL1, wzL1, ex, ez, nx, nz, 0f, 0.14f, winHi, winHi + 0.09f, kTrim, light * 0.92f, trimCol)
+                            }
+                            // Villa & residential house front entrance door, stone step, and tiled porch canopy
+                            if (isGround && isVilla && sg == segs / 2 && bayLen >= 2.2f) {
+                                val doorCol = V3(0.38f, 0.22f, 0.13f) // Khmer teak wood door
+                                val stepCol = V3(0.74f, 0.72f, 0.68f)
+                                val dMid = 0.5f
+                                val dx0 = sx0 + ex * (bayLen * (dMid - 0.18f)); val dz0 = sz0 + ez * (bayLen * (dMid - 0.18f))
+                                val dx1 = sx0 + ex * (bayLen * (dMid + 0.18f)); val dz1 = sz0 + ez * (bayLen * (dMid + 0.18f))
+                                wallBox3D(dx0, dz0, dx1, dz1, ex, ez, nx, nz, 0f, 0.08f, 0.34f, min(winHi, 2.35f), kConcrete, light * 0.90f, doorCol)
+                                wallBox3D(dx0 - ex * 0.18f, dz0 - ez * 0.18f, dx1 + ex * 0.18f, dz1 + ez * 0.18f, ex, ez, nx, nz, 0f, 0.58f, 0f, 0.34f, kConcrete, light * 0.88f, stepCol)
+                                slopedAwning3D(dx0 - ex * 0.28f, dz0 - ez * 0.28f, dx1 + ex * 0.28f, dz1 + ez * 0.28f, nx, nz, 0.85f, 2.75f, 2.42f, light, roofCol)
                             }
                         } else {
                             face(sx0, sz0, sx1, sz1, winLo, y1, nx, nz, 0f, kConcrete, light * 0.92f, useGroundCol = isGround)

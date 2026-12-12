@@ -130,7 +130,7 @@ void main() {
 
   vec3 skyAmb = mix(vec3(0.36, 0.52, 0.76), vec3(0.06, 0.08, 0.14), uNight);
   vec3 sunLight = uDayColor * (0.48 + 0.94 * NdotL) * sh;
-  float baseAO = (vUV.x >= 0.0) ? mix(0.78, 1.0, smoothstep(0.0, 2.0, vWorld.y)) : 1.0;
+  float baseAO = (vUV.x >= 0.0) ? mix(0.72, 1.0, smoothstep(0.0, 2.2, vWorld.y)) : 1.0;
   c = c * (sunLight + skyAmb * 0.34) * baseAO;
 
   vec3 H = normalize(V + L);
