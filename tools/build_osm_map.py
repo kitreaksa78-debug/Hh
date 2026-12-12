@@ -1,16 +1,31 @@
 #!/usr/bin/env python3
 """
-Fetch 1:1 OpenStreetMap data from Overpass API at CI build time and completely
-replace app/src/main/assets/map.ppmap + write osm_roofs.json & osm_props.json.
+Fetch 1:1 OpenStreetMap data at CI build time (Geofabrik Cambodia PBF via osmium
+primary, 16-tile IPv4 Overpass API fallback) and completely replace
+app/src/main/assets/map.ppmap + write osm_roofs.json & osm_props.json.
 """
 import json
 import math
+import shutil
+import socket
 import struct
+import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+
+# Force IPv4 globally so GitHub Actions runners (no IPv6) never fail with Errno 101
+_orig_getaddrinfo = socket.getaddrinfo
+
+
+def _ipv4_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
+    return _orig_getaddrinfo(host, port, socket.AF_INET, type, proto, flags)
+
+
+socket.getaddrinfo = _ipv4_getaddrinfo
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "app/src/main/assets"
@@ -24,16 +39,13 @@ M_PER_DEG_LAT = 110574.0
 M_PER_DEG_LON = 111320.0 * math.cos(math.radians(LAT0))
 
 # ~5.8 km x 5.5 km bounding box covering central Phnom Penh
-BBOX_TILES = [
-    (11.5290, 104.9000, 11.5570, 104.9260),
-    (11.5290, 104.9260, 11.5570, 104.9520),
-    (11.5570, 104.9000, 11.5850, 104.9260),
-    (11.5570, 104.9260, 11.5850, 104.9520),
-]
+BBOX_S, BBOX_W, BBOX_N, BBOX_E = 11.5290, 104.9000, 11.5850, 104.9520
+
+GEOFABRIK_PBF_URL = "https://download.geofabrik.de/asia/cambodia-latest.osm.pbf"
 
 OVERPASS_ENDPOINTS = [
     "https://overpass-api.de/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 ]
 
@@ -82,13 +94,28 @@ def world_xz(lat, lon):
     return float(x), float(z)
 
 
+def make_tiles(s, w, n, e, rows=4, cols=4):
+    tiles = []
+    dlat = (n - s) / rows
+    dlon = (e - w) / cols
+    for r in range(rows):
+        for c in range(cols):
+            tiles.append((
+                round(s + r * dlat, 5),
+                round(w + c * dlon, 5),
+                round(s + (r + 1) * dlat, 5),
+                round(w + (c + 1) * dlon, 5),
+            ))
+    return tiles
+
+
 def query_overpass(ql):
     data = urlencode({"data": ql}).encode("utf-8")
     for ep in OVERPASS_ENDPOINTS:
         for attempt in range(2):
             try:
-                req = Request(ep, data=data, headers={"User-Agent": "Hh-Android-MapBuilder/1.0"})
-                with urlopen(req, timeout=55) as resp:
+                req = Request(ep, data=data, headers={"User-Agent": "Hh-Android-MapBuilder/2.0"})
+                with urlopen(req, timeout=95) as resp:
                     raw = resp.read().decode("utf-8", errors="replace")
                 parsed = json.loads(raw)
                 if "elements" in parsed:
@@ -99,157 +126,125 @@ def query_overpass(ql):
     return None
 
 
-def main():
-    elements_by_key = {}
-    for idx, (s, w, n, e) in enumerate(BBOX_TILES, 1):
-        ql = (
-            f"[out:json][timeout:45];("
-            f"way[\"building\"]({s},{w},{n},{e});"
-            f"way[\"highway\"]({s},{w},{n},{e});"
-            f"way[\"natural\"=\"water\"]({s},{w},{n},{e});"
-            f"way[\"waterway\"=\"riverbank\"]({s},{w},{n},{e});"
-            f"node[\"natural\"~\"tree|shrub|scrub|rock|stone\"]({s},{w},{n},{e});"
-            f"way[\"natural\"~\"tree_row|shrub|scrub\"]({s},{w},{n},{e});"
-            f"way[\"barrier\"~\"fence|wall|hedge|retaining_wall|guard_rail\"]({s},{w},{n},{e});"
-            f"way[\"leisure\"~\"park|garden\"]({s},{w},{n},{e});"
-            f"way[\"amenity\"=\"parking\"]({s},{w},{n},{e});"
-            f"node[\"shop\"]({s},{w},{n},{e});"
-            f"node[\"amenity\"~\"cafe|fast_food|marketplace|kiosk|restaurant|bench|waste_basket|post_box|drinking_water|fountain\"]({s},{w},{n},{e});"
-            f"node[\"highway\"~\"street_lamp|traffic_signals\"]({s},{w},{n},{e});"
-            f"node[\"barrier\"~\"bollard|gate\"]({s},{w},{n},{e});"
-            f"node[\"power\"=\"pole\"]({s},{w},{n},{e});"
-            f"node[\"man_made\"~\"utility_pole|street_cabinet\"]({s},{w},{n},{e});"
-            f");out body geom;"
-        )
-        els = query_overpass(ql)
-        if els is None:
-            print(f"WARNING: Overpass tile {idx}/4 failed; keeping existing map.ppmap", file=sys.stderr)
-            if not ROOFS_PATH.exists():
-                ROOFS_PATH.write_text("[]", encoding="utf-8")
-            if not PROPS_PATH.exists():
-                PROPS_PATH.write_text("[]", encoding="utf-8")
-            return 0
-        for el in els:
-            elements_by_key[(el.get("type"), el.get("id"))] = el
-        print(f"Fetched Overpass tile {idx}/4: {len(els)} elements (unique total: {len(elements_by_key)})")
+class OsmMapBuilder:
+    def __init__(self):
+        self.names_buf = bytearray(b"\x00")
+        self.name_cache = {}
+        self.roads = []
+        self.road_pts = []
+        self.buildings = []
+        self.build_pts = []
+        self.waters = []
+        self.water_pts = []
+        self.roofs_meta = []
+        self.props_out = []
+        self.min_x = 1e9
+        self.max_x = -1e9
+        self.min_z = 1e9
+        self.max_z = -1e9
 
-    names_buf = bytearray(b"\x00")
-    name_cache = {}
-
-    def add_name(s):
+    def add_name(self, s):
         if not s:
             return -1
         s = str(s).strip()
         if not s:
             return -1
-        if s in name_cache:
-            return name_cache[s]
-        off = len(names_buf)
-        names_buf.extend(s.encode("utf-8"))
-        names_buf.append(0)
-        name_cache[s] = off
+        if s in self.name_cache:
+            return self.name_cache[s]
+        off = len(self.names_buf)
+        self.names_buf.extend(s.encode("utf-8"))
+        self.names_buf.append(0)
+        self.name_cache[s] = off
         return off
 
-    roads, road_pts = [], []
-    buildings, build_pts = [], []
-    waters, water_pts = [], []
-    roofs_meta = []
-    props_out = []
+    def track_bounds(self, x, z):
+        if x < self.min_x: self.min_x = x
+        if x > self.max_x: self.max_x = x
+        if z < self.min_z: self.min_z = z
+        if z > self.max_z: self.max_z = z
 
-    min_x, max_x = 1e9, -1e9
-    min_z, max_z = 1e9, -1e9
+    def handle_node(self, eid, lat, lon, tags):
+        wx, wz = world_xz(lat, lon)
+        if abs(wx) > 15000 or abs(wz) > 15000:
+            return
+        nat = tags.get("natural")
+        amen = tags.get("amenity")
+        hw = tags.get("highway")
+        bar = tags.get("barrier")
+        mm = tags.get("man_made")
+        if nat == "tree":
+            yaw = (eid % 360) * 0.0174533
+            sc = 0.85 + ((eid >> 3) % 5) * 0.12
+            species = (tags.get("species") or tags.get("leaf_type") or "").lower()
+            kind = 9 if ("palm" in species or "coconut" in species or "borassus" in species) else 0
+            self.props_out.append([kind, round(wx, 2), round(wz, 2), round(yaw, 3), round(sc, 2)])
+        elif nat in ("shrub", "scrub", "rock", "stone"):
+            yaw = (eid % 360) * 0.0174533
+            sc = 0.8 + ((eid >> 2) % 4) * 0.15
+            self.props_out.append([11, round(wx, 2), round(wz, 2), round(yaw, 3), round(sc, 2)])
+        elif amen == "bench":
+            yaw = (eid % 360) * 0.0174533
+            self.props_out.append([7, round(wx, 2), round(wz, 2), round(yaw, 3), 1.0])
+        elif hw == "street_lamp":
+            self.props_out.append([1, round(wx, 2), round(wz, 2), 0.0, 1.0])
+        elif hw == "traffic_signals":
+            self.props_out.append([2, round(wx, 2), round(wz, 2), 0.0, 1.0])
+        elif hw in ("stop", "give_way") or tags.get("traffic_sign"):
+            yaw = (eid % 360) * 0.0174533
+            self.props_out.append([3, round(wx, 2), round(wz, 2), round(yaw, 3), 1.0])
+        elif bar in ("bollard", "gate", "block", "jersey_barrier"):
+            yaw = (eid % 360) * 0.0174533
+            self.props_out.append([5, round(wx, 2), round(wz, 2), round(yaw, 3), 1.0])
+        elif tags.get("power") in ("pole", "tower") or mm == "utility_pole":
+            self.props_out.append([4, round(wx, 2), round(wz, 2), 0.0, 1.0])
+        elif mm == "manhole" or tags.get("manhole"):
+            self.props_out.append([6, round(wx, 2), round(wz, 2), 0.0, 1.0])
+        elif amen in ("waste_basket", "post_box", "drinking_water", "fountain", "fuel", "atm", "bank", "pharmacy", "police") or mm == "street_cabinet" or tags.get("tourism") in ("attraction", "monument", "memorial", "artwork"):
+            yaw = (eid % 360) * 0.0174533
+            self.props_out.append([8, round(wx, 2), round(wz, 2), round(yaw, 3), 1.0])
+        elif tags.get("shop") or amen in ("cafe", "fast_food", "marketplace", "kiosk", "restaurant", "food_court", "ice_cream"):
+            yaw = (eid % 360) * 0.0174533
+            self.props_out.append([12, round(wx, 2), round(wz, 2), round(yaw, 3), 1.0])
 
-    def track_bounds(x, z):
-        nonlocal min_x, max_x, min_z, max_z
-        if x < min_x: min_x = x
-        if x > max_x: max_x = x
-        if z < min_z: min_z = z
-        if z > max_z: max_z = z
+    def handle_way_or_poly(self, pts, tags, is_closed=False):
+        if len(pts) < 2:
+            return
+        nat = tags.get("natural")
+        leis = tags.get("leisure")
+        lu = tags.get("landuse")
+        amen = tags.get("amenity")
+        bar = tags.get("barrier")
 
-    for el in elements_by_key.values():
-        etype = el.get("type")
-        tags = el.get("tags") or {}
-        if etype == "node":
-            lat = el.get("lat")
-            lon = el.get("lon")
-            if lat is None or lon is None:
-                continue
-            wx, wz = world_xz(lat, lon)
-            if abs(wx) > 15000 or abs(wz) > 15000:
-                continue
-            eid = int(el.get("id") or 0)
-            if tags.get("natural") == "tree":
-                yaw = ((eid % 360) * 0.0174533)
-                sc = 0.85 + ((eid >> 3) % 5) * 0.12
-                species = (tags.get("species") or tags.get("leaf_type") or "").lower()
-                kind = 9 if ("palm" in species or "coconut" in species) else 0  # 0=TREE, 9=PALM_TREE
-                props_out.append([kind, round(wx, 2), round(wz, 2), round(yaw, 3), round(sc, 2)])
-            elif tags.get("natural") in ("shrub", "scrub", "rock", "stone"):
-                yaw = ((eid % 360) * 0.0174533)
-                sc = 0.8 + ((eid >> 2) % 4) * 0.15
-                props_out.append([11, round(wx, 2), round(wz, 2), round(yaw, 3), round(sc, 2)])  # 11=SHRUB
-            elif tags.get("amenity") == "bench":
-                yaw = ((eid % 360) * 0.0174533)
-                props_out.append([7, round(wx, 2), round(wz, 2), round(yaw, 3), 1.0])  # 7=BENCH
-            elif tags.get("highway") == "street_lamp":
-                props_out.append([1, round(wx, 2), round(wz, 2), 0.0, 1.0])  # 1=STREET_LAMP
-            elif tags.get("highway") == "traffic_signals":
-                props_out.append([2, round(wx, 2), round(wz, 2), 0.0, 1.0])  # 2=TRAFFIC_LIGHT
-            elif tags.get("barrier") in ("bollard", "gate"):
-                yaw = ((eid % 360) * 0.0174533)
-                props_out.append([5, round(wx, 2), round(wz, 2), round(yaw, 3), 1.0])  # 5=BARRIER
-            elif tags.get("power") == "pole" or tags.get("man_made") == "utility_pole":
-                props_out.append([4, round(wx, 2), round(wz, 2), 0.0, 1.0])  # 4=UTILITY_POLE
-            elif tags.get("amenity") in ("waste_basket", "post_box", "drinking_water", "fountain") or tags.get("man_made") == "street_cabinet":
-                yaw = ((eid % 360) * 0.0174533)
-                props_out.append([8, round(wx, 2), round(wz, 2), round(yaw, 3), 1.0])  # 8=SHOP_SIGN / park prop
-            elif tags.get("shop") or tags.get("amenity") in ("cafe", "fast_food", "marketplace", "kiosk", "restaurant"):
-                yaw = ((eid % 360) * 0.0174533)
-                props_out.append([12, round(wx, 2), round(wz, 2), round(yaw, 3), 1.0])  # 12=KHMER_STALL
-            continue
-
-        if etype != "way":
-            continue
-        geom = el.get("geometry") or []
-        if len(geom) < 2:
-            continue
-
-        pts = []
-        for g in geom:
-            la, lo = g.get("lat"), g.get("lon")
-            if la is None or lo is None:
-                continue
-            wx, wz = world_xz(la, lo)
-            if abs(wx) < 55000 and abs(wz) < 55000:
-                pts.append((wx, wz))
-
-        if tags.get("natural") == "tree_row" and len(pts) >= 2:
+        if nat == "tree_row" and len(pts) >= 2:
             for wx, wz in pts:
-                props_out.append([0, round(wx, 2), round(wz, 2), 0.0, 1.0])
-            continue
-        if tags.get("natural") in ("shrub", "scrub") and len(pts) >= 2:
+                self.props_out.append([0, round(wx, 2), round(wz, 2), 0.0, 1.0])
+            return
+        if nat in ("shrub", "scrub") and len(pts) >= 2:
             for wx, wz in pts[::2]:
-                props_out.append([11, round(wx, 2), round(wz, 2), 0.0, 1.0])
-            continue
-        if tags.get("leisure") in ("park", "garden") and len(pts) >= 3:
+                self.props_out.append([11, round(wx, 2), round(wz, 2), 0.0, 1.0])
+            return
+        if (leis in ("park", "garden") or lu in ("grass", "meadow", "village_green", "forest", "orchard") or nat == "wood") and len(pts) >= 3:
             for pi, (wx, wz) in enumerate(pts[:-1]):
-                if pi % 3 == 0:
-                    props_out.append([0, round(wx, 2), round(wz, 2), float(pi % 6), 1.0])  # TREE
+                if lu in ("forest", "orchard") or nat == "wood":
+                    if pi % 2 == 0:
+                        self.props_out.append([0, round(wx, 2), round(wz, 2), float(pi % 6), 1.0])
+                elif pi % 3 == 0:
+                    self.props_out.append([0, round(wx, 2), round(wz, 2), float(pi % 6), 1.0])
                 elif pi % 3 == 1:
-                    props_out.append([11, round(wx, 2), round(wz, 2), float(pi % 6), 1.0])  # SHRUB
-                elif pi % 6 == 2:
-                    props_out.append([7, round(wx, 2), round(wz, 2), 0.0, 1.0])  # BENCH
-            continue
-        if tags.get("amenity") == "parking" and len(pts) >= 3:
+                    self.props_out.append([11, round(wx, 2), round(wz, 2), float(pi % 6), 1.0])
+                elif pi % 6 == 2 and leis in ("park", "garden"):
+                    self.props_out.append([7, round(wx, 2), round(wz, 2), 0.0, 1.0])
+            return
+        if amen == "parking" and len(pts) >= 3:
             for pi, (wx, wz) in enumerate(pts[:-1]):
                 if pi % 4 == 0:
-                    props_out.append([1, round(wx, 2), round(wz, 2), 0.0, 1.0])  # STREET_LAMP
+                    self.props_out.append([1, round(wx, 2), round(wz, 2), 0.0, 1.0])
                 elif pi % 4 == 2:
-                    props_out.append([5, round(wx, 2), round(wz, 2), 0.0, 1.0])  # BARRIER
-            continue
-        if tags.get("barrier") in ("fence", "wall", "hedge", "retaining_wall", "guard_rail") and len(pts) >= 2:
-            btype = str(tags.get("barrier")).lower()
-            pkind = 11 if btype == "hedge" else 13  # 11=SHRUB, 13=FENCE
+                    self.props_out.append([5, round(wx, 2), round(wz, 2), 0.0, 1.0])
+            return
+        if bar in ("fence", "wall", "hedge", "retaining_wall", "guard_rail") and len(pts) >= 2:
+            btype = str(bar).lower()
+            pkind = 11 if btype == "hedge" else 13
             step_m = 2.0 if btype == "hedge" else 2.6
             for si in range(len(pts) - 1):
                 x0, z0 = pts[si]
@@ -262,14 +257,14 @@ def main():
                 n_segs = max(1, min(60, int(round(seg_len / step_m))))
                 for k in range(n_segs):
                     t = (k + 0.5) / n_segs
-                    props_out.append([pkind, round(x0 + dx * t, 2), round(z0 + dz * t, 2), round(yaw, 3), 1.0])
-            continue
+                    self.props_out.append([pkind, round(x0 + dx * t, 2), round(z0 + dz * t, 2), round(yaw, 3), 1.0])
+            return
 
-        if tags.get("highway") and len(pts) >= 2:
+        if tags.get("highway") and len(pts) >= 2 and not tags.get("building"):
             hw = str(tags.get("highway")).lower()
             cls = ROAD_CLASS.get(hw)
             if cls is None:
-                continue
+                return
             try:
                 lanes = max(1, min(8, int(str(tags.get("lanes", "")).split(";")[0])))
             except ValueError:
@@ -285,44 +280,44 @@ def main():
                 layer_v = 0
             ttag = str(tags.get("tunnel") or "").strip().lower()
             flags = 1 if ((btag not in ("", "no", "false")) or (layer_v >= 1 and ttag not in ("yes", "true"))) else 0
-            first_pt = len(road_pts)
+            first_pt = len(self.road_pts)
             for wx, wz in pts:
-                road_pts.append((wx, wz))
-                track_bounds(wx, wz)
+                self.road_pts.append((wx, wz))
+                self.track_bounds(wx, wz)
             rname = tags.get("name") or tags.get("name:en") or tags.get("name:km") or ""
-            roads.append((add_name(rname), cls, lanes, flags, first_pt, len(pts)))
-            continue
+            self.roads.append((self.add_name(rname), cls, lanes, flags, first_pt, len(pts)))
+            return
 
-        if (tags.get("natural") == "water" or tags.get("waterway") == "riverbank") and len(pts) >= 3:
+        if (nat == "water" or tags.get("waterway") == "riverbank") and len(pts) >= 3:
             if len(pts) > 3 and abs(pts[0][0] - pts[-1][0]) < 0.05 and abs(pts[0][1] - pts[-1][1]) < 0.05:
                 pts = pts[:-1]
             if len(pts) >= 3:
-                first_pt = len(water_pts)
+                first_pt = len(self.water_pts)
                 for wx, wz in pts:
-                    water_pts.append((wx, wz))
-                    track_bounds(wx, wz)
-                waters.append((first_pt, len(pts)))
-            continue
+                    self.water_pts.append((wx, wz))
+                    self.track_bounds(wx, wz)
+                self.waters.append((first_pt, len(pts)))
+            return
 
         if tags.get("building") and len(pts) >= 3:
             if len(pts) > 3 and abs(pts[0][0] - pts[-1][0]) < 0.05 and abs(pts[0][1] - pts[-1][1]) < 0.05:
                 pts = pts[:-1]
             if len(pts) < 3:
-                continue
+                return
             btag = str(tags.get("building")).lower()
             shop = str(tags.get("shop") or "").lower()
-            amen = str(tags.get("amenity") or "").lower()
+            amen_l = str(amen or "").lower()
             if shop or btag in ("retail", "commercial"):
                 kind = 2
             elif btag == "apartments":
                 kind = 3
             elif btag == "hotel":
                 kind = 4
-            elif btag in ("school", "university") or amen == "school":
+            elif btag in ("school", "university") or amen_l == "school":
                 kind = 5
-            elif btag == "temple" or amen == "place_of_worship":
+            elif btag == "temple" or amen_l == "place_of_worship":
                 kind = 6
-            elif amen == "marketplace":
+            elif amen_l == "marketplace":
                 kind = 7
             elif btag in ("government", "office", "public"):
                 kind = 8
@@ -340,18 +335,18 @@ def main():
             except ValueError:
                 h = levels * 3.4 + 0.6
 
-            first_pt = len(build_pts)
+            first_pt = len(self.build_pts)
             for wx, wz in pts:
-                build_pts.append((wx, wz))
-                track_bounds(wx, wz)
+                self.build_pts.append((wx, wz))
+                self.track_bounds(wx, wz)
             n_main = (tags.get("name") or "").strip()
             n_km = (tags.get("name:km") or "").strip()
             n_en = (tags.get("name:en") or "").strip()
             parts = [p for p in dict.fromkeys([n_main, n_km, n_en]) if p]
             bname = " / ".join(parts)
-            b_idx = len(buildings)
+            b_idx = len(self.buildings)
             tile = (b_idx * 3 + kind) & 7
-            buildings.append((add_name(bname), kind, tile, levels, h, first_pt, len(pts)))
+            self.buildings.append((self.add_name(bname), kind, tile, levels, h, first_pt, len(pts)))
 
             r_shape = str(tags.get("roof:shape") or "").strip().lower()
             try:
@@ -361,40 +356,196 @@ def main():
             r_col = parse_color(tags.get("roof:colour"))
             w_col = parse_color(tags.get("building:colour"))
             if r_shape or r_h > 0 or r_col >= 0 or w_col >= 0:
-                roofs_meta.append([b_idx, r_shape, round(r_h, 2), r_col, w_col])
+                self.roofs_meta.append([b_idx, r_shape, round(r_h, 2), r_col, w_col])
 
-    print(f"Parsed OSM 1:1 map: roads={len(roads)}, buildings={len(buildings)}, waters={len(waters)}, roofs={len(roofs_meta)}, props={len(props_out)}")
-    if len(roads) < 500 or len(buildings) < 5000:
-        print("WARNING: OSM result too small; keeping existing map.ppmap", file=sys.stderr)
+    def write_outputs(self):
+        print(
+            f"Parsed OSM 1:1 map: roads={len(self.roads)}, buildings={len(self.buildings)}, "
+            f"waters={len(self.waters)}, roofs={len(self.roofs_meta)}, props={len(self.props_out)}"
+        )
+        if len(self.roads) < 500 or len(self.buildings) < 5000:
+            print("WARNING: OSM result too small", file=sys.stderr)
+            return False
+
+        out = bytearray()
+        out.extend(struct.pack(
+            "<8sIIIddffffIIIIII",
+            b"PPMAP001", 1, 0, len(self.names_buf),
+            LAT0, LON0, self.min_x, self.max_x, self.min_z, self.max_z,
+            len(self.roads), len(self.road_pts), len(self.buildings), len(self.build_pts), len(self.waters), len(self.water_pts),
+        ))
+        out.extend(self.names_buf)
+        for name_off, cls, lanes, flags, first_pt, pt_count in self.roads:
+            out.extend(struct.pack("<iBBBBII", name_off, cls, lanes, flags, 0, first_pt, pt_count))
+        for wx, wz in self.road_pts:
+            out.extend(struct.pack("<ff", wx, wz))
+        for name_off, kind, tile, levels, h, first_pt, pt_count in self.buildings:
+            out.extend(struct.pack("<iBBHfII", name_off, kind, tile, levels, h, first_pt, pt_count))
+        for wx, wz in self.build_pts:
+            out.extend(struct.pack("<ff", wx, wz))
+        for first_pt, pt_count in self.waters:
+            out.extend(struct.pack("<II", first_pt, pt_count))
+        for wx, wz in self.water_pts:
+            out.extend(struct.pack("<ff", wx, wz))
+
+        MAP_PATH.write_bytes(out)
+        ROOFS_PATH.write_text(json.dumps(self.roofs_meta, separators=(",", ":")), encoding="utf-8")
+        PROPS_PATH.write_text(json.dumps(self.props_out, separators=(",", ":")), encoding="utf-8")
+        print(f"SUCCESS: Replaced map.ppmap ({len(out):,} bytes), osm_roofs.json ({len(self.roofs_meta)}), osm_props.json ({len(self.props_out)})")
+        return True
+
+
+def _ring_to_pts(ring):
+    pts = []
+    for coord in ring:
+        if len(coord) < 2:
+            continue
+        lo, la = coord[0], coord[1]
+        wx, wz = world_xz(la, lo)
+        if abs(wx) < 55000 and abs(wz) < 55000:
+            pts.append((wx, wz))
+    return pts
+
+
+def fetch_via_geofabrik_osmium():
+    if not shutil.which("osmium"):
+        print("osmium not installed; skipping Geofabrik PBF path", file=sys.stderr)
+        return None
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp = Path(tmpdir)
+        cambodia_pbf = tmp / "cambodia-latest.osm.pbf"
+        extract_pbf = tmp / "pp.osm.pbf"
+        geojsonseq = tmp / "pp.geojsonseq"
+
+        print(f"Downloading Geofabrik Cambodia OSM PBF: {GEOFABRIK_PBF_URL}")
+        downloaded = False
+        if shutil.which("curl"):
+            res = subprocess.run(
+                ["curl", "-4", "-fL", "--retry", "3", "--connect-timeout", "20", "-o", str(cambodia_pbf), GEOFABRIK_PBF_URL],
+                check=False,
+            )
+            downloaded = res.returncode == 0 and cambodia_pbf.exists() and cambodia_pbf.stat().st_size > 1_000_000
+        if not downloaded:
+            try:
+                req = Request(GEOFABRIK_PBF_URL, headers={"User-Agent": "Hh-Android-MapBuilder/2.0"})
+                with urlopen(req, timeout=120) as resp:
+                    cambodia_pbf.write_bytes(resp.read())
+                downloaded = cambodia_pbf.stat().st_size > 1_000_000
+            except Exception as exc:
+                print(f"Geofabrik download failed: {exc}", file=sys.stderr)
+                return None
+        if not downloaded:
+            return None
+
+        bbox_arg = f"{BBOX_W},{BBOX_S},{BBOX_E},{BBOX_N}"
+        subprocess.run(
+            ["osmium", "extract", "-b", bbox_arg, str(cambodia_pbf), "-O", "-o", str(extract_pbf)],
+            check=True,
+        )
+        subprocess.run(
+            ["osmium", "export", str(extract_pbf), "-f", "geojsonseq", "-a", "id,type", "-O", "-o", str(geojsonseq)],
+            check=True,
+        )
+
+        builder = OsmMapBuilder()
+        feat_count = 0
+        with geojsonseq.open("r", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                s = line.lstrip("\x1e").strip()
+                if not s:
+                    continue
+                feat = json.loads(s)
+                geom = feat.get("geometry") or {}
+                props = feat.get("properties") or {}
+                gtype = geom.get("type")
+                coords = geom.get("coordinates")
+                if not coords:
+                    continue
+                feat_count += 1
+                if gtype == "Point":
+                    eid = int(props.get("@id") or feat_count)
+                    builder.handle_node(eid, coords[1], coords[0], props)
+                elif gtype == "LineString":
+                    pts = _ring_to_pts(coords)
+                    builder.handle_way_or_poly(pts, props, is_closed=False)
+                elif gtype == "Polygon":
+                    if coords:
+                        pts = _ring_to_pts(coords[0])
+                        builder.handle_way_or_poly(pts, props, is_closed=True)
+                elif gtype == "MultiPolygon":
+                    for poly in coords:
+                        if poly:
+                            pts = _ring_to_pts(poly[0])
+                            builder.handle_way_or_poly(pts, props, is_closed=True)
+        print(f"Processed {feat_count} GeoJSON features from Geofabrik PBF")
+        return builder
+
+
+def fetch_via_overpass():
+    tiles = make_tiles(BBOX_S, BBOX_W, BBOX_N, BBOX_E, rows=4, cols=4)
+    elements_by_key = {}
+    for idx, (s, w, n, e) in enumerate(tiles, 1):
+        ql = (
+            f"[out:json][timeout:90];("
+            f"way[\"building\"]({s},{w},{n},{e});"
+            f"way[\"highway\"]({s},{w},{n},{e});"
+            f"way[\"natural\"=\"water\"]({s},{w},{n},{e});"
+            f"way[\"waterway\"=\"riverbank\"]({s},{w},{n},{e});"
+            f"node[\"natural\"~\"tree|shrub|scrub|rock|stone\"]({s},{w},{n},{e});"
+            f"way[\"natural\"~\"tree_row|shrub|scrub|wood\"]({s},{w},{n},{e});"
+            f"way[\"barrier\"~\"fence|wall|hedge|retaining_wall|guard_rail\"]({s},{w},{n},{e});"
+            f"way[\"leisure\"~\"park|garden\"]({s},{w},{n},{e});"
+            f"way[\"landuse\"~\"grass|meadow|village_green|forest|orchard\"]({s},{w},{n},{e});"
+            f"way[\"amenity\"=\"parking\"]({s},{w},{n},{e});"
+            f"node[\"shop\"]({s},{w},{n},{e});"
+            f"node[\"amenity\"~\"cafe|fast_food|marketplace|kiosk|restaurant|bench|waste_basket|post_box|drinking_water|fountain|fuel|atm|bank|pharmacy|police\"]({s},{w},{n},{e});"
+            f"node[\"highway\"~\"street_lamp|traffic_signals|stop|give_way\"]({s},{w},{n},{e});"
+            f"node[\"barrier\"~\"bollard|gate|block|jersey_barrier\"]({s},{w},{n},{e});"
+            f"node[\"power\"~\"pole|tower\"]({s},{w},{n},{e});"
+            f"node[\"man_made\"~\"utility_pole|street_cabinet|manhole\"]({s},{w},{n},{e});"
+            f");out body geom;"
+        )
+        els = query_overpass(ql)
+        if els is None:
+            print(f"ERROR: Overpass tile {idx}/{len(tiles)} failed", file=sys.stderr)
+            return None
+        for el in els:
+            elements_by_key[(el.get("type"), el.get("id"))] = el
+        print(f"Fetched Overpass tile {idx}/{len(tiles)}: {len(els)} elements (unique total: {len(elements_by_key)})")
+
+    builder = OsmMapBuilder()
+    for el in elements_by_key.values():
+        etype = el.get("type")
+        tags = el.get("tags") or {}
+        if etype == "node":
+            lat, lon = el.get("lat"), el.get("lon")
+            if lat is not None and lon is not None:
+                builder.handle_node(int(el.get("id") or 0), lat, lon, tags)
+        elif etype == "way":
+            geom = el.get("geometry") or []
+            pts = []
+            for g in geom:
+                la, lo = g.get("lat"), g.get("lon")
+                if la is not None and lo is not None:
+                    wx, wz = world_xz(la, lo)
+                    if abs(wx) < 55000 and abs(wz) < 55000:
+                        pts.append((wx, wz))
+            builder.handle_way_or_poly(pts, tags)
+    return builder
+
+
+def main():
+    builder = fetch_via_geofabrik_osmium()
+    if builder is not None and builder.write_outputs():
         return 0
 
-    # Ensure key Phnom Penh test/spawn anchors exist if OSM tile skipped any
-    out = bytearray()
-    out.extend(struct.pack(
-        "<8sIIIddffffIIIIII",
-        b"PPMAP001", 1, 0, len(names_buf),
-        LAT0, LON0, min_x, max_x, min_z, max_z,
-        len(roads), len(road_pts), len(buildings), len(build_pts), len(waters), len(water_pts),
-    ))
-    out.extend(names_buf)
-    for name_off, cls, lanes, flags, first_pt, pt_count in roads:
-        out.extend(struct.pack("<iBBBBII", name_off, cls, lanes, flags, 0, first_pt, pt_count))
-    for wx, wz in road_pts:
-        out.extend(struct.pack("<ff", wx, wz))
-    for name_off, kind, tile, levels, h, first_pt, pt_count in buildings:
-        out.extend(struct.pack("<iBBHfII", name_off, kind, tile, levels, h, first_pt, pt_count))
-    for wx, wz in build_pts:
-        out.extend(struct.pack("<ff", wx, wz))
-    for first_pt, pt_count in waters:
-        out.extend(struct.pack("<II", first_pt, pt_count))
-    for wx, wz in water_pts:
-        out.extend(struct.pack("<ff", wx, wz))
+    print("Falling back to 16-tile IPv4 Overpass API...", file=sys.stderr)
+    builder = fetch_via_overpass()
+    if builder is not None and builder.write_outputs():
+        return 0
 
-    MAP_PATH.write_bytes(out)
-    ROOFS_PATH.write_text(json.dumps(roofs_meta, separators=(",", ":")), encoding="utf-8")
-    PROPS_PATH.write_text(json.dumps(props_out, separators=(",", ":")), encoding="utf-8")
-    print(f"SUCCESS: Replaced map.ppmap ({len(out):,} bytes), osm_roofs.json ({len(roofs_meta)}), osm_props.json ({len(props_out)})")
-    return 0
+    print("ERROR: Failed to build 1:1 OpenStreetMap Phnom Penh map from both Geofabrik and Overpass!", file=sys.stderr)
+    return 1
 
 
 if __name__ == "__main__":

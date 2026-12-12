@@ -176,7 +176,9 @@ def classify_asset(stem: str):
         return "trees", "palm"
     if any(k in s for k in ("tree", "pine", "oak", "birch", "willow", "maple", "spruce")):
         return "trees", "tree"
-    if any(k in s for k in ("car", "sedan", "suv", "truck", "bus", "moto", "van", "pickup", "taxi")):
+    if any(b in s for b in ("old", "vintage", "retro", "antique", "classic", "rust", "wreck", "1950", "1960", "1970")):
+        return None, None
+    if any(k in s for k in ("car", "sedan", "suv", "truck", "bus", "moto", "van", "pickup", "taxi", "tuktuk")):
         return "vehicles", "sedan"
     if any(k in s for k in ("character", "person", "human", "man", "woman", "pedestrian")):
         return "people", "person"

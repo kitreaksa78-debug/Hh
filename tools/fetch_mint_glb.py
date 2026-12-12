@@ -80,7 +80,9 @@ VEHICLE_EXCLUDE = {
     "train", "locomotive", "tram", "subway", "spaceship", "spacecraft", "rocket",
     "ufo", "hover", "scifi", "futuristic", "mech", "boat", "ship", "yacht",
     "plane", "airplane", "jet", "helicopter", "drone", "bicycle", "bmx",
-    "wheel", "tire", "wagon", "cart", "carriage", "vintage", "1950", "1960",
+    "wheel", "tire", "wagon", "cart", "carriage", "vintage", "1920", "1930",
+    "1940", "1950", "1960", "1970", "1980", "old", "retro", "antique", "classic",
+    "rust", "rusty", "wreck", "junk", "broken", "damaged", "hotrod",
     "formula", "f1", "kart", "gokart", "racetrack", "buggy", "rover",
 }
 
@@ -135,18 +137,22 @@ def vehicle_priority_score(stem, cls):
     """Rank modern sports cars / sedans / SUVs ahead of utility vehicles."""
     tl = stem.lower()
     score = 0
-    if cls == "sedan":
-        score += 100
+    if cls == "tuktuk":
+        score += 120
+    elif cls == "sedan":
+        score += 110
     elif cls == "suv":
-        score += 70
-    elif cls == "pickup":
-        score += 50
+        score += 105
     elif cls == "moto":
-        score += 40
+        score += 95
+    elif cls == "pickup":
+        score += 85
     for kw, pts in (
-        ("supercar", 90), ("sports", 80), ("sport", 75), ("coupe", 70),
-        ("sedan", 65), ("hatchback", 60), ("luxury", 55), ("race", 50),
-        ("suv", 45), ("taxi", 35), ("police", 30), ("pickup", 25),
+        ("tuktuk", 110), ("rickshaw", 105), ("lexus", 95), ("camry", 95),
+        ("prius", 95), ("cruiser", 90), ("hilux", 90), ("toyota", 85),
+        ("suv", 80), ("sedan", 80), ("modern", 75), ("luxury", 75),
+        ("scooter", 75), ("moto", 70), ("pickup", 70), ("coupe", 65),
+        ("hatchback", 60), ("sports", 55), ("sport", 50), ("taxi", 40),
     ):
         if kw in tl:
             score += pts
@@ -533,7 +539,7 @@ def main():
     building_pool = []
     chosen_trees = []
     chosen_nature = []
-    chosen_props = list(ph_props[:8])
+    chosen_props = list(ph_props[:14])
     vehicle_classes = {}
     seen_urls = {r[1] for r in chosen_trees + chosen_nature + chosen_props} | {r[1] for r in chosen_people} | {r[2] for r in vehicle_pool}
 

@@ -1080,18 +1080,28 @@ object OsmLiveClient {
         radiusMeters: Int = 220
     ): LiveAreaResult {
         return try {
-            val ql = "[out:json][timeout:15];(" +
+            val ql = "[out:json][timeout:18];(" +
                 "way[\"building\"](around:$radiusMeters,$lat,$lon);" +
-                "node[\"natural\"=\"tree\"](around:$radiusMeters,$lat,$lon);" +
+                "node[\"natural\"~\"tree|shrub|scrub\"](around:$radiusMeters,$lat,$lon);" +
                 "way[\"natural\"=\"tree_row\"](around:$radiusMeters,$lat,$lon);" +
+                "node[\"highway\"~\"street_lamp|traffic_signals|stop|give_way\"](around:$radiusMeters,$lat,$lon);" +
+                "node[\"power\"=\"pole\"](around:$radiusMeters,$lat,$lon);" +
                 "node[\"shop\"](around:$radiusMeters,$lat,$lon);" +
-                "node[\"amenity\"~\"cafe|fast_food|marketplace|kiosk|restaurant\"](around:$radiusMeters,$lat,$lon);" +
+                "node[\"amenity\"~\"cafe|fast_food|marketplace|kiosk|restaurant|bench\"](around:$radiusMeters,$lat,$lon);" +
                 "node[\"name\"](around:$radiusMeters,$lat,$lon);" +
                 "way[\"name\"][\"amenity\"](around:$radiusMeters,$lat,$lon);" +
                 ");out body geom;"
             val encoded = URLEncoder.encode(ql, "UTF-8")
-            val urlStr = "https://overpass-api.de/api/interpreter?data=$encoded"
-            val body = httpGetText(urlStr, 15000) ?: return LiveAreaResult(emptyList(), emptyList())
+            val endpoints = arrayOf(
+                "https://overpass-api.de/api/interpreter?data=$encoded",
+                "https://overpass.private.coffee/api/interpreter?data=$encoded"
+            )
+            var body: String? = null
+            for (urlStr in endpoints) {
+                body = httpGetText(urlStr, 15000)
+                if (!body.isNullOrBlank()) break
+            }
+            if (body.isNullOrBlank()) return LiveAreaResult(emptyList(), emptyList())
             parseOverpassJson(body, map)
         } catch (_: Exception) {
             LiveAreaResult(emptyList(), emptyList())
@@ -1121,14 +1131,50 @@ object OsmLiveClient {
                     val natTag = tags?.optString("natural")?.lowercase().orEmpty()
                     val shopTagN = tags?.optString("shop")?.lowercase().orEmpty()
                     val amenTagN = tags?.optString("amenity")?.lowercase().orEmpty()
-                    if (natTag == "tree" && streetProps.size < 450) {
+                    val hwTagN = tags?.optString("highway")?.lowercase().orEmpty()
+                    val pwrTagN = tags?.optString("power")?.lowercase().orEmpty()
+                    if (natTag == "tree" && streetProps.size < 550) {
                         map.worldFromLatLon(lat, lon, xz)
                         if (!map.isOnRoad(xz[0], xz[1], 1.6f) && !map.inWater(xz[0], xz[1])) {
                             val yaw = ((el.optLong("id", i.toLong()) % 360L) * 0.0174533f)
                             val sc = 0.85f + ((el.optLong("id", i.toLong()) ushr 3) % 5L) * 0.12f
-                            streetProps.add(LiveStreetProp(PropKind.TREE, xz[0], xz[1], yaw, sc))
+                            val sp = (tags?.optString("species").orEmpty() + " " + tags?.optString("leaf_type").orEmpty()).lowercase()
+                            val tKind = if (sp.contains("palm") || sp.contains("coconut") || sp.contains("borassus")) PropKind.PALM_TREE else PropKind.TREE
+                            streetProps.add(LiveStreetProp(tKind, xz[0], xz[1], yaw, sc))
                         }
-                    } else if ((shopTagN.isNotEmpty() || amenTagN == "cafe" || amenTagN == "fast_food" || amenTagN == "marketplace" || amenTagN == "kiosk") && streetProps.size < 450) {
+                    } else if ((natTag == "shrub" || natTag == "scrub") && streetProps.size < 550) {
+                        map.worldFromLatLon(lat, lon, xz)
+                        if (!map.isOnRoad(xz[0], xz[1], 1.2f) && !map.inWater(xz[0], xz[1])) {
+                            val yaw = ((el.optLong("id", i.toLong()) % 360L) * 0.0174533f)
+                            streetProps.add(LiveStreetProp(PropKind.SHRUB, xz[0], xz[1], yaw, 0.95f))
+                        }
+                    } else if (hwTagN == "street_lamp" && streetProps.size < 550) {
+                        map.worldFromLatLon(lat, lon, xz)
+                        if (!map.isOnRoad(xz[0], xz[1], 0.45f) && !map.inWater(xz[0], xz[1])) {
+                            streetProps.add(LiveStreetProp(PropKind.STREET_LAMP, xz[0], xz[1], 0f, 1.0f))
+                        }
+                    } else if (hwTagN == "traffic_signals" && streetProps.size < 550) {
+                        map.worldFromLatLon(lat, lon, xz)
+                        if (!map.inWater(xz[0], xz[1])) {
+                            streetProps.add(LiveStreetProp(PropKind.TRAFFIC_LIGHT, xz[0], xz[1], 0f, 1.0f))
+                        }
+                    } else if ((hwTagN == "stop" || hwTagN == "give_way") && streetProps.size < 550) {
+                        map.worldFromLatLon(lat, lon, xz)
+                        if (!map.inWater(xz[0], xz[1])) {
+                            streetProps.add(LiveStreetProp(PropKind.ROAD_SIGN, xz[0], xz[1], 0f, 1.0f))
+                        }
+                    } else if (pwrTagN == "pole" && streetProps.size < 550) {
+                        map.worldFromLatLon(lat, lon, xz)
+                        if (!map.isOnRoad(xz[0], xz[1], 0.5f) && !map.inWater(xz[0], xz[1])) {
+                            streetProps.add(LiveStreetProp(PropKind.UTILITY_POLE, xz[0], xz[1], 0f, 1.0f))
+                        }
+                    } else if (amenTagN == "bench" && streetProps.size < 550) {
+                        map.worldFromLatLon(lat, lon, xz)
+                        if (!map.isOnRoad(xz[0], xz[1], 0.5f) && !map.inWater(xz[0], xz[1])) {
+                            val yaw = ((el.optLong("id", i.toLong()) % 360L) * 0.0174533f)
+                            streetProps.add(LiveStreetProp(PropKind.BENCH, xz[0], xz[1], yaw, 1.0f))
+                        }
+                    } else if ((shopTagN.isNotEmpty() || amenTagN == "cafe" || amenTagN == "fast_food" || amenTagN == "marketplace" || amenTagN == "kiosk" || amenTagN == "restaurant") && streetProps.size < 550) {
                         map.worldFromLatLon(lat, lon, xz)
                         if (!map.isOnRoad(xz[0], xz[1], 1.4f) && !map.inWater(xz[0], xz[1])) {
                             val nearRd = FloatArray(3)
