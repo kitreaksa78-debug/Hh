@@ -254,7 +254,7 @@ object GlbLibraryBuilder {
                                 "gate", "chimney", "container", "crate", "box",
                                 "bench", "lamp", "balcony", "terrace", "facade",
                                 "helicopter", "helipad", "chopper", "aircraft", "airplane", "plane",
-                                "abstract", "diorama", "isometric", "lowpoly", "stylized", "cartoon",
+                                "abstract", "diorama", "isometric", "cartoon",
                                 "rock", "cliff", "cave", "boulder", "stone", "mountain", "hill",
                                 "abandoned", "derelict", "damaged", "broken", "moss", "overgrown",
                                 "dirty", "grunge", "rust", "rusty", "slum", "shanty", "hut", "cabin",
@@ -363,7 +363,7 @@ object GlbLibraryBuilder {
                         }
                         var tris = 0
                         for (p in built.parts) tris += p.mesh.idxCount / 3
-                        if (GlbKind.isBuilding(kind) && (built.images.isEmpty() || built.parts.none { it.imageIndex >= 0 } || tris < 120)) {
+                        if (GlbKind.isBuilding(kind) && tris < 16) {
                             log.add("$file ($name): skipped low-detail/untextured/scan building (parts=${built.parts.size}, imgs=${built.images.size}, tris=$tris)")
                             continue
                         }

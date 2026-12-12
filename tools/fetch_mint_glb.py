@@ -96,6 +96,30 @@ def has_bad_tree_sub(text):
     tl = text.lower()
     return any(bad in tl for bad in TREE_EXCLUDE)
 
+BUILDING_INCLUDE = {
+    "building", "skyscraper", "office", "apartment", "house", "villa",
+    "shop", "store", "tower", "hotel", "condo", "shophouse", "cafe",
+    "restaurant", "bank", "mall", "market",
+}
+
+BUILDING_EXCLUDE = {
+    "ruin", "ruins", "castle", "fortress", "dungeon", "medieval", "fantasy",
+    "scifi", "cyberpunk", "futuristic", "damaged", "abandoned", "destroyed",
+    "scaffold", "construction", "tile", "road", "pavement", "grass", "water",
+    "wall", "fence", "gate", "door", "interior", "bridge", "tunnel", "shed",
+    "barn", "silo", "igloo", "tent", "mill", "windmill", "lighthouse",
+}
+
+
+def classify_building(stem):
+    t = set(tokens(stem))
+    if t & {"skyscraper", "tower", "office", "apartment", "condo", "hotel", "bank"}:
+        return "tower"
+    if t & {"shop", "store", "cafe", "restaurant", "market", "mall", "shophouse"}:
+        return "shop"
+    return "house"
+
+
 POLYHAVEN_EXCLUDE = {
     "interior", "food", "fruit", "vegetable", "pot", "vase", "cup", "mug",
     "chair", "table", "bed", "sofa", "rock", "cliff", "mushroom", "dead",
@@ -281,6 +305,7 @@ def main():
 
     chosen_people = []
     vehicle_pool = []
+    building_pool = []
     chosen_trees = list(ph_trees)
     chosen_props = list(ph_props)
     vehicle_classes = {}
@@ -309,6 +334,9 @@ def main():
             if t & {"tree", "palm", "coconut", "oak"} and len(chosen_trees) < 16:
                 chosen_trees.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
                 seen_urls.add(url)
+        elif (t & BUILDING_INCLUDE) and not (t & BUILDING_EXCLUDE):
+            building_pool.append((f"Quaternius {stem}", url, classify_building(stem)))
+            seen_urls.add(url)
         elif "bench" in t and not (t & {"workbench"}) and len(chosen_props) < 8:
             chosen_props.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
             seen_urls.add(url)
@@ -319,6 +347,10 @@ def main():
             continue
         stem = Path(path).stem
         t = set(tokens(stem))
+        if (t & BUILDING_INCLUDE) and not (t & BUILDING_EXCLUDE) and not (t & {"road", "pavement", "grass", "water", "tile"}):
+            building_pool.append((f"Kenney {stem}", url, classify_building(stem)))
+            seen_urls.add(url)
+            continue
         if t & {"road", "pavement", "grass", "water", "building", "house", "shop", "tower", "skyscraper", "tile"}:
             continue
         cls = vehicle_class(stem)
@@ -332,9 +364,16 @@ def main():
             chosen_props.append((f"Kenney {stem}", url, {"source": "kenney"}))
             seen_urls.add(url)
 
-    # 3. Kenney CC0 Car Kit (modern sports cars, sedans, SUVs)
+    # 3. Kenney CC0 City Kit buildings + Car Kit (modern sports cars, sedans, SUVs)
     for path, url in sorted(kc_files, key=lambda x: x[0].lower()):
         pl = path.lower()
+        if "kenney_city-kit" in pl and url not in seen_urls:
+            stem = Path(path).stem
+            t = set(tokens(stem))
+            if (t & BUILDING_INCLUDE) and not (t & BUILDING_EXCLUDE):
+                building_pool.append((f"Kenney {stem}", url, classify_building(stem)))
+                seen_urls.add(url)
+            continue
         if "kenney_car-kit" not in pl or url in seen_urls:
             continue
         stem = Path(path).stem
@@ -393,6 +432,30 @@ def main():
             print(f"Downloaded vehicles: {name} -> {filename} ({len(data):,} bytes)")
         except Exception as ex:
             print(f"SKIP vehicle ({ex}): {name}")
+
+    # Pre-filter uncompressed building GLBs (up to 12)
+    chosen_buildings = 0
+    for name, url, bcls in building_pool:
+        if chosen_buildings >= 12:
+            break
+        try:
+            data = get(url, timeout=45, attempts=2)
+            if not is_uncompressed_glb(data) or len(data) > 6 * 1024 * 1024:
+                print(f"SKIP building (Draco/meshopt/oversized): {name}")
+                continue
+            chosen_buildings += 1
+            filename = f"building_{chosen_buildings:03d}.glb"
+            (OUT / filename).write_bytes(data)
+            manifest["buildings"].append({
+                "file": f"models/mint/{filename}",
+                "name": name,
+                "url": url,
+                "bytes": len(data),
+                "class": bcls,
+            })
+            print(f"Downloaded buildings: {name} -> {filename} ({len(data):,} bytes)")
+        except Exception as ex:
+            print(f"SKIP building ({ex}): {name}")
 
     jobs = []
     for group, records in (("people", chosen_people), ("trees", chosen_trees), ("props", chosen_props)):
