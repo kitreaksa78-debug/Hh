@@ -55,7 +55,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.phnompenh.drive.R
 import com.phnompenh.drive.gl.DriveInputController
 import com.phnompenh.drive.gl.NavSnapshot
-import com.phnompenh.drive.engine.VehicleModel
 import com.phnompenh.drive.gl.PhnomPenhRenderer
 import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
@@ -215,46 +214,6 @@ fun DriveScreen(
                     .fillMaxSize()
                     .testTag("drive_gl_surface")
             )
-
-            if (isReady && errorMessage == null && !showMapSheet) {
-                var selectedVeh by remember { mutableStateOf(VehicleModel.SEDAN) }
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 10.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xAA0C1118))
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val choices = listOf(
-                        Triple(VehicleModel.SEDAN, "ឡាន", 0),
-                        Triple(VehicleModel.MOTO, "ម៉ូតូ", 65),
-                        Triple(VehicleModel.TUKTUK, "កង់បី", 5)
-                    )
-                    for ((mdl, label, variant) in choices) {
-                        val active = selectedVeh == mdl
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (active) Color(0xFFFFC107) else Color.Transparent)
-                                .clickable {
-                                    selectedVeh = mdl
-                                    renderer.switchPlayerVehicle(mdl, variant)
-                                }
-                                .padding(horizontal = 12.dp, vertical = 5.dp)
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (active) Color(0xFF11161E) else Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            }
 
             if (isReady && errorMessage == null && showMapSheet) {
                 GoogleMapRouteSheet(

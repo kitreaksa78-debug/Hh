@@ -433,10 +433,10 @@ def main():
         except Exception as ex:
             print(f"SKIP vehicle ({ex}): {name}")
 
-    # Pre-filter uncompressed building GLBs (up to 12)
+    # Skip external building GLBs (medieval/low-detail); Kotlin WorldGeometryBuilder renders Phnom Penh buildings
     chosen_buildings = 0
-    for name, url, bcls in building_pool:
-        if chosen_buildings >= 12:
+    for name, url, bcls in []:
+        if chosen_buildings >= 0:
             break
         try:
             data = get(url, timeout=45, attempts=2)
