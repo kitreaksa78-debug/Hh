@@ -39,7 +39,11 @@ internal class FloatVec(initialCap: Int = 256) {
     private fun ensure(extra: Int) {
         val req = size + extra
         if (req > data.size) {
-            val grow = if (data.size >= 2_097_152) data.size + (data.size ushr 1) else data.size * 2
+            val grow = when {
+                data.size >= 16_777_216 -> data.size + 4_194_304
+                data.size >= 2_097_152 -> data.size + (data.size ushr 1)
+                else -> data.size * 2
+            }
             data = data.copyOf(max(req, max(256, grow)))
         }
     }
@@ -2048,20 +2052,29 @@ internal object WorldGeometryBuilder {
                 var ti = 0
                 while (ti + 2 < tris.size) {
                     val i0 = tris.data[ti]; val i1 = tris.data[ti + 1]; val i2 = tris.data[ti + 2]
-                    // Floor (facing up)
-                    for (cIdx in intArrayOf(i0, i1, i2)) {
-                        val vx = ix.data[cIdx]; val vz = iz.data[cIdx]
-                        val ux = clampf((vx - minBx) / spanXInt, 0f, 1f)
-                        val vzN = clampf((vz - minBz) / spanZInt, 0f, 1f)
-                        mesh.push8(vx, floorY, vz, iu0 + ux * idu, iv0 + vzN * idv, 0.92f * floorCol.x, 0.92f * floorCol.y, 0.92f * floorCol.z)
-                    }
+                    // Floor (facing up) - zero-alloc direct push
+                    val fx0 = ix.data[i0]; val fz0 = iz.data[i0]
+                    val fx1 = ix.data[i1]; val fz1 = iz.data[i1]
+                    val fx2 = ix.data[i2]; val fz2 = iz.data[i2]
+                    val uA = iu0 + clampf((fx0 - minBx) / spanXInt, 0f, 1f) * idu
+                    val vA = iv0 + clampf((fz0 - minBz) / spanZInt, 0f, 1f) * idv
+                    val uB = iu0 + clampf((fx1 - minBx) / spanXInt, 0f, 1f) * idu
+                    val vB = iv0 + clampf((fz1 - minBz) / spanZInt, 0f, 1f) * idv
+                    val uC = iu0 + clampf((fx2 - minBx) / spanXInt, 0f, 1f) * idu
+                    val vC = iv0 + clampf((fz2 - minBz) / spanZInt, 0f, 1f) * idv
+                    mesh.tri8(
+                        fx0, floorY, fz0, uA, vA,
+                        fx1, floorY, fz1, uB, vB,
+                        fx2, floorY, fz2, uC, vC,
+                        0.92f * floorCol.x, 0.92f * floorCol.y, 0.92f * floorCol.z
+                    )
                     // Ceiling (reversed winding facing down)
-                    for (cIdx in intArrayOf(i0, i2, i1)) {
-                        val vx = ix.data[cIdx]; val vz = iz.data[cIdx]
-                        val ux = clampf((vx - minBx) / spanXInt, 0f, 1f)
-                        val vzN = clampf((vz - minBz) / spanZInt, 0f, 1f)
-                        mesh.push8(vx, ceilY, vz, iu0 + ux * idu, iv0 + vzN * idv, 0.95f * ceilCol.x, 0.95f * ceilCol.y, 0.95f * ceilCol.z)
-                    }
+                    mesh.tri8(
+                        fx0, ceilY, fz0, uA, vA,
+                        fx2, ceilY, fz2, uC, vC,
+                        fx1, ceilY, fz1, uB, vB,
+                        0.95f * ceilCol.x, 0.95f * ceilCol.y, 0.95f * ceilCol.z
+                    )
                     ti += 3
                 }
 

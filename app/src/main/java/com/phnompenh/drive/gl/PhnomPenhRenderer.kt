@@ -20,6 +20,7 @@ import com.phnompenh.drive.engine.GlbLibraryBuilder
 import com.phnompenh.drive.engine.InputState
 import com.phnompenh.drive.engine.LandmarkLibrary
 import com.phnompenh.drive.engine.LiveBuildingFootprint
+import com.phnompenh.drive.engine.LiveStreetProp
 import com.phnompenh.drive.engine.OsmLiveClient
 import com.phnompenh.drive.engine.M4
 import com.phnompenh.drive.engine.MapData
@@ -658,6 +659,30 @@ class PhnomPenhRenderer(
         }
     }
 
+    private fun injectLiveStreetProps(props: List<LiveStreetProp>) {
+        if (props.isEmpty()) return
+        game.postAction {
+            for (p in props) {
+                var dup = false
+                for (i in propInstances.indices) {
+                    val ex = propInstances[i]
+                    if (ex.kind == p.kind) {
+                        val dx = ex.pos.x - p.wx
+                        val dz = ex.pos.z - p.wz
+                        if (dx * dx + dz * dz < 16f) {
+                            dup = true
+                            break
+                        }
+                    }
+                }
+                if (!dup && propInstances.size < 22_000) {
+                    val py = game.map.terrainY(p.wx, p.wz)
+                    propInstances.add(PropInstance(p.kind, com.phnompenh.drive.engine.V3(p.wx, py, p.wz), p.yaw, p.scale))
+                }
+            }
+        }
+    }
+
     private fun maybeStreamLiveOsm() {
         if (!ready || osmStreaming) return
         val now = System.nanoTime()
@@ -678,6 +703,9 @@ class PhnomPenhRenderer(
                 val res = OsmLiveClient.fetchLiveBuildingsAround(lat, lon, game.map, radiusMeters = 420)
                 if (res.footprints.isNotEmpty()) {
                     injectLiveBuildings(res.footprints, null)
+                }
+                if (res.streetProps.isNotEmpty()) {
+                    injectLiveStreetProps(res.streetProps)
                 }
             } catch (_: Exception) {
             } finally {
@@ -1099,6 +1127,7 @@ class PhnomPenhRenderer(
             }
             2 -> {
                 try {
+                    System.gc()
                     if (roadVbo == 0) {
                         val sb = WorldGeometryBuilder.buildStaticGeometry(game, upload, minimapVbo)
                         roadVbo = sb.roadVbo
@@ -1672,7 +1701,8 @@ class PhnomPenhRenderer(
                 when {
                     m.kind == GlbKind.PERSON -> {
                         glbPeople.add(gpu)
-                        glbPeopleSrc.add(m)
+                        // Textures are already uploaded to GL; drop raw image byte arrays from CPU heap to prevent OOM
+                        glbPeopleSrc.add(GlbBuiltModel(m.kind, m.file, m.name, m.parts, emptyList(), m.width, m.height, m.length))
                     }
                     m.kind == GlbKind.TREE -> glbTrees.add(gpu)
                     m.kind == GlbKind.PALM -> glbPalms.add(gpu)

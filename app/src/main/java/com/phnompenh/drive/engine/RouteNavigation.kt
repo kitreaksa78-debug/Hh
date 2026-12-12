@@ -996,9 +996,18 @@ object GoogleMapsApiClient {
     }
 }
 
+data class LiveStreetProp(
+    val kind: Int,
+    val wx: Float,
+    val wz: Float,
+    val yaw: Float,
+    val scale: Float
+)
+
 data class LiveAreaResult(
     val footprints: List<LiveBuildingFootprint>,
-    val places: List<PlaceEntry>
+    val places: List<PlaceEntry>,
+    val streetProps: List<LiveStreetProp> = emptyList()
 )
 
 object OsmLiveClient {
@@ -1073,6 +1082,9 @@ object OsmLiveClient {
         return try {
             val ql = "[out:json][timeout:15];(" +
                 "way[\"building\"](around:$radiusMeters,$lat,$lon);" +
+                "node[\"natural\"=\"tree\"](around:$radiusMeters,$lat,$lon);" +
+                "node[\"shop\"](around:$radiusMeters,$lat,$lon);" +
+                "node[\"amenity\"~\"cafe|fast_food|marketplace|kiosk\"](around:$radiusMeters,$lat,$lon);" +
                 "node[\"name\"](around:$radiusMeters,$lat,$lon);" +
                 "way[\"name\"][\"amenity\"](around:$radiusMeters,$lat,$lon);" +
                 ");out body geom;"
@@ -1091,6 +1103,7 @@ object OsmLiveClient {
             val elements = root.optJSONArray("elements") ?: return LiveAreaResult(emptyList(), emptyList())
             val footprints = ArrayList<LiveBuildingFootprint>(min(2500, elements.length()))
             val places = ArrayList<PlaceEntry>(64)
+            val streetProps = ArrayList<LiveStreetProp>(128)
             val xz = FloatArray(2)
             val seenPlaces = HashSet<String>()
 
@@ -1101,10 +1114,28 @@ object OsmLiveClient {
                 val elName = tags?.optString("name")?.trim().orEmpty()
 
                 if (type == "node") {
-                    if (elName.isEmpty()) continue
                     val lat = el.optDouble("lat", Double.NaN)
                     val lon = el.optDouble("lon", Double.NaN)
                     if (!lat.isFinite() || !lon.isFinite()) continue
+                    val natTag = tags?.optString("natural")?.lowercase().orEmpty()
+                    val shopTagN = tags?.optString("shop")?.lowercase().orEmpty()
+                    val amenTagN = tags?.optString("amenity")?.lowercase().orEmpty()
+                    if (natTag == "tree" && streetProps.size < 450) {
+                        map.worldFromLatLon(lat, lon, xz)
+                        if (!map.isOnRoad(xz[0], xz[1], 1.6f) && !map.inWater(xz[0], xz[1])) {
+                            val yaw = ((el.optLong("id", i.toLong()) % 360L) * 0.0174533f)
+                            val sc = 0.85f + ((el.optLong("id", i.toLong()) ushr 3) % 5L) * 0.12f
+                            streetProps.add(LiveStreetProp(PropKind.TREE, xz[0], xz[1], yaw, sc))
+                        }
+                    } else if ((shopTagN.isNotEmpty() || amenTagN == "cafe" || amenTagN == "fast_food" || amenTagN == "marketplace" || amenTagN == "kiosk") && streetProps.size < 450) {
+                        map.worldFromLatLon(lat, lon, xz)
+                        if (!map.isOnRoad(xz[0], xz[1], 1.4f) && !map.inWater(xz[0], xz[1])) {
+                            val nearRd = FloatArray(3)
+                            val yaw = if (map.nearestRoadPoint(xz[0], xz[1], 24f, nearRd)) nearRd[2] else 0f
+                            streetProps.add(LiveStreetProp(PropKind.KHMER_STALL, xz[0], xz[1], yaw, 1.0f))
+                        }
+                    }
+                    if (elName.isEmpty()) continue
                     val key = elName.lowercase()
                     if (!seenPlaces.add(key)) continue
                     map.worldFromLatLon(lat, lon, xz)
@@ -1227,7 +1258,7 @@ object OsmLiveClient {
                     )
                 }
             }
-            LiveAreaResult(footprints, places)
+            LiveAreaResult(footprints, places, streetProps)
         } catch (_: Exception) {
             LiveAreaResult(emptyList(), emptyList())
         }
