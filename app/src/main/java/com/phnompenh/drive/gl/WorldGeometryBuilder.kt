@@ -326,7 +326,11 @@ internal object WorldGeometryBuilder {
         // First pass: collect road segments and count grid entries
         for (ri in map.roads.indices) {
             val rd = map.roads[ri]
-            val half = map.roadWidth(rd.cls) * 0.5f
+            val half = if (rd.cls < RoadClass.FOOT && rd.lanes in 1..8) {
+                clampf(rd.lanes * 1.75f, 2.2f, 15.0f)
+            } else {
+                map.roadWidth(rd.cls) * 0.5f
+            }
             for (k in 0 until rd.ptCount - 1) {
                 val i0 = rd.firstPt + k
                 val i1 = i0 + 1
@@ -407,7 +411,11 @@ internal object WorldGeometryBuilder {
                 }
                 if (bridgeLen >= 20f) continue
             }
-            val half = map.roadWidth(rd.cls) * 0.5f
+            val half = if (rd.cls < RoadClass.FOOT && rd.lanes in 1..8) {
+                clampf(rd.lanes * 1.75f, 2.2f, 15.0f)
+            } else {
+                map.roadWidth(rd.cls) * 0.5f
+            }
             val tint = roadTint(rd.cls)
             val y = (if (rd.cls >= RoadClass.FOOT) 0.056f else 0.044f + (RoadClass.FOOT - min(rd.cls, RoadClass.FOOT)) * 0.0080f) + (ri % 13) * 0.0004f
 

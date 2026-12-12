@@ -273,8 +273,18 @@ def main():
             try:
                 lanes = max(1, min(8, int(str(tags.get("lanes", "")).split(";")[0])))
             except ValueError:
-                lanes = 4 if cls <= 1 else (3 if cls == 2 else 2)
-            flags = 1 if tags.get("bridge") in ("yes", "viaduct", "true") else 0
+                try:
+                    w_m = float(str(tags.get("width", "")).lower().replace("m", "").strip())
+                    lanes = max(1, min(8, int(round(w_m / 3.5))))
+                except ValueError:
+                    lanes = 4 if cls <= 1 else (3 if cls == 2 else 2)
+            btag = str(tags.get("bridge") or "").strip().lower()
+            try:
+                layer_v = int(str(tags.get("layer") or "0").split(";")[0])
+            except ValueError:
+                layer_v = 0
+            ttag = str(tags.get("tunnel") or "").strip().lower()
+            flags = 1 if ((btag not in ("", "no", "false")) or (layer_v >= 1 and ttag not in ("yes", "true"))) else 0
             first_pt = len(road_pts)
             for wx, wz in pts:
                 road_pts.append((wx, wz))

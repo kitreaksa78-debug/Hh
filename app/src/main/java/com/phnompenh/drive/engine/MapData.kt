@@ -529,7 +529,7 @@ class MapData {
 
             val yStart = terrainY(roadPtsX[rd.firstPt], roadPtsZ[rd.firstPt])
             val yEnd = terrainY(roadPtsX[rd.firstPt + rd.ptCount - 1], roadPtsZ[rd.firstPt + rd.ptCount - 1])
-            val deckPeak = max(yStart, yEnd) + 3.20f
+            val deckPeak = max(yStart, yEnd) + (if (totalLen >= 35f) 4.60f else 3.20f)
 
             fun heightAtS(s: Float): Float {
                 val base = lerpf(yStart, yEnd, clampf(s / max(0.5f, totalLen), 0f, 1f))
