@@ -192,6 +192,71 @@ TREE_EXCLUDE = (
     "bamboo", "stalk", "cane", "reed", "banyan", "umbrella", "blob", "sphere", "ball"
 )
 
+
+def fetch_github_glb_tree(owner, repo):
+    """Discover .glb files in a public GitHub repo via Git Trees API (safe fallback on error)."""
+    for branch in ("main", "master"):
+        api_url = f"https://api.github.com/repos/{owner}/{repo}/git/trees/{branch}?recursive=1"
+        try:
+            data = json.loads(get(api_url, timeout=30, attempts=2).decode("utf-8"))
+            tree = data.get("tree") or []
+            out = []
+            for item in tree:
+                path = item.get("path") or ""
+                if item.get("type") == "blob" and path.lower().endswith(".glb"):
+                    raw_url = f"https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{path}"
+                    out.append((path, raw_url))
+            if out:
+                print(f"GitHub CC0 source {owner}/{repo}@{branch}: found {len(out)} GLBs")
+                return out
+        except Exception as exc:
+            print(f"Optional GitHub source {owner}/{repo}@{branch} skipped: {exc}", file=sys.stderr)
+    return []
+
+
+def collect_extra_cc0_models():
+    """Fetch curated CC0 GLB records from Quaternius & Kenney alongside Mint."""
+    extra_vehicles = []
+    extra_trees = []
+    extra_benches = []
+
+    # 1. Quaternius CC0 showcase (public/glb/<pack>/<model>.glb)
+    q_files = fetch_github_glb_tree("trebeljahr", "quaternius-showcase")
+    for path, url in q_files:
+        pl = path.lower()
+        if not pl.startswith("public/glb/"):
+            continue
+        stem = Path(path).stem
+        t = set(tokens(stem + " " + path.split("/")[2]))
+        if t & {"tank", "spaceship", "mech", "dino", "dinosaur", "animal", "zombie", "monster", "skeleton", "dungeon", "scifi", "medieval", "weapon", "sword", "gun", "wheel", "tire"}:
+            continue
+        if any(k in pl for k in ("vehicle", "car", "transport", "city")) and not (t & VEHICLE_EXCLUDE):
+            cls = vehicle_class(stem)
+            if cls in VEHICLE_CLASS_ORDER:
+                extra_vehicles.append((f"Quaternius {stem}", url, {"source": "quaternius"}, cls))
+        elif any(k in pl for k in ("nature", "tree", "forest", "plant")) and not (t & set(TREE_EXCLUDE)):
+            if t & {"tree", "palm", "coconut", "oak"}:
+                extra_trees.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
+        elif "bench" in t and not (t & {"workbench"}):
+            extra_benches.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
+
+    # 2. Kenney CC0 Starter-Kit-City-Builder (models/*.glb)
+    k_files = fetch_github_glb_tree("KenneyNL", "Starter-Kit-City-Builder")
+    for path, url in k_files:
+        stem = Path(path).stem
+        t = set(tokens(stem))
+        if t & {"road", "pavement", "grass", "water", "building", "house", "shop", "tower", "skyscraper", "tile"}:
+            continue
+        cls = vehicle_class(stem)
+        if cls in VEHICLE_CLASS_ORDER and not (t & VEHICLE_EXCLUDE):
+            extra_vehicles.append((f"Kenney {stem}", url, {"source": "kenney"}, cls))
+        elif t & {"tree", "palm"} and not (t & set(TREE_EXCLUDE)):
+            extra_trees.append((f"Kenney {stem}", url, {"source": "kenney"}))
+        elif "bench" in t:
+            extra_benches.append((f"Kenney {stem}", url, {"source": "kenney"}))
+
+    return extra_vehicles, extra_trees, extra_benches
+
 def main():
     catalog = None
     errors = []
@@ -460,6 +525,30 @@ def main():
     chosen_vehicles = (sport_pool[:1] if sport_pool else (modern_sedans[:1] if modern_sedans else ranked_vehicles[:1]))
     for rec in chosen_vehicles:
         vehicle_classes[rec[1]] = "sedan"
+
+    # Enrich with curated lightweight CC0 vehicles, trees & benches from Quaternius & Kenney
+    q_vehicles, q_trees, q_benches = collect_extra_cc0_models()
+    seen_extra_urls = {r[1] for r in chosen_vehicles}
+    extra_caps = {"sedan": 2, "suv": 2, "pickup": 1, "moto": 2, "bus": 1, "truck": 1}
+    extra_counts = {k: 0 for k in extra_caps}
+    for name, url, raw, cls in q_vehicles:
+        if url in seen_extra_urls:
+            continue
+        if cls in extra_caps and extra_counts[cls] < extra_caps[cls]:
+            chosen_vehicles.append((name, url, raw))
+            vehicle_classes[url] = cls
+            seen_extra_urls.add(url)
+            extra_counts[cls] += 1
+    seen_tree_urls = {r[1] for r in chosen_trees}
+    for rec in q_trees[:8]:
+        if rec[1] not in seen_tree_urls:
+            chosen_trees.append(rec)
+            seen_tree_urls.add(rec[1])
+    seen_prop_urls = {r[1] for r in chosen_props}
+    for rec in q_benches[:4]:
+        if rec[1] not in seen_prop_urls:
+            chosen_props.append(rec)
+            seen_prop_urls.add(rec[1])
 
     manifest = {"source": "Mint public CC0 catalog", "license": "Check each model page/license before redistribution",
                 "people": [], "vehicles": [], "trees": [], "buildings": [], "props": []}
