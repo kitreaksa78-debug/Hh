@@ -23,6 +23,8 @@ import com.phnompenh.drive.engine.LiveBuildingFootprint
 import com.phnompenh.drive.engine.M4
 import com.phnompenh.drive.engine.MapData
 import com.phnompenh.drive.engine.NativeEngine
+import com.phnompenh.drive.engine.Materials
+import com.phnompenh.drive.engine.MeshBuilder
 import com.phnompenh.drive.engine.MeshData
 import com.phnompenh.drive.engine.MeshLODLevel
 import com.phnompenh.drive.engine.PlaceCatalog
@@ -47,6 +49,7 @@ import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -2000,10 +2003,11 @@ class PhnomPenhRenderer(
         envLib.populateFromMap(game.map, propInstances, powerLines, bridges)
         uploadGpuMesh(powerLines, powerLinesGpu)
         uploadGpuMesh(bridges, bridgesGpu)
-        val ubMb = MeshBuilder()
+        val ubData = MeshData()
+        val ubMb = MeshBuilder(ubData)
         ubMb.setMaterial(Materials.concrete(V3(1f, 1f, 1f)))
         ubMb.addBox(V3(), V3(1f, 1f, 1f))
-        uploadGpuMesh(ubMb.build(), unitBoxGpu)
+        uploadGpuMesh(ubData, unitBoxGpu)
         glbBuildingPlacements.clear()
         if (glbBuildings.isNotEmpty()) {
             val pxTmp = FloatVec(64)
