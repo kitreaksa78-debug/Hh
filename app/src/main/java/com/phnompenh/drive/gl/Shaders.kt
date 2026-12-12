@@ -129,20 +129,20 @@ void main() {
   float sh = mix(1.0, sampleTexShadow(vShadowCoord), 1.0 - uNight * 0.85);
 
   vec3 skyAmb = mix(vec3(0.36, 0.52, 0.76), vec3(0.06, 0.08, 0.14), uNight);
-  vec3 sunLight = uDayColor * (0.48 + 0.94 * NdotL) * sh;
-  float baseAO = (vUV.x >= 0.0) ? mix(0.72, 1.0, smoothstep(0.0, 2.2, vWorld.y)) : 1.0;
+  vec3 sunLight = uDayColor * (0.46 + 0.96 * NdotL) * sh;
+  float baseAO = (vUV.x >= 0.0) ? mix(0.64, 1.0, smoothstep(0.0, 2.8, vWorld.y)) : 1.0;
   c = c * (sunLight + skyAmb * 0.34) * baseAO;
 
   vec3 H = normalize(V + L);
   if (isRoadSurface) {
-    float spec = pow(max(dot(N, H), 0.0), mix(20.0, 56.0, 1.0 - wallRough)) * (1.0 - uNight) * sh;
-    float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0) * 0.08 * (1.0 - uNight);
-    c += uDayColor * spec * 0.26 + mix(vec3(0.55, 0.65, 0.78), vec3(0.06, 0.08, 0.12), uNight) * fres;
+    float spec = pow(max(dot(N, H), 0.0), mix(22.0, 62.0, 1.0 - wallRough)) * (1.0 - uNight) * sh;
+    float fres = pow(1.0 - max(dot(N, V), 0.0), 3.8) * 0.11 * (1.0 - uNight);
+    c += uDayColor * spec * 0.30 + mix(vec3(0.55, 0.65, 0.78), vec3(0.06, 0.08, 0.12), uNight) * fres;
   } else if (winMask > 0.20) {
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
-    float winSpec = pow(max(dot(N, H), 0.0), 84.0) * sh;
-    vec3 skyRefl = mix(vec3(0.52, 0.78, 1.00), vec3(0.10, 0.14, 0.24), uNight);
-    c += (skyRefl * fresnel * 0.56 + uDayColor * winSpec * 0.44) * winMask;
+    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+    float winSpec = pow(max(dot(N, H), 0.0), 96.0) * sh;
+    vec3 skyRefl = mix(vec3(0.56, 0.82, 1.00), vec3(0.10, 0.15, 0.26), uNight);
+    c += (skyRefl * fresnel * 0.68 + uDayColor * winSpec * 0.52) * winMask;
   }
 
   float lampGrid = smoothstep(0.65, 1.0, sin(vWorld.x * 0.22) * sin(vWorld.z * 0.22));

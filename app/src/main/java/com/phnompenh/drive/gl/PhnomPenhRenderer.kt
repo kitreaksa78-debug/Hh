@@ -1617,17 +1617,7 @@ class PhnomPenhRenderer(
                     m.kind == GlbKind.PARK_PROP -> glbParkProps.add(gpu)
                     m.kind == GlbKind.BOAT -> glbBoats.add(gpu)
                     GlbKind.isBuilding(m.kind) -> {
-                        val bIdx = glbBuildings.size
-                        glbBuildings.add(gpu)
-                        when (m.kind) {
-                            GlbKind.HOUSE -> glbHouseIds.add(bIdx)
-                            GlbKind.SHOP -> glbShopIds.add(bIdx)
-                            GlbKind.TOWER -> glbTowerIds.add(bIdx)
-                            else -> {
-                                glbHouseIds.add(bIdx)
-                                glbShopIds.add(bIdx)
-                            }
-                        }
+                        // Use exact 1:1 OSM polygon footprints from WorldGeometryBuilder for buildings/houses
                     }
                     m.kind in 0 until VehicleModel.COUNT -> {
                         glbVehicles[m.kind].add(gpu)

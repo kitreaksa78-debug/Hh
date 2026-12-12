@@ -366,12 +366,12 @@ def fetch_polyhaven_candidates():
                 continue
             if (t & {"tree", "palm"}) and not has_bad_tree_sub(f"{aid} {name} {cats} {tags}"):
                 trees.append((f"PolyHaven {name}", f"polyhaven://{aid}", {"source": "polyhaven", "aid": aid}))
-            elif t & {"bench", "streetlight", "lamppost", "fountain", "planter"}:
+            elif t & {"bench", "streetlight", "lamppost", "fountain", "planter", "bollard", "hydrant", "trash_bin", "mailbox", "signpost"}:
                 props.append((f"PolyHaven {name}", f"polyhaven://{aid}", {"source": "polyhaven", "aid": aid}))
         print(f"Poly Haven CC0 API: {len(trees)} tree candidates, {len(props)} prop candidates")
     except Exception as exc:
         print(f"Poly Haven API skipped: {exc}", file=sys.stderr)
-    return trees[:6], props[:4]
+    return trees[:10], props[:10]
 
 
 def fetch_github_glb_tree(owner, repo):
@@ -523,36 +523,7 @@ def main():
         except Exception as ex:
             print(f"SKIP vehicle ({ex}): {name}")
 
-    # Pre-filter uncompressed modern Kenney City Kit building GLBs (up to 18 distinct models)
-    chosen_buildings = 0
-    seen_bnames = set()
-    for name, url, bcls in building_pool:
-        if chosen_buildings >= 24:
-            break
-        bkey = name.lower()
-        if bkey in seen_bnames:
-            continue
-            break
-        try:
-            data = get(url, timeout=45, attempts=2)
-            if not is_uncompressed_glb(data) or not has_rich_appearance(data) or len(data) > 6 * 1024 * 1024:
-                print(f"SKIP building (Draco/meshopt/oversized): {name}")
-                continue
-            data = embed_glb_external_images(data, url)
-            seen_bnames.add(bkey)
-            chosen_buildings += 1
-            filename = f"building_{chosen_buildings:03d}.glb"
-            (OUT / filename).write_bytes(data)
-            manifest["buildings"].append({
-                "file": f"models/mint/{filename}",
-                "name": name,
-                "url": url,
-                "bytes": len(data),
-                "class": bcls,
-            })
-            print(f"Downloaded buildings: {name} -> {filename} ({len(data):,} bytes)")
-        except Exception as ex:
-            print(f"SKIP building ({ex}): {name}")
+    # Buildings use exact 1:1 OSM polygon footprints in WorldGeometryBuilder for map accuracy
 
     jobs = []
     for group, records in (("people", chosen_people), ("trees", chosen_trees), ("props", chosen_props)):
