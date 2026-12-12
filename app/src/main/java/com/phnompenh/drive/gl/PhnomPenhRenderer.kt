@@ -486,6 +486,10 @@ class PhnomPenhRenderer(
     private val glbBenches = ArrayList<GlbGpuModel>()
     private val glbLamps = ArrayList<GlbGpuModel>()
     private val glbParkProps = ArrayList<GlbGpuModel>()
+    private val glbShrubs = ArrayList<GlbGpuModel>()
+    private val glbGrass = ArrayList<GlbGpuModel>()
+    private val glbFlowers = ArrayList<GlbGpuModel>()
+    private val glbRocks = ArrayList<GlbGpuModel>()
     private val glbBoats = ArrayList<GlbGpuModel>()
     private val vehDynTmp = FloatArray(3)
     private class GlbBuildingPlacement(
@@ -747,7 +751,7 @@ class PhnomPenhRenderer(
         envPopulated = false
         propInstances.clear()
         vehGpu.clear()
-        glbPeople.clear(); glbPeopleSrc.clear(); glbTrees.clear(); glbPalms.clear(); glbBenches.clear(); glbLamps.clear(); glbParkProps.clear(); glbBoats.clear()
+        glbPeople.clear(); glbPeopleSrc.clear(); glbTrees.clear(); glbPalms.clear(); glbBenches.clear(); glbLamps.clear(); glbParkProps.clear(); glbShrubs.clear(); glbGrass.clear(); glbFlowers.clear(); glbRocks.clear(); glbBoats.clear()
         glbBuildings.clear(); glbHouseIds.clear(); glbShopIds.clear(); glbTowerIds.clear(); glbBuildingPlacements.clear()
         for (l in glbVehicles) l.clear()
         glbVehicleTotal = 0
@@ -1637,6 +1641,10 @@ class PhnomPenhRenderer(
                     m.kind == GlbKind.PALM -> glbPalms.add(gpu)
                     m.kind == GlbKind.BENCH -> glbBenches.add(gpu)
                     m.kind == GlbKind.LAMP -> glbLamps.add(gpu)
+                    m.kind == GlbKind.SHRUB -> glbShrubs.add(gpu)
+                    m.kind == GlbKind.GRASS -> glbGrass.add(gpu)
+                    m.kind == GlbKind.FLOWER -> glbFlowers.add(gpu)
+                    m.kind == GlbKind.ROCK -> glbRocks.add(gpu)
                     m.kind == GlbKind.PARK_PROP -> glbParkProps.add(gpu)
                     m.kind == GlbKind.BOAT -> glbBoats.add(gpu)
                     GlbKind.isBuilding(m.kind) -> {
@@ -2382,7 +2390,27 @@ class PhnomPenhRenderer(
                     continue
                 }
             }
-            // Keep PropKind.SHRUB as lush green bushes so sidewalks/parks stay clean
+            if (p.kind == PropKind.SHRUB && glbShrubs.isNotEmpty() && dist2 <= 115f * 115f) {
+                val sg = pickGlb(glbShrubs, i)
+                if (sg != null) {
+                    val sm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                    drawGlbModel(sg, sm, vp)
+                    continue
+                }
+            }
+            if (p.kind == PropKind.GRASS_TUFT && dist2 <= 75f * 75f) {
+                val gg = when {
+                    i % 9 == 0 && glbRocks.isNotEmpty() -> pickGlb(glbRocks, i)
+                    i % 5 == 0 && glbFlowers.isNotEmpty() -> pickGlb(glbFlowers, i)
+                    glbGrass.isNotEmpty() -> pickGlb(glbGrass, i)
+                    else -> null
+                }
+                if (gg != null) {
+                    val gm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                    drawGlbModel(gg, gm, vp)
+                    continue
+                }
+            }
             val lod = envLib.getProp(p.kind).selectLOD(dist)
             val model = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
             if (p.kind == PropKind.TREE && foliageTex != 0) {

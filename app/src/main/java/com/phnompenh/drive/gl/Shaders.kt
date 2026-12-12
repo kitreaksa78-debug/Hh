@@ -607,7 +607,7 @@ void main() {
     }
   } else if (uAlbedoMode > 2.5) {
     vec4 texS = texture(uAlbedoTex, vUV);
-    if (uAlbedoMode > 4.5 && texS.a < 0.5) discard;
+    if (uAlbedoMode > 4.5 && texS.a < 0.35) discard;
     vec3 texCol = ((uAlbedoMode > 3.5) ? pow(texS.rgb, vec3(2.2)) : texS.rgb) * vColor;
     if (uUsePaint > 1.5) {
       float lum = dot(texCol, vec3(0.299, 0.587, 0.114));
@@ -647,7 +647,7 @@ void main() {
   float aSat = max(albedo.r, max(albedo.g, albedo.b)) - min(albedo.r, min(albedo.g, albedo.b));
   bool isCarGlass = isVeh && (
       (uAlbedoMode < 2.5 && rough < 0.14 && metal < 0.60 && aLum < 0.34) ||
-      (uAlbedoMode >= 2.5 && rough < 0.42 && metal < 0.65 && aSat < 0.18 && aLum > 0.025 && aLum < 0.34 && (abs(N.y) > 0.12 || aLum > 0.06))
+      (uAlbedoMode >= 2.5 && rough < 0.52 && metal < 0.65 && aSat < 0.24 && aLum > 0.03 && aLum < 0.72 && albedo.b >= albedo.r * 0.94 && (abs(N.y) > 0.14 || (aLum > 0.12 && vWorld.y > 0.55)))
   );
   if (isCarGlass) {
     albedo = mix(albedo, vec3(0.015, 0.028, 0.048), 0.85);
@@ -687,6 +687,11 @@ void main() {
               + env * envWeight) * aoFinal + uDayColor * coatSpec;
 
   vec3 col = amb + Lo * 1.08 + albedo * emissive * (0.35 + 0.85 * uNight);
+  bool isFoliage = !isVeh && (uAlbedoMode > 3.5 && metal < 0.15 && (albedo.g > albedo.r * 1.04 || uAlbedoMode > 4.5));
+  if (isFoliage) {
+    float sss = (0.35 + 0.65 * pow(max(dot(-V, L), 0.0), 2.2)) * (1.0 - uNight * 0.85);
+    col += albedo * uDayColor * sss * 0.48;
+  }
   if (uUsePaint < -0.5 && abs(N.y) < 0.45 && vWorld.y > 0.9) {
     vec2 wGrid = vec2((vWorld.x + vWorld.z) * 0.42, vWorld.y * 0.34);
     vec2 wCell = floor(wGrid);

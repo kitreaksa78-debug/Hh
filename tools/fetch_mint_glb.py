@@ -525,19 +525,28 @@ def main():
                 if len(chosen_trees) < 24:
                     chosen_trees.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
                     seen_urls.add(url)
-        elif "bench" in t and not (t & {"workbench"}) and len(chosen_props) < 8:
-            chosen_props.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
+        elif "bench" in t and not (t & {"workbench"}) and len(chosen_props) < 28:
+            chosen_props.append((f"Quaternius {stem}", url, {"source": "quaternius", "class": "bench"}))
+            seen_urls.add(url)
+        elif (t & {"bush", "shrub", "fern", "grass", "flower", "petal", "clover", "rock", "stone", "pebble"}) and not (t & {"icosphere", "sphere", "dead", "stump", "mushroom", "crystal", "snow", "winter"}) and len(chosen_props) < 28:
+            p_cls = "shrub" if (t & {"bush", "shrub"}) else ("flower" if (t & {"flower", "petal"}) else ("rock" if (t & {"rock", "stone", "pebble"}) else "grass"))
+            chosen_props.append((f"Quaternius {stem}", url, {"source": "quaternius", "class": p_cls}))
             seen_urls.add(url)
 
-    # 1b. Quaternius Ultimate Stylized Nature Pack (CommonTree, BirchTree, MapleTree, Willow, Palm)
+    # 1b. Quaternius Ultimate Stylized Nature Pack (Trees + Bushes, Grass, Flowers, Rocks)
     for path, url in sorted(qn_files + qn2_files, key=lambda x: x[0].lower()):
-        if url in seen_urls or len(chosen_trees) >= 24:
+        if url in seen_urls:
             continue
         pl = path.lower()
         stem = Path(path).stem
         sl = stem.lower()
-        if any(k in sl for k in ("commontree", "birchtree", "mapletree", "willow", "palmtree", "oak", "tree")) and not has_bad_tree_sub(pl):
+        t = set(tokens(stem))
+        if len(chosen_trees) < 24 and any(k in sl for k in ("commontree", "birchtree", "mapletree", "willow", "palmtree", "oak", "tree")) and not has_bad_tree_sub(pl):
             chosen_trees.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
+            seen_urls.add(url)
+        elif len(chosen_props) < 28 and any(k in sl for k in ("bush", "shrub", "fern", "grass", "flower", "petal", "clover", "rock", "stone", "pebble", "plant")) and not any(b in sl for b in ("icosphere", "sphere", "dead", "stump", "mushroom", "crystal", "snow", "winter", "pot", "potted")):
+            p_cls = "shrub" if any(k in sl for k in ("bush", "shrub")) else ("flower" if any(k in sl for k in ("flower", "petal")) else ("rock" if any(k in sl for k in ("rock", "stone", "pebble")) else "grass"))
+            chosen_props.append((f"Quaternius {stem}", url, {"source": "quaternius", "class": p_cls}))
             seen_urls.add(url)
 
     # 2. Kenney CC0 City Kit (Suburban + Commercial) & Car Kit from SublimeCT & tdrose01 FIRST
@@ -670,7 +679,7 @@ def main():
         elif group == "trees":
             rec_out["class"] = "palm" if "palm" in tokens(name) else "tree"
         elif group == "props":
-            rec_out["class"] = "bench"
+            rec_out["class"] = raw.get("class") or "bench"
         manifest[group].append(rec_out)
         print(f"Downloaded {group}: {name} -> {filename} ({size_b:,} bytes)")
 

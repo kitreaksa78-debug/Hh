@@ -238,6 +238,15 @@ class EnvironmentMeshLibrary {
             mb.setMaterial(Materials.steel())
             mb.addBox(V3(0f, 7.6f, 0f), V3(1.8f, 0.10f, 0.10f))
             mb.addBox(V3(0f, 6.8f, 0f), V3(1.4f, 0.09f, 0.09f))
+            if (l <= MeshLODLevel.LOD1) {
+                mb.setMaterial(Materials.concrete(V3(0.84f, 0.86f, 0.88f)))
+                for (ix in floatArrayOf(-0.68f, 0f, 0.68f)) {
+                    mb.addCylinder(V3(ix, 7.65f, 0f), 0.045f, 0.035f, 0.14f, 6)
+                }
+                for (ix in floatArrayOf(-0.46f, 0.46f)) {
+                    mb.addCylinder(V3(ix, 6.85f, 0f), 0.042f, 0.032f, 0.13f, 6)
+                }
+            }
             grp.lods[l].computeBounds()
         }
         grp.collision = CollisionBox(V3(0f, 4f, 0f), V3(0.22f, 4f, 0.22f))
@@ -529,25 +538,55 @@ class EnvironmentMeshLibrary {
                                 outProps.add(PropInstance(PropKind.KHMER_STALL, V3(sx, 0.14f, sz), yaw + (if (side < 0f) PI_F * 0.5f else -PI_F * 0.5f), 0.94f + rnd() * 0.12f))
                             }
                         }
-                        if (r.cls >= RoadClass.PRIMARY && r.cls <= RoadClass.RESIDENTIAL && (k % 2 == 0)) {
+                    }
+                }
+            }
+
+            // Continuous utility poles & connected multi-wire power lines along the entire road
+            if (r.cls >= RoadClass.PRIMARY && r.cls <= RoadClass.RESIDENTIAL) {
+                val poleSpacing = 26f
+                var distAccum = 13f
+                var lastPolePos: V3? = null
+                for (pi in 0 until r.ptCount - 1) {
+                    val i0 = r.firstPt + pi
+                    val i1 = i0 + 1
+                    val ax = map.roadPtsX[i0]; val az = map.roadPtsZ[i0]
+                    val bx = map.roadPtsX[i1]; val bz = map.roadPtsZ[i1]
+                    val dx = bx - ax; val dz = bz - az
+                    val segLen = sqrt(dx * dx + dz * dz)
+                    if (segLen < 1f) continue
+                    val yaw = atan2(dx, dz)
+                    val nx = -dz / segLen
+                    val nz = dx / segLen
+                    var s = distAccum
+                    while (s <= segLen) {
+                        val t = s / segLen
+                        val px = lerpf(ax, bx, t)
+                        val pz = lerpf(az, bz, t)
                         val poleX = px + nx * (roadHalfW + 1.85f)
                         val poleZ = pz + nz * (roadHalfW + 1.85f)
-                        if (!insideAnyBuilding(map, poleX, poleZ, 1.5f, tmp) && !map.isOnRoad(poleX, poleZ, 1.55f) && !map.inWater(poleX, poleZ)) {
+                        if (!insideAnyBuilding(map, poleX, poleZ, 1.3f, tmp) &&
+                            !map.isOnRoad(poleX, poleZ, 1.35f) &&
+                            !map.inWater(poleX, poleZ) &&
+                            hypot(poleX, poleZ) > 36f
+                        ) {
                             val polePos = V3(poleX, 0f, poleZ)
                             outProps.add(PropInstance(PropKind.UTILITY_POLE, polePos, yaw, 1f))
-                            val poleTop = V3(poleX, 7.60f, poleZ)
-                            val prev = prevPoleTop
+                            val prev = lastPolePos
                             if (prev != null) {
-                                val d = poleTop - prev
+                                val d = polePos - prev
                                 val dist = sqrt(dot(d, d))
-                                if (dist > 4f && dist < 42f) {
+                                if (dist > 4f && dist < 48f) {
                                     plBuilder.setMaterial(Materials.darkTrim())
                                     val cableYaw = atan2(d.x, d.z)
                                     val perpX = cos(cableYaw)
                                     val perpZ = -sin(cableYaw)
-                                    val sagDepth = clampf(dist * 0.018f, 0.25f, 0.62f)
+                                    val sagDepth = clampf(dist * 0.020f, 0.28f, 0.65f)
                                     val segs = 4
-                                    for (wOff in floatArrayOf(-0.62f, 0f, 0.62f)) {
+                                    for ((wireY, wOff) in arrayOf(
+                                        7.68f to -0.68f, 7.68f to 0f, 7.68f to 0.68f,
+                                        6.88f to -0.46f, 6.88f to 0.46f
+                                    )) {
                                         val ox = perpX * wOff
                                         val oz = perpZ * wOff
                                         for (sg in 0 until segs) {
@@ -555,23 +594,25 @@ class EnvironmentMeshLibrary {
                                             val u1 = (sg + 1).toFloat() / segs
                                             val sag0 = 4f * u0 * (1f - u0) * sagDepth
                                             val sag1 = 4f * u1 * (1f - u1) * sagDepth
-                                            val p0 = V3(prev.x + d.x * u0 + ox, prev.y + d.y * u0 - sag0, prev.z + d.z * u0 + oz)
-                                            val p1 = V3(prev.x + d.x * u1 + ox, prev.y + d.y * u1 - sag1, prev.z + d.z * u1 + oz)
+                                            val p0 = V3(prev.x + d.x * u0 + ox, wireY - sag0, prev.z + d.z * u0 + oz)
+                                            val p1 = V3(prev.x + d.x * u1 + ox, wireY - sag1, prev.z + d.z * u1 + oz)
                                             val sd = p1 - p0
                                             val sLen = sqrt(dot(sd, sd))
                                             val sMid = (p0 + p1) * 0.5f
                                             val pitch = -atan2(sd.y, max(0.01f, hypot(sd.x, sd.z)))
                                             val cRot = M4.translate(sMid) * M4.rotY(cableYaw) * M4.rotX(pitch)
-                                            plBuilder.addBox(V3(), V3(0.068f, 0.068f, sLen + 0.04f), cRot)
+                                            plBuilder.addBox(V3(), V3(0.064f, 0.064f, sLen + 0.04f), cRot)
                                         }
                                     }
                                 }
                             }
-                            prevPoleTop = poleTop
+                            lastPolePos = polePos
                         }
+                        s += poleSpacing
                     }
-                    }
+                    distAccum = s - segLen
                 }
+            }
 
                 if (isMajor && pi == 0 && segLen > 8f) {
                     val stepBack = min(6.5f, segLen * 0.22f)
@@ -632,7 +673,7 @@ class EnvironmentMeshLibrary {
             if (!map.isOnRoad(pxp, pzp, 2.2f)) {
                 val pKind = if (i % 2 == 0) PropKind.PALM_TREE else PropKind.TREE
                 outProps.add(PropInstance(pKind, V3(pxp, 0f, pzp), ang + 1.1f, if (pKind == PropKind.PALM_TREE) 1.05f else 0.95f))
-                val sr = 26.0f
+                val sr = 32.0f
                 val sxp = kotlin.math.cos(ang) * sr
                 val szp = kotlin.math.sin(ang) * sr
                 if (!map.isOnRoad(sxp, szp, 1.2f)) {
@@ -672,10 +713,10 @@ class EnvironmentMeshLibrary {
                     val px = lerpf(ax, bx, t)
                     val pz = lerpf(az, bz, t)
                     val side = if (((k + ri) and 1) != 0) 1f else -1f
-                    val off = roadHalfW + 1.85f + rnd() * 2.4f
+                    val off = roadHalfW + 3.15f + rnd() * 2.4f
                     val gx = px + nx * off * side
                     val gz = pz + nz * off * side
-                    if (!insideAnyBuilding(map, gx, gz, 0.9f, tmp) && !map.isOnRoad(gx, gz, 1.75f) && !map.inWater(gx, gz)) {
+                    if (hypot(gx, gz) > 30f && !insideAnyBuilding(map, gx, gz, 1.4f, tmp) && !map.isOnRoad(gx, gz, 2.75f) && !map.inWater(gx, gz)) {
                         outProps.add(PropInstance(PropKind.GRASS_TUFT, V3(gx, 0f, gz), rnd() * 6.28f, 0.95f + rnd() * 0.80f))
                         if (r.cls <= RoadClass.PRIMARY && (k % 4 == 0) && !insideAnyBuilding(map, gx, gz, 1.3f, tmp) && !map.isOnRoad(gx, gz, 2.0f)) {
                             outProps.add(PropInstance(PropKind.SHRUB, V3(gx, 0f, gz), rnd() * 6.28f, 0.95f + rnd() * 0.45f))
@@ -704,7 +745,8 @@ class EnvironmentMeshLibrary {
             val treeCount = pk[4].toInt()
             for (i in 0 until grassCount) {
                 val ang = rnd() * TWO_PI_F
-                val dist = 12f + sqrt(rnd()) * (rad - 12f)
+                val minR = if (pk[2] <= 40.0) 30.5f else 14f
+                val dist = minR + sqrt(rnd()) * max(2f, rad - minR)
                 val gx = parkXZ[0] + kotlin.math.cos(ang) * dist
                 val gz = parkXZ[1] + kotlin.math.sin(ang) * dist
                 if (!insideAnyBuilding(map, gx, gz, 1.0f, tmp) && !map.isOnRoad(gx, gz, 0.65f) && !map.inWater(gx, gz)) {
@@ -733,7 +775,7 @@ class EnvironmentMeshLibrary {
             val shrubRing = max(24, treeCount * 2)
             for (i in 0 until shrubRing) {
                 val ang = i * (TWO_PI_F / shrubRing) + 0.15f
-                val sDist = rad * (if (i % 2 == 0) 0.30f else 0.54f)
+                val sDist = if (pk[2] <= 40.0) (31.5f + (i % 2) * 3.5f) else (rad * (if (i % 2 == 0) 0.30f else 0.54f))
                 val sx = parkXZ[0] + kotlin.math.cos(ang) * sDist
                 val sz = parkXZ[1] + kotlin.math.sin(ang) * sDist
                 if (!insideAnyBuilding(map, sx, sz, 1.2f, tmp) && !map.isOnRoad(sx, sz, 0.9f) && !map.inWater(sx, sz)) {
@@ -784,7 +826,7 @@ class EnvironmentMeshLibrary {
                         if (s % 2 == 0) {
                             outProps.add(PropInstance(PropKind.STREET_LAMP, V3(lampX, 0.16f, lampZ), riverYaw, 1f))
                         } else {
-                            outProps.add(PropInstance(PropKind.SHRUB, V3(px + nx * 1.45f, 0.16f, pz + nz * 1.45f), rnd() * 6.28f, 0.95f + rnd() * 0.35f))
+                            // Keep riverfront stone promenade clean (lamps & palms only)
                         }
                         if (s % 3 == 1) {
                             outProps.add(PropInstance(PropKind.BENCH, V3(px + nx * 3.8f, 0.16f, pz + nz * 3.8f), riverYaw + PI_F * 0.5f, 1f))

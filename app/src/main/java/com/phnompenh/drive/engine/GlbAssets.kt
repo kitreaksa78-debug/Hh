@@ -16,8 +16,12 @@ object GlbKind {
     const val LAMP = 108
     const val PARK_PROP = 109
     const val BOAT = 110
+    const val SHRUB = 111
+    const val GRASS = 112
+    const val FLOWER = 113
+    const val ROCK = 114
     fun isBuilding(k: Int): Boolean = k in BUILDING..SHOP
-    fun isProp(k: Int): Boolean = k in BENCH..BOAT
+    fun isProp(k: Int): Boolean = k in BENCH..ROCK
 }
 
 /**
@@ -26,7 +30,7 @@ object GlbKind {
  */
 object GlbConfig {
     const val PERSON_HEIGHT = 1.70f
-    const val TREE_HEIGHT = 5.4f
+    const val TREE_HEIGHT = 6.6f
     const val PALM_HEIGHT = 7.4f
 
     /** The PBR shader has no image-based lighting, so fully metallic paint renders near-black. */
@@ -298,6 +302,10 @@ object GlbLibraryBuilder {
                                 pt.any { it in setOf("boat", "speedboat", "yacht", "ferry", "kayak", "canoe") } -> GlbKind.BOAT
                                 pt.any { it in setOf("streetlight", "lamppost", "stoplight") } || (pt.contains("street") && pt.contains("lamp")) -> GlbKind.LAMP
                                 pt.contains("bench") -> GlbKind.BENCH
+                                pt.any { it in setOf("bush", "shrub") } -> GlbKind.SHRUB
+                                pt.any { it in setOf("flower", "petal") } -> GlbKind.FLOWER
+                                pt.any { it in setOf("rock", "stone", "boulder", "pebble") } -> GlbKind.ROCK
+                                pt.any { it in setOf("grass", "fern", "clover", "plant") } -> GlbKind.GRASS
                                 else -> GlbKind.PARK_PROP
                             }
                         }
@@ -367,7 +375,7 @@ object GlbLibraryBuilder {
                             log.add("$file ($name): skipped low-detail/untextured/scan building (parts=${built.parts.size}, imgs=${built.images.size}, tris=$tris)")
                             continue
                         }
-                        if (GlbKind.isProp(kind) && tris < 40) {
+                        if (GlbKind.isProp(kind) && tris < 12) {
                             log.add("$file ($name): skipped low-detail prop ($tris tris)")
                             continue
                         }
@@ -460,6 +468,10 @@ object GlbLibraryBuilder {
                 if (dy < horiz * 2.4f) return null
                 4.6f / dy
             }
+            kind == GlbKind.SHRUB -> 1.35f / dy
+            kind == GlbKind.GRASS -> 0.72f / dy
+            kind == GlbKind.FLOWER -> 0.58f / dy
+            kind == GlbKind.ROCK -> 1.15f / dy
             kind == GlbKind.PARK_PROP -> 0.90f / dy
             kind == GlbKind.BOAT -> 5.6f / max(1e-4f, bz1 - bz0)
             else -> GlbConfig.TREE_HEIGHT / dy
