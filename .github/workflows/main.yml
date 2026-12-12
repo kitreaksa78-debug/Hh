@@ -41,7 +41,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          npm install -g @gltf-transform/cli || true
+          npm install -g --prefix "$HOME/.npm-global" @gltf-transform/cli || sudo npm install -g @gltf-transform/cli || true
+          export PATH="$HOME/.npm-global/bin:$PATH"
           python3 -m pip install -q pillow || true
           python3 tools/fetch_mint_glb.py
           python3 tools/fetch_cc0_textures.py
@@ -49,6 +50,14 @@ jobs:
           test "$(find app/src/main/assets/models/mint -maxdepth 1 -name '*.glb' | wc -l)" -ge 2
           echo "Downloaded GLB assets:"
           ls -lh app/src/main/assets/models/mint/
+
+      - name: Build 1:1 OpenStreetMap Phnom Penh map at build time (Geofabrik PBF + Overpass)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool curl
+          python3 tools/build_osm_map.py
+          ls -lh app/src/main/assets/map.ppmap app/src/main/assets/osm_roofs.json app/src/main/assets/osm_props.json
+          test -s app/src/main/assets/osm_roofs.json
+          test -s app/src/main/assets/osm_props.json
 
       - name: Run unit tests (GLB parser and asset builder)
         id: unit_tests
