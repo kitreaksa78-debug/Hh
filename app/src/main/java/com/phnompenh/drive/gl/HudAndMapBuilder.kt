@@ -394,17 +394,7 @@ internal object HudAndMapBuilder {
                 val fLbl = if (game.activeWeapon == 0) "PUNCH" else "FIRE"
                 text(fLbl, fx - textWidth(fLbl, 0.0052f) * 0.5f, fy - fr - 0.042f, 0.0052f, 1f, 1f, 1f, 0.98f)
 
-                val wx = ax - 0.19f; val wy = 0.04f; val wr = 0.105f
-                disc(wx, wy, wr * 1.06f, 0.03f, 0.04f, 0.06f, 0.55f, 20)
-                disc(wx, wy, wr, 0.12f, 0.16f, 0.24f, 0.84f, 20)
-                arc(wx, wy, wr * 0.86f, wr, 0f, 6.2831853f, 0.45f, 0.86f, 0.98f, 0.85f)
-                val wLbl = when (game.activeWeapon) {
-                    0 -> "FIST"
-                    1 -> "PISTOL"
-                    3 -> "SHOTGUN"
-                    else -> "RIFLE"
-                }
-                text(wLbl, wx - textWidth(wLbl, 0.0046f) * 0.5f, wy - 0.014f, 0.0046f, 0.96f, 0.98f, 1f, 0.98f)
+
             }
             if (game.nearVehicle(6f)) {
                 val cx2 = ax - 0.42f; val cy2 = -0.30f; val cr2 = 0.125f
@@ -532,44 +522,66 @@ internal object HudAndMapBuilder {
             tri(x0, y0, x1, y1, x2, y2, 1f, 0.92f, 0.18f, 1f)
         }
 
-        // Top right: clean floating sun/moon + clock (matching reference HUD)
+        // GTA San Andreas style Top-Right HUD: Weapon/Fist Icon Box + Clock, Money, Health & Wanted Stars
         run {
-            val pxc = ax - 0.28f; val pyc = 0.908f
-            val isDay = game.timeOfDay > 6f && game.timeOfDay < 18.5f
-            val sunX = pxc + 0.036f; val sunY = pyc + 0.040f
-            disc(sunX, sunY, 0.026f, 1f, 0.82f, 0.24f, 0.22f, 16)
-            disc(
-                sunX, sunY, 0.019f,
-                if (isDay) 1f else 0.92f, if (isDay) 0.84f else 0.92f, if (isDay) 0.18f else 0.82f,
-                0.98f, 16
-            )
-            if (!isDay) {
-                disc(sunX + 0.008f, sunY + 0.006f, 0.015f, 0.08f, 0.12f, 0.22f, 0.95f, 14)
+            // Weapon/Fist Icon Box (top-right corner, tap to cycle Fist / Pistol / Rifle / Shotgun)
+            val boxW = 0.165f; val boxH = 0.175f
+            val boxX = ax - 0.205f; val boxY = 0.775f
+            quad(boxX - 0.008f, boxY - 0.008f, boxW + 0.016f, boxH + 0.016f, 0.92f, 0.94f, 0.96f, 0.85f)
+            quad(boxX, boxY, boxW, boxH, 0.06f, 0.07f, 0.09f, 0.86f)
+            val icx = boxX + boxW * 0.5f
+            val icy = boxY + boxH * 0.56f
+            when (game.activeWeapon) {
+                0 -> {
+                    // Fist icon (GTA SA style)
+                    quad(icx - 0.036f, icy - 0.026f, 0.072f, 0.048f, 0.96f, 0.96f, 0.98f, 0.98f)
+                    quad(icx - 0.022f, icy - 0.046f, 0.044f, 0.024f, 0.88f, 0.88f, 0.92f, 0.98f)
+                    for (fi in -1..2) {
+                        quad(icx + fi * 0.017f - 0.014f, icy + 0.014f, 0.012f, 0.018f, 0.20f, 0.22f, 0.26f, 0.95f)
+                    }
+                }
+                1 -> {
+                    // Pistol icon
+                    quad(icx - 0.036f, icy + 0.002f, 0.078f, 0.022f, 0.92f, 0.94f, 0.96f, 0.98f)
+                    quad(icx - 0.032f, icy - 0.034f, 0.024f, 0.038f, 0.82f, 0.84f, 0.88f, 0.98f)
+                }
+                3 -> {
+                    // Shotgun icon
+                    quad(icx - 0.056f, icy + 0.004f, 0.112f, 0.020f, 0.94f, 0.82f, 0.58f, 0.98f)
+                    quad(icx - 0.056f, icy - 0.022f, 0.040f, 0.028f, 0.65f, 0.42f, 0.22f, 0.98f)
+                    quad(icx - 0.004f, icy - 0.010f, 0.042f, 0.014f, 0.35f, 0.38f, 0.42f, 0.98f)
+                }
+                else -> {
+                    // Modern Rifle icon
+                    quad(icx - 0.056f, icy + 0.002f, 0.112f, 0.020f, 0.88f, 0.92f, 0.96f, 0.98f)
+                    quad(icx - 0.006f, icy - 0.034f, 0.018f, 0.038f, 0.75f, 0.78f, 0.84f, 0.98f)
+                    quad(icx - 0.048f, icy - 0.024f, 0.030f, 0.026f, 0.55f, 0.58f, 0.64f, 0.98f)
+                    quad(icx - 0.012f, icy + 0.022f, 0.026f, 0.010f, 0.55f, 0.85f, 1.0f, 0.98f)
+                }
             }
+            val wLabel = when (game.activeWeapon) { 0 -> "FIST"; 1 -> "PISTOL"; 3 -> "SHOTGUN"; else -> "RIFLE" }
+            text(wLabel, icx - textWidth(wLabel, 0.0040f) * 0.5f, boxY + 0.012f, 0.0040f, 0.82f, 0.90f, 0.98f, 0.96f)
+
+            // Clock + Money + Health Bar to the left of the Weapon Box (GTA SA layout)
+            val infoRight = boxX - 0.028f
             val minutes = (game.timeOfDay * 60f).toInt() % 1440
-            val hh = (minutes / 60) % 24
-            val mm = minutes % 60
-            val clockStr = String.format(Locale.US, "%02d:%02d", hh, mm)
-            text(clockStr, pxc + 0.074f, pyc + 0.025f, 0.0102f, 0.05f, 0.08f, 0.12f, 0.55f)
-            text(clockStr, pxc + 0.072f, pyc + 0.027f, 0.0102f, 0.98f, 0.99f, 1f, 0.98f)
-        }
-        // GTA Wanted Stars, Weapon Badge & BUSTED banner
-        run {
-            val wLabel = when (game.activeWeapon) {
-                0 -> "FIST"
-                1 -> "PISTOL"
-                3 -> "SHOTGUN"
-                else -> "RIFLE"
-            }
-            val badgeX = ax - 0.30f
-            val badgeY = 0.825f
-            panel(badgeX, badgeY, 0.25f, 0.056f, 0.04f, 0.06f, 0.10f, 0.78f)
-            text(wLabel, badgeX + 0.125f - textWidth(wLabel, 0.0056f) * 0.5f, badgeY + 0.017f, 0.0056f, 0.45f, 0.90f, 1f, 0.98f)
+            val clockStr = String.format(Locale.US, "%02d:%02d", (minutes / 60) % 24, minutes % 60)
+            text(clockStr, infoRight - textWidth(clockStr, 0.0092f), 0.905f, 0.0092f, 0.98f, 0.99f, 1f, 0.98f)
+
+            val moneyStr = "$" + game.money.toString()
+            text(moneyStr, infoRight - textWidth(moneyStr, 0.0076f), 0.855f, 0.0076f, 0.34f, 0.86f, 0.42f, 0.98f)
+
+            val hpW = 0.22f; val hpX = infoRight - hpW; val hpY = 0.815f
+            quad(hpX - 0.005f, hpY - 0.005f, hpW + 0.010f, 0.026f, 0.02f, 0.03f, 0.04f, 0.85f)
+            quad(hpX, hpY, hpW, 0.016f, 0.32f, 0.08f, 0.08f, 0.90f)
+            quad(hpX, hpY, hpW * clampf(game.health, 0f, 1f), 0.016f, 0.78f, 0.14f, 0.16f, 0.98f)
+
+            // Wanted Stars right below the weapon box
             if (game.wantedStars > 0) {
-                val starY = 0.765f
+                val starY = 0.735f
                 val flashRed = ((game.elapsed * 5f).toInt() % 2 == 0)
                 for (si in 0 until 5) {
-                    val sx = ax - 0.07f - (4 - si) * 0.052f
+                    val sx = ax - 0.058f - (4 - si) * 0.052f
                     val active = si < game.wantedStars
                     val sr = if (active) (if (flashRed) 1f else 0.96f) else 0.22f
                     val sg = if (active) (if (flashRed) 0.78f else 0.28f) else 0.24f

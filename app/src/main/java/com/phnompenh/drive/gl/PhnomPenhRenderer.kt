@@ -272,7 +272,7 @@ class DriveInputController {
             val carX = if (onFoot) ax - 0.42f else ax - 0.40f
             val carY = if (onFoot) -0.30f else -0.26f
             val fireX = ax - 0.19f; val fireY = -0.26f
-            val weapX = ax - 0.19f; val weapY = 0.04f
+            val weapX = ax - 0.122f; val weapY = 0.862f
 
             if (isDown && index in 0 until count) {
                 val pid = event.getPointerId(index)
@@ -292,7 +292,7 @@ class DriveInputController {
                     hitControl = true
                 } else if (onFoot && hypot(hx - fireX, hy - fireY) < 0.18f) {
                     hitControl = true
-                } else if (onFoot && hypot(hx - weapX, hy - weapY) < 0.14f) {
+                } else if (hypot(hx - weapX, hy - weapY) < 0.13f) {
                     switchWeapon = true
                     hitControl = true
                 } else if (hypot(hx - gasX, hy - gasY) < 0.28f || hypot(hx - brkX, hy - brkY) < 0.24f) {

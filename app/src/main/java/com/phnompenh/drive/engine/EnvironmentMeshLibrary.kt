@@ -529,8 +529,7 @@ class EnvironmentMeshLibrary {
                                 outProps.add(PropInstance(PropKind.KHMER_STALL, V3(sx, 0.14f, sz), yaw + (if (side < 0f) PI_F * 0.5f else -PI_F * 0.5f), 0.94f + rnd() * 0.12f))
                             }
                         }
-                    }
-                    if (r.cls >= RoadClass.PRIMARY && r.cls <= RoadClass.RESIDENTIAL && (k % 2 == 0)) {
+                        if (r.cls >= RoadClass.PRIMARY && r.cls <= RoadClass.RESIDENTIAL && (k % 2 == 0)) {
                         val poleX = px + nx * (roadHalfW + 1.85f)
                         val poleZ = pz + nz * (roadHalfW + 1.85f)
                         if (!insideAnyBuilding(map, poleX, poleZ, 1.5f, tmp) && !map.isOnRoad(poleX, poleZ, 1.55f) && !map.inWater(poleX, poleZ)) {
@@ -570,6 +569,7 @@ class EnvironmentMeshLibrary {
                             }
                             prevPoleTop = poleTop
                         }
+                    }
                     }
                 }
 
