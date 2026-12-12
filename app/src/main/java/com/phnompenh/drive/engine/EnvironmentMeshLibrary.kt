@@ -540,7 +540,30 @@ class EnvironmentMeshLibrary {
                         }
                     }
                 }
+                if (isMajor && pi == 0 && segLen > 8f) {
+                    val stepBack = min(6.5f, segLen * 0.22f)
+                    val tx = ax + (dx / segLen) * stepBack + nx * (roadHalfW + 1.55f)
+                    val tz = az + (dz / segLen) * stepBack + nz * (roadHalfW + 1.55f)
+                    if (!insideAnyBuilding(map, tx, tz, 1.8f, tmp) && !map.isOnRoad(tx, tz, 1.45f) && !map.inWater(tx, tz)) {
+                        outProps.add(PropInstance(PropKind.TRAFFIC_LIGHT, V3(tx, 0f, tz), yaw, 1f))
+                    }
+                }
+                if (r.cls == RoadClass.TRUNK && pi % 5 == 0) {
+                    val bx0 = ax + nx * (roadHalfW + 0.65f)
+                    val bz0 = az + nz * (roadHalfW + 0.65f)
+                    if (!map.isOnRoad(bx0, bz0, 0.35f)) {
+                        outProps.add(PropInstance(PropKind.BARRIER, V3(bx0, 0f, bz0), yaw, 1f))
+                    }
+                }
+                if (r.cls <= RoadClass.TERTIARY && pi % 6 == 1) {
+                    val sx0 = ax - nx * (roadHalfW + 1.45f)
+                    val sz0 = az - nz * (roadHalfW + 1.45f)
+                    if (!insideAnyBuilding(map, sx0, sz0, 1.5f, tmp) && !map.isOnRoad(sx0, sz0, 1.25f) && !map.inWater(sx0, sz0)) {
+                        outProps.add(PropInstance(PropKind.ROAD_SIGN, V3(sx0, 0f, sz0), yaw, 1f))
+                    }
+                }
             }
+
 
             // Continuous utility poles & connected multi-wire power lines along the entire road
             if (r.cls >= RoadClass.PRIMARY && r.cls <= RoadClass.RESIDENTIAL) {
@@ -614,29 +637,6 @@ class EnvironmentMeshLibrary {
                 }
             }
 
-                if (isMajor && pi == 0 && segLen > 8f) {
-                    val stepBack = min(6.5f, segLen * 0.22f)
-                    val tx = ax + (dx / segLen) * stepBack + nx * (roadHalfW + 1.55f)
-                    val tz = az + (dz / segLen) * stepBack + nz * (roadHalfW + 1.55f)
-                    if (!insideAnyBuilding(map, tx, tz, 1.8f, tmp) && !map.isOnRoad(tx, tz, 1.45f) && !map.inWater(tx, tz)) {
-                        outProps.add(PropInstance(PropKind.TRAFFIC_LIGHT, V3(tx, 0f, tz), yaw, 1f))
-                    }
-                }
-                if (r.cls == RoadClass.TRUNK && pi % 5 == 0) {
-                    val bx0 = ax + nx * (roadHalfW + 0.65f)
-                    val bz0 = az + nz * (roadHalfW + 0.65f)
-                    if (!map.isOnRoad(bx0, bz0, 0.35f)) {
-                        outProps.add(PropInstance(PropKind.BARRIER, V3(bx0, 0f, bz0), yaw, 1f))
-                    }
-                }
-                if (r.cls <= RoadClass.TERTIARY && pi % 6 == 1) {
-                    val sx0 = ax - nx * (roadHalfW + 1.45f)
-                    val sz0 = az - nz * (roadHalfW + 1.45f)
-                    if (!insideAnyBuilding(map, sx0, sz0, 1.5f, tmp) && !map.isOnRoad(sx0, sz0, 1.25f) && !map.inWater(sx0, sz0)) {
-                        outProps.add(PropInstance(PropKind.ROAD_SIGN, V3(sx0, 0f, sz0), yaw, 1f))
-                    }
-                }
-            }
         }
 
         for (bi in map.bridgeSegs.indices) {
