@@ -75,7 +75,7 @@ private class GlbGpuPart(
     var cutout: Boolean = false
 )
 
-private class GlbGpuModel(val kind: Int, val file: String, val name: String, val width: Float, val length: Float) {
+private class GlbGpuModel(val kind: Int, val file: String, val name: String, val width: Float, val length: Float, val height: Float = 1.48f) {
     val parts = ArrayList<GlbGpuPart>()
 }
 
@@ -505,7 +505,6 @@ class PhnomPenhRenderer(
     private val glbBuildingPlacements = ArrayList<GlbBuildingPlacement>()
     private val glbVehicles = Array(VehicleModel.COUNT) { ArrayList<GlbGpuModel>() }
     private var glbVehicleTotal = 0
-        glbPoliceCar = null
     private var glbPoliceCar: GlbGpuModel? = null
 
     private val vehGpu = ArrayList<VehicleGpuLODs>()
@@ -1689,7 +1688,7 @@ class PhnomPenhRenderer(
     }
 
     private fun uploadGlbModel(src: GlbBuiltModel): GlbGpuModel {
-        val out = GlbGpuModel(src.kind, src.file, src.name, src.width, src.length)
+        val out = GlbGpuModel(src.kind, src.file, src.name, src.width, src.length, src.height)
         val maxDim = GlbConfig.maxTextureDimFor(src.kind)
         val texCache = HashMap<Int, Int>()
         for (p in src.parts) {
