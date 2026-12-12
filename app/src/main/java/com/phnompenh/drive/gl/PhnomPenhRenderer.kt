@@ -505,6 +505,8 @@ class PhnomPenhRenderer(
     private val glbBuildingPlacements = ArrayList<GlbBuildingPlacement>()
     private val glbVehicles = Array(VehicleModel.COUNT) { ArrayList<GlbGpuModel>() }
     private var glbVehicleTotal = 0
+        glbPoliceCar = null
+    private var glbPoliceCar: GlbGpuModel? = null
 
     private val vehGpu = ArrayList<VehicleGpuLODs>()
     private val propGpu = Array(PropKind.COUNT) { Array(MeshLODLevel.LOD_COUNT) { GpuMesh() } }
@@ -1653,6 +1655,9 @@ class PhnomPenhRenderer(
                     m.kind in 0 until VehicleModel.COUNT -> {
                         glbVehicles[m.kind].add(gpu)
                         glbVehicleTotal++
+                        if (m.name.lowercase().contains("police") && glbPoliceCar == null) {
+                            glbPoliceCar = gpu
+                        }
                     }
                 }
                 uploadedCount++
@@ -1665,7 +1670,7 @@ class PhnomPenhRenderer(
             if (glbVehicles[k].size > 1) {
                 glbVehicles[k].sortByDescending { g ->
                     val n = g.name.lowercase()
-                    var score = 0
+                    var score = if (n.startsWith("mint ")) 500 else 0
                     for (kw in listOf("sport", "super", "gt", "modern", "suv", "hatchback", "pickup", "taxi", "police", "moto", "bmw", "audi", "toyota", "honda", "porsche", "ferrari", "lamborghini", "nissan", "tesla", "civic", "camry", "corolla", "kawasaki", "yamaha", "ducati", "lexus", "mazda", "hyundai", "kia", "mercedes", "benz")) {
                         if (n.contains(kw)) score += 10
                     }
@@ -2360,10 +2365,16 @@ class PhnomPenhRenderer(
             }
             GLES30.glUniform1f(uPbrWindAmp, windAmp)
             if (p.kind == PropKind.TREE || p.kind == PropKind.PALM_TREE) {
-                val tg = if (p.kind == PropKind.TREE) pickGlb(glbTrees, i) else pickGlb(glbPalms, i)
-                if (tg != null && dist2 <= GLB_TREE_DRAW_DISTANCE * GLB_TREE_DRAW_DISTANCE) {
-                    val tm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
-                    drawGlbModel(tg, tm, vp)
+                val tg = if (p.kind == PropKind.TREE) {
+                    pickGlb(glbTrees, i) ?: pickGlb(glbPalms, i)
+                } else {
+                    pickGlb(glbPalms, i) ?: pickGlb(glbTrees, i)
+                }
+                if (tg != null) {
+                    if (dist2 <= GLB_TREE_DRAW_DISTANCE * GLB_TREE_DRAW_DISTANCE) {
+                        val tm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                        drawGlbModel(tg, tm, vp)
+                    }
                     continue
                 }
             }
@@ -2390,24 +2401,35 @@ class PhnomPenhRenderer(
                     continue
                 }
             }
-            if (p.kind == PropKind.SHRUB && glbShrubs.isNotEmpty() && dist2 <= 115f * 115f) {
-                val sg = pickGlb(glbShrubs, i)
+            if (p.kind == PropKind.SHRUB) {
+                val sg = pickGlb(glbShrubs, i) ?: pickGlb(glbGrass, i)
                 if (sg != null) {
-                    val sm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
-                    drawGlbModel(sg, sm, vp)
+                    if (dist2 <= 165f * 165f) {
+                        val sm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                        drawGlbModel(sg, sm, vp)
+                    }
+                    continue
+                } else if (glbTrees.isNotEmpty()) {
+                    // Never fall back to old procedural round green bush when GLB nature is loaded
                     continue
                 }
             }
-            if (p.kind == PropKind.GRASS_TUFT && dist2 <= 75f * 75f) {
+            if (p.kind == PropKind.GRASS_TUFT) {
                 val gg = when {
-                    i % 9 == 0 && glbRocks.isNotEmpty() -> pickGlb(glbRocks, i)
+                    i % 10 == 0 && glbRocks.isNotEmpty() -> pickGlb(glbRocks, i)
                     i % 5 == 0 && glbFlowers.isNotEmpty() -> pickGlb(glbFlowers, i)
                     glbGrass.isNotEmpty() -> pickGlb(glbGrass, i)
+                    glbFlowers.isNotEmpty() -> pickGlb(glbFlowers, i)
                     else -> null
                 }
                 if (gg != null) {
-                    val gm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
-                    drawGlbModel(gg, gm, vp)
+                    if (dist2 <= 110f * 110f) {
+                        val gm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                        drawGlbModel(gg, gm, vp)
+                    }
+                    continue
+                } else if (glbTrees.isNotEmpty()) {
+                    // Never fall back to ugly old procedural spiky grass when GLB nature is loaded
                     continue
                 }
             }
@@ -2523,7 +2545,21 @@ class PhnomPenhRenderer(
                 val tyB = game.map.roadSurfaceY(c.x - sin(c.heading) * 1.4f, c.z - cos(c.heading) * 1.4f)
                 clampf((tyB - tyA) / 2.8f, -0.35f, 0.35f)
             } else 0f
-            if (c.isPolice) {
+            if (c.isPolice && glbPoliceCar != null) {
+                val pg = glbPoliceCar!!
+                val yP = game.map.roadSurfaceY(c.x, c.z)
+                val pMat = M4.translate(c.x, yP, c.z) * (M4.rotY(c.heading) * M4.rotX(cPitch))
+                GLES30.glUniform1f(uPbrUsePaint, 0.25f)
+                drawGlbModel(pg, pMat, vp)
+                val flash = ((game.elapsed * 9f).toInt() % 2 == 0)
+                GLES30.glUniform1f(uPbrAlbedoMode, 0f)
+                GLES30.glUniform1f(uPbrUsePaint, 2f)
+                GLES30.glUniform3f(uPbrPaint, if (flash) 1f else 0.10f, 0.12f, if (flash) 0.12f else 1f)
+                drawGpuMesh(unitBoxGpu, pMat * M4.translate(-0.24f, pg.height + 0.04f, -0.05f) * M4.scale(0.36f, 0.11f, 0.22f), vp)
+                GLES30.glUniform3f(uPbrPaint, if (flash) 0.10f else 1f, 0.12f, if (flash) 1f else 0.12f)
+                drawGpuMesh(unitBoxGpu, pMat * M4.translate(0.24f, pg.height + 0.04f, -0.05f) * M4.scale(0.36f, 0.11f, 0.22f), vp)
+                GLES30.glUniform1f(uPbrUsePaint, 0f)
+            } else if (c.isPolice) {
                 // Dedicated Black & White Police Cruiser (matches reference police sedan)
                 val distP = sqrt(tdx * tdx + tdz * tdz)
                 val lodP = vehLib.getByArch(VehicleBodyArch.SEDAN).body.selectLOD(distP)

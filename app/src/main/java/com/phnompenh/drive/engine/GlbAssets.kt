@@ -183,7 +183,7 @@ object GlbLibraryBuilder {
                                 "artery", "arteries", "nerve", "nerves", "blood", "cell", "dna", "embryo", "fetus",
                                 "bust", "torso", "mannequin", "statue", "sculpture", "corpse",
                                 "mask", "helmet", "shoe", "shoes", "boot", "boots", "glove", "gloves", "hat",
-                                "chibi", "cartoon", "lowpoly", "voxel", "blocky", "minecraft", "pixel",
+                                "chibi", "voxel", "blocky", "minecraft", "pixel",
                                 "anime", "toy", "lego", "cute", "kid", "child", "baby", "robot", "cyborg",
                                 "zombie", "skeleton", "mummy", "ghost", "monster", "alien", "mascot", "plush",
                                 "dress", "gown", "skirt", "robe", "trench", "cape", "cloak", "bridal", "wedding"
@@ -321,9 +321,9 @@ object GlbLibraryBuilder {
                                     "rock", "stone", "flower", "pot", "potted", "vase", "bonsai",
                                     "christmas", "snowman", "person", "man", "woman",
                                     "leaf", "leaves", "foliage", "frond", "branch", "twig",
-                                    "lowpoly", "cartoon", "toon", "voxel",
+                                    "voxel",
                                     "cube", "block", "blocky", "icon", "symbol", "flat",
-                                    "bamboo", "stalk", "cane", "reed", "banyan", "umbrella",
+                                    "stalk", "cane", "reed", "umbrella",
                                     "blob", "sphere", "ball", "cloud", "coconut", "acorn", "seed", "boulder", "pebble", "icosphere"
                                 )
                             }
@@ -373,6 +373,10 @@ object GlbLibraryBuilder {
                         for (p in built.parts) tris += p.mesh.idxCount / 3
                         if (GlbKind.isBuilding(kind) && tris < 16) {
                             log.add("$file ($name): skipped low-detail/untextured/scan building (parts=${built.parts.size}, imgs=${built.images.size}, tris=$tris)")
+                            continue
+                        }
+                        if (kind in 0 until VehicleModel.COUNT && tris < 1500) {
+                            log.add("$file ($name): skipped low-poly/boxy vehicle ($tris tris)")
                             continue
                         }
                         if (GlbKind.isProp(kind) && tris < 12) {

@@ -1,7 +1,9 @@
 package com.phnompenh.drive.gl
 
 import android.opengl.GLES30
+import com.phnompenh.drive.engine.BuildingEntranceTmp
 import com.phnompenh.drive.engine.BuildingKind
+import com.phnompenh.drive.engine.computeBuildingEntrance
 import com.phnompenh.drive.engine.Game
 import com.phnompenh.drive.engine.MapData
 import com.phnompenh.drive.engine.RoadClass
@@ -1184,6 +1186,9 @@ internal object WorldGeometryBuilder {
         val idxScratch = IntVec(64)
         val tris = IntVec(128)
         val uvTmp = FloatArray(4)
+        val entTmp = BuildingEntranceTmp()
+        val ix = FloatVec(64)
+        val iz = FloatVec(64)
 
         fun tileUV(t: Int) {
             val col = t and 7
@@ -1420,7 +1425,7 @@ internal object WorldGeometryBuilder {
             } else if (isHighRise) {
                 wallCol = tintJitter(kGlassPal[((bh ushr 11) % kGlassPal.size.toLong()).toInt()], bh, 0.06f, 0.12f)
                 groundWallCol = V3(clampf(wallCol.x * 0.76f, 0.16f, 1f), clampf(wallCol.y * 0.76f, 0.16f, 1f), clampf(wallCol.z * 0.78f, 0.16f, 1f))
-                trimCol = tintJitter(V3(0.24f, 0.27f, 0.33f), bh2, 0.05f, 0.10f)
+                trimCol = if ((bh2 and 1L) == 0L) tintJitter(V3(0.93f, 0.95f, 0.97f), bh2, 0.02f, 0.04f) else tintJitter(V3(0.24f, 0.27f, 0.33f), bh2, 0.05f, 0.10f)
                 roofCol = tintJitter(V3(0.46f, 0.48f, 0.52f), bh xor bh2, 0.05f, 0.10f)
                 pitchedRoofTile = kRoofFlat
             } else {
@@ -1606,6 +1611,13 @@ internal object WorldGeometryBuilder {
             val mirrorAltBay = ((bh2 ushr 3) and 1L) != 0L
             val pierMode = if (isTemple) 0 else ((bh2 ushr 4) % 4L).toInt()
             val topFloorBand = floors >= 3 && ((bh2 ushr 6) and 1L) != 0L
+            computeBuildingEntrance(map, b, entTmp)
+            val isEnterable = !isTemple && entTmp.valid
+            val entEdge = if (isEnterable) entTmp.edgeIdx else -1
+            val doorHalfW = if (isEnterable) entTmp.halfW else 0f
+            val doorH = min(2.65f, max(2.15f, fh - 0.24f))
+            val wallThick = 0.35f
+            val ceilY = min(fh - 0.10f, 3.25f)
 
             for (k in 0 until n) {
                 val k2 = (k + 1) % n
@@ -1652,6 +1664,9 @@ internal object WorldGeometryBuilder {
                 val acBodyCol = V3(0.90f, 0.91f, 0.92f)
                 val acFanCol = V3(0.20f, 0.22f, 0.25f)
 
+                val isEntEdgeNow = isEnterable && k == entEdge && len >= 4.0f
+                val doorT0 = if (isEntEdgeNow) clampf((0.5f * len - doorHalfW) / len, 0.05f, 0.48f) else 1f
+                val doorT1 = if (isEntEdgeNow) clampf((0.5f * len + doorHalfW) / len, 0.52f, 0.95f) else 0f
                 for (sg in 0 until segs) {
                     val t0 = sg.toFloat() / segs
                     val t1 = (sg + 1).toFloat() / segs
@@ -1684,6 +1699,27 @@ internal object WorldGeometryBuilder {
                         val y0 = f * fh
                         val y1 = y0 + fh
                         val isGround = (f == 0)
+                        val overlapsDoor = isGround && isEntEdgeNow && t1 > doorT0 + 0.005f && t0 < doorT1 - 0.005f
+                        if (overlapsDoor) {
+                            // Draw solid left/right fragments of this bay outside the open doorway
+                            if (doorT0 > t0 + 0.01f) {
+                                val lx1 = wx0 + (wx1 - wx0) * doorT0
+                                val lz1 = wz0 + (wz1 - wz0) * doorT0
+                                face(sx0, sz0, lx1, lz1, y0, y1, nx, nz, 0f, kConcrete, light * 0.92f, useGroundCol = true)
+                                val bandOut = if (isHighRise) 0.16f else trimOut
+                                val wHi = y1 - max(0.24f, fh * headFrac)
+                                face(sx0, sz0, lx1, lz1, wHi, y1, nx, nz, bandOut, kTrim, light * 0.90f)
+                            }
+                            if (t1 > doorT1 + 0.01f) {
+                                val rx0 = wx0 + (wx1 - wx0) * doorT1
+                                val rz0 = wz0 + (wz1 - wz0) * doorT1
+                                face(rx0, rz0, sx1, sz1, y0, y1, nx, nz, 0f, kConcrete, light * 0.92f, useGroundCol = true)
+                                val bandOut = if (isHighRise) 0.16f else trimOut
+                                val wHi = y1 - max(0.24f, fh * headFrac)
+                                face(rx0, rz0, sx1, sz1, wHi, y1, nx, nz, bandOut, kTrim, light * 0.90f)
+                            }
+                            continue
+                        }
                         val hasBalcony = !isGround && !isCornerSolid && isShophouse && bayLen >= 2.4f &&
                             (f < floors - 1 || (bh and 1L) == 0L) && (((sg + f + (bh and 3L).toInt()) % 2) == 0 || segs <= 2)
                         val winLo = y0 + when {
@@ -1784,6 +1820,39 @@ internal object WorldGeometryBuilder {
                             }
                         }
                     }
+                }
+                if (isEntEdgeNow) {
+                    val dx0 = wx0 + (wx1 - wx0) * doorT0; val dz0 = wz0 + (wz1 - wz0) * doorT0
+                    val dx1 = wx0 + (wx1 - wx0) * doorT1; val dz1 = wz0 + (wz1 - wz0) * doorT1
+                    val bandOut = if (isHighRise) 0.16f else trimOut
+                    val winHiD = fh - max(0.24f, fh * headFrac)
+                    // Transom glass & header lintel above open doorway
+                    if (winHiD > doorH + 0.06f) {
+                        face(dx0, dz0, dx1, dz1, doorH, winHiD, nx, nz, -0.06f, kGlass, light * 0.96f, useGroundCol = true)
+                    }
+                    face(dx0, dz0, dx1, dz1, max(doorH, winHiD), fh, nx, nz, bandOut, kTrim, light * 0.90f)
+                    ledge(dx0, dz0, dx1, dz1, fh, nx, nz, bandOut, kTrim, lightTop)
+                    // 3D doorway jamb pillars extending through wall thickness
+                    val jw = 0.16f
+                    wallBox3D(dx0, dz0, dx0 + ex * jw, dz0 + ez * jw, ex, ez, nx, nz, -wallThick, 0.12f, 0f, doorH, kTrim, light * 0.95f, trimCol)
+                    wallBox3D(dx1 - ex * jw, dz1 - ez * jw, dx1, dz1, ex, ez, nx, nz, -wallThick, 0.12f, 0f, doorH, kTrim, light * 0.95f, trimCol)
+                    // Doorway header beam
+                    wallBox3D(dx0 - ex * 0.08f, dz0 - ez * 0.08f, dx1 + ex * 0.08f, dz1 + ez * 0.08f, ex, ez, nx, nz, -wallThick, 0.16f, doorH, doorH + 0.16f, kTrim, light * 0.96f, trimCol)
+                    // Modern entrance portico canopy + warm lobby light strip underneath
+                    val canX0 = dx0 - ex * 0.35f; val canZ0 = dz0 - ez * 0.35f
+                    val canX1 = dx1 + ex * 0.35f; val canZ1 = dz1 + ez * 0.35f
+                    wallBox3D(canX0, canZ0, canX1, canZ1, ex, ez, nx, nz, 0.02f, 1.35f, doorH + 0.10f, doorH + 0.26f, kTrim, lightTop, trimCol)
+                    faceC(canX0 + ex * 0.20f, canZ0 + ez * 0.20f, canX1 - ex * 0.20f, canZ1 - ez * 0.20f, doorH + 0.09f, doorH + 0.095f, nx, nz, 0.72f, kGold, 1.0f, V3(1.0f, 0.96f, 0.84f))
+                    // Open glass double-door leaves swung inward (65 deg)
+                    val leafLen = min(0.88f, (doorT1 - doorT0) * len * 0.38f)
+                    val lxInX = dx0 + ex * jw + (ex * 0.38f - nx * 0.92f) * leafLen
+                    val lxInZ = dz0 + ez * jw + (ez * 0.38f - nz * 0.92f) * leafLen
+                    faceC(dx0 + ex * jw, dz0 + ez * jw, lxInX, lxInZ, 0.04f, doorH - 0.05f, nx, nz, 0f, kGlass, 0.95f, V3(0.75f, 0.88f, 0.96f))
+                    faceC(lxInX, lxInZ, dx0 + ex * jw, dz0 + ez * jw, 0.04f, doorH - 0.05f, -nx, -nz, 0f, kGlass, 0.90f, V3(0.75f, 0.88f, 0.96f))
+                    val rxInX = dx1 - ex * jw + (-ex * 0.38f - nx * 0.92f) * leafLen
+                    val rxInZ = dz1 - ez * jw + (-ez * 0.38f - nz * 0.92f) * leafLen
+                    faceC(rxInX, rxInZ, dx1 - ex * jw, dz1 - ez * jw, 0.04f, doorH - 0.05f, nx, nz, 0f, kGlass, 0.95f, V3(0.75f, 0.88f, 0.96f))
+                    faceC(dx1 - ex * jw, dz1 - ez * jw, rxInX, rxInZ, 0.04f, doorH - 0.05f, -nx, -nz, 0f, kGlass, 0.90f, V3(0.75f, 0.88f, 0.96f))
                 }
                 if (!hasPitchedRoof) {
                     val ph = min(1.05f, max(0.32f, fh * (0.16f + hFrac(bh, 40) * 0.16f)))
@@ -1927,6 +1996,123 @@ internal object WorldGeometryBuilder {
                     val cr = lightTop * dishCol.x; val cg = lightTop * dishCol.y; val cb = lightTop * dishCol.z
                     mesh.tri8(ax - dr, dy, az - dr * 0.4f, u0, v0, ax + dr, dy, az - dr * 0.4f, u1, v0, ax + dr, dy + dr * 1.15f, az + dr * 0.6f, u1, v1, cr, cg, cb)
                     mesh.tri8(ax - dr, dy, az - dr * 0.4f, u0, v0, ax + dr, dy + dr * 1.15f, az + dr * 0.6f, u1, v1, ax - dr, dy + dr * 1.15f, az + dr * 0.6f, u0, v1, cr, cg, cb)
+                }
+            }
+
+            // 1:1 Map-accurate Walkable Interior Room (floor, lit ceiling, interior walls, doorway reveals, counter)
+            if (isEnterable) {
+                ix.clear(); iz.clear()
+                for (k in 0 until n) {
+                    val prev = (k - 1 + n) % n
+                    val next = (k + 1) % n
+                    val xP = px.data[prev]; val zP = pz.data[prev]
+                    val xK = px.data[k]; val zK = pz.data[k]
+                    val xN = px.data[next]; val zN = pz.data[next]
+                    var ex0 = xK - xP; var ez0 = zK - zP
+                    val l0 = hypot(ex0, ez0).coerceAtLeast(0.01f)
+                    ex0 /= l0; ez0 /= l0
+                    var nx0 = -ez0; var nz0 = ex0
+                    if (nx0 * ((xP + xK) * 0.5f - cxs) + nz0 * ((zP + zK) * 0.5f - czs) < 0f) { nx0 = -nx0; nz0 = -nz0 }
+
+                    var ex1 = xN - xK; var ez1 = zN - zK
+                    val l1 = hypot(ex1, ez1).coerceAtLeast(0.01f)
+                    ex1 /= l1; ez1 /= l1
+                    var nx1 = -ez1; var nz1 = ex1
+                    if (nx1 * ((xK + xN) * 0.5f - cxs) + nz1 * ((zK + zN) * 0.5f - czs) < 0f) { nx1 = -nx1; nz1 = -nz1 }
+
+                    var inx = -(nx0 + nx1); var inz = -(nz0 + nz1)
+                    val inl = hypot(inx, inz)
+                    if (inl > 0.05f) {
+                        inx /= inl; inz /= inl
+                    } else {
+                        inx = -nx1; inz = -nz1
+                    }
+                    val dotN = max(0.45f, inx * (-nx1) + inz * (-nz1))
+                    val offD = min(wallThick * 2.1f, wallThick / dotN)
+                    ix.push(xK + inx * offD)
+                    iz.push(zK + inz * offD)
+                }
+
+                val floorY = 0.04f
+                val floorCol = V3(0.84f, 0.82f, 0.78f)
+                val ceilCol = V3(0.96f, 0.96f, 0.95f)
+                val intWallCol = V3(0.92f, 0.90f, 0.86f)
+                val baseBoardCol = V3(0.32f, 0.30f, 0.28f)
+                val spanXInt = max(3f, maxBx - minBx)
+                val spanZInt = max(3f, maxBz - minBz)
+
+                triangulate(ix, iz, idxScratch, tris)
+                tileUV(kConcrete)
+                val iu0 = uvTmp[0]; val iv0 = uvTmp[1]; val iu1 = uvTmp[2]; val iv1 = uvTmp[3]
+                val idu = iu1 - iu0; val idv = iv1 - iv0
+                var ti = 0
+                while (ti + 2 < tris.size) {
+                    val i0 = tris.data[ti]; val i1 = tris.data[ti + 1]; val i2 = tris.data[ti + 2]
+                    // Floor (facing up)
+                    for (cIdx in intArrayOf(i0, i1, i2)) {
+                        val vx = ix.data[cIdx]; val vz = iz.data[cIdx]
+                        val ux = clampf((vx - minBx) / spanXInt, 0f, 1f)
+                        val vzN = clampf((vz - minBz) / spanZInt, 0f, 1f)
+                        mesh.push8(vx, floorY, vz, iu0 + ux * idu, iv0 + vzN * idv, 0.92f * floorCol.x, 0.92f * floorCol.y, 0.92f * floorCol.z)
+                    }
+                    // Ceiling (reversed winding facing down)
+                    for (cIdx in intArrayOf(i0, i2, i1)) {
+                        val vx = ix.data[cIdx]; val vz = iz.data[cIdx]
+                        val ux = clampf((vx - minBx) / spanXInt, 0f, 1f)
+                        val vzN = clampf((vz - minBz) / spanZInt, 0f, 1f)
+                        mesh.push8(vx, ceilY, vz, iu0 + ux * idu, iv0 + vzN * idv, 0.95f * ceilCol.x, 0.95f * ceilCol.y, 0.95f * ceilCol.z)
+                    }
+                    ti += 3
+                }
+
+                // Bright lobby ceiling light panel
+                addBox3(cxs, czs, min(2.2f, spanXInt * 0.32f), min(1.6f, spanZInt * 0.32f), ceilY - 0.08f, ceilY, kGold, V3(1.0f, 0.97f, 0.88f))
+
+                // Interior walls facing inward
+                for (k in 0 until n) {
+                    val k2 = (k + 1) % n
+                    val ax0 = ix.data[k]; val az0 = iz.data[k]
+                    val ax1 = ix.data[k2]; val az1 = iz.data[k2]
+                    var ex = ax1 - ax0; var ez = az1 - az0
+                    val elen = hypot(ex, ez)
+                    if (elen < 0.2f) continue
+                    ex /= elen; ez /= elen
+                    var nx = -ez; var nz = ex
+                    if (nx * ((ax0 + ax1) * 0.5f - cxs) + nz * ((az0 + az1) * 0.5f - czs) < 0f) { nx = -nx; nz = -nz }
+                    val inx = -nx; val inz = -nz
+                    val wLt = 0.84f
+                    if (k == entEdge && elen >= 3.2f) {
+                        val outerLen = hypot(px.data[k2] - px.data[k], pz.data[k2] - pz.data[k]).coerceAtLeast(4.0f)
+                        val dT0 = clampf((0.5f * outerLen - doorHalfW) / outerLen, 0.05f, 0.48f)
+                        val dT1 = clampf((0.5f * outerLen + doorHalfW) / outerLen, 0.52f, 0.95f)
+                        val ixD0 = ax0 + (ax1 - ax0) * dT0; val izD0 = az0 + (az1 - az0) * dT0
+                        val ixD1 = ax0 + (ax1 - ax0) * dT1; val izD1 = az0 + (az1 - az0) * dT1
+                        // Left & right interior walls around doorway
+                        faceC(ixD0, izD0, ax0, az0, floorY, floorY + 0.16f, inx, inz, 0f, kTrim, wLt, baseBoardCol)
+                        faceC(ixD0, izD0, ax0, az0, floorY + 0.16f, ceilY, inx, inz, 0f, kConcrete, wLt, intWallCol)
+                        faceC(ax1, az1, ixD1, izD1, floorY, floorY + 0.16f, inx, inz, 0f, kTrim, wLt, baseBoardCol)
+                        faceC(ax1, az1, ixD1, izD1, floorY + 0.16f, ceilY, inx, inz, 0f, kConcrete, wLt, intWallCol)
+                        // Interior header above doorway
+                        if (ceilY > doorH) {
+                            faceC(ixD1, izD1, ixD0, izD0, doorH, ceilY, inx, inz, 0f, kConcrete, wLt, intWallCol)
+                        }
+                        // Doorway reveal faces connecting outer edge to inner edge
+                        val oxD0 = px.data[k] + (px.data[k2] - px.data[k]) * dT0; val ozD0 = pz.data[k] + (pz.data[k2] - pz.data[k]) * dT0
+                        val oxD1 = px.data[k] + (px.data[k2] - px.data[k]) * dT1; val ozD1 = pz.data[k] + (pz.data[k2] - pz.data[k]) * dT1
+                        faceC(oxD0, ozD0, ixD0, izD0, 0f, doorH, ex, ez, 0f, kTrim, 0.88f, trimCol)
+                        faceC(ixD1, izD1, oxD1, ozD1, 0f, doorH, -ex, -ez, 0f, kTrim, 0.88f, trimCol)
+                    } else {
+                        faceC(ax1, az1, ax0, az0, floorY, floorY + 0.16f, inx, inz, 0f, kTrim, wLt, baseBoardCol)
+                        faceC(ax1, az1, ax0, az0, floorY + 0.16f, ceilY, inx, inz, 0f, kConcrete, wLt, intWallCol)
+                    }
+                }
+
+                // Interior reception counter / table on larger buildings
+                if (entTmp.minSpan >= 6.0f && footprintArea >= 60f) {
+                    val deskX = cxs - entTmp.nx * 1.15f
+                    val deskZ = czs - entTmp.nz * 1.15f
+                    addBox3(deskX, deskZ, 1.85f, 0.85f, floorY, floorY + 0.92f, kConcrete, V3(0.45f, 0.28f, 0.16f))
+                    addBox3(deskX, deskZ, 1.95f, 0.95f, floorY + 0.92f, floorY + 1.02f, kTrim, V3(0.94f, 0.94f, 0.92f))
                 }
             }
 

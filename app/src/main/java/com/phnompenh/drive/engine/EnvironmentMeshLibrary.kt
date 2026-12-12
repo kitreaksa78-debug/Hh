@@ -567,8 +567,8 @@ class EnvironmentMeshLibrary {
 
             // Continuous utility poles & connected multi-wire power lines along the entire road
             if (r.cls >= RoadClass.PRIMARY && r.cls <= RoadClass.RESIDENTIAL) {
-                val poleSpacing = 26f
-                var distAccum = 13f
+                val poleSpacing = 20f
+                var distAccum = 10f
                 var lastPolePos: V3? = null
                 for (pi in 0 until r.ptCount - 1) {
                     val i0 = r.firstPt + pi
@@ -586,10 +586,10 @@ class EnvironmentMeshLibrary {
                         val t = s / segLen
                         val px = lerpf(ax, bx, t)
                         val pz = lerpf(az, bz, t)
-                        val poleX = px + nx * (roadHalfW + 1.85f)
-                        val poleZ = pz + nz * (roadHalfW + 1.85f)
+                        val poleX = px + nx * (roadHalfW + 2.05f)
+                        val poleZ = pz + nz * (roadHalfW + 2.05f)
                         if (!insideAnyBuilding(map, poleX, poleZ, 1.3f, tmp) &&
-                            !map.isOnRoad(poleX, poleZ, 1.35f) &&
+                            !map.isOnRoad(poleX, poleZ, 1.85f) &&
                             !map.inWater(poleX, poleZ) &&
                             hypot(poleX, poleZ) > 36f
                         ) {
@@ -599,7 +599,9 @@ class EnvironmentMeshLibrary {
                             if (prev != null) {
                                 val d = polePos - prev
                                 val dist = sqrt(dot(d, d))
-                                if (dist > 4f && dist < 48f) {
+                                val midX = (prev.x + polePos.x) * 0.5f
+                                val midZ = (prev.z + polePos.z) * 0.5f
+                                if (dist > 4f && dist < 34f && !map.isOnRoad(midX, midZ, 0.45f) && !insideAnyBuilding(map, midX, midZ, 0.5f, tmp)) {
                                     plBuilder.setMaterial(Materials.darkTrim())
                                     val cableYaw = atan2(d.x, d.z)
                                     val perpX = cos(cableYaw)
@@ -630,6 +632,8 @@ class EnvironmentMeshLibrary {
                                 }
                             }
                             lastPolePos = polePos
+                        } else {
+                            lastPolePos = null
                         }
                         s += poleSpacing
                     }

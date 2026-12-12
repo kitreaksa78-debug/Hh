@@ -302,6 +302,7 @@ class Game {
     private var rng: Long = 0x9E3779B9L
     private val sampleTmp = FloatArray(3)
     private val pushTmp = FloatArray(2)
+    private val entranceTmp = BuildingEntranceTmp()
 
     fun speedKmh(): Float = speed * 3.6f
 
@@ -996,8 +997,17 @@ class Game {
     private fun cameraBlocked(x: Float, z: Float): Boolean {
         var hit = false
         map.grid.query(x, z, 3f) { i ->
-            if (!hit && pushCircleOutOfPolygon(map, map.buildings[i], x, z, 1.3f, pushTmp)) {
-                hit = true
+            if (!hit) {
+                val b = map.buildings[i]
+                if (onFoot) {
+                    computeBuildingEntrance(map, b, entranceTmp)
+                    if (entranceTmp.valid && pointInPolygon(map.buildPtsX, map.buildPtsZ, b.firstPt, b.ptCount, px, pz)) {
+                        return@query
+                    }
+                }
+                if (pushCircleOutOfPolygon(map, b, x, z, 1.3f, pushTmp)) {
+                    hit = true
+                }
             }
         }
         return hit
@@ -1679,10 +1689,38 @@ class Game {
                 walkPhase += dt * 1.6f
             }
 
+            var insideBuilding = false
             map.grid.query(px, pz, 5f) { index ->
                 val b = map.buildings[index]
                 val bTop = map.terrainY(px, pz) + b.height
                 if (b.height <= 2.2f && py >= bTop - 1.15f) return@query
+                computeBuildingEntrance(map, b, entranceTmp)
+                if (entranceTmp.valid && py <= map.terrainY(px, pz) + 1.8f) {
+                    val dxD = px - entranceTmp.doorX
+                    val dzD = pz - entranceTmp.doorZ
+                    val alongEdge = dxD * entranceTmp.ex + dzD * entranceTmp.ez
+                    val alongNorm = dxD * entranceTmp.nx + dzD * entranceTmp.nz
+                    val inDoorCorridor = abs(alongEdge) <= (entranceTmp.halfW - 0.28f) && alongNorm in -1.35f..1.45f
+                    val insideOuter = pointInPolygon(map.buildPtsX, map.buildPtsZ, b.firstPt, b.ptCount, px, pz)
+                    if (inDoorCorridor) {
+                        val maxLat = (entranceTmp.halfW - 0.34f).coerceAtLeast(0.25f)
+                        if (abs(alongEdge) > maxLat) {
+                            val pushLat = (abs(alongEdge) - maxLat) * (if (alongEdge > 0f) -1f else 1f)
+                            px += entranceTmp.ex * pushLat
+                            pz += entranceTmp.ez * pushLat
+                        }
+                        if (insideOuter) insideBuilding = true
+                        return@query
+                    }
+                    if (insideOuter) {
+                        insideBuilding = true
+                        if (pushCircleInsidePolygon(map, b, px, pz, 0.70f, pushTmp)) {
+                            px += pushTmp[0]
+                            pz += pushTmp[1]
+                        }
+                        return@query
+                    }
+                }
                 if (pushCircleOutOfPolygon(map, b, px, pz, 0.40f, pushTmp)) {
                     px += pushTmp[0]
                     pz += pushTmp[1]
@@ -1750,12 +1788,13 @@ class Game {
             updateBoats(dt)
             updatePlanes(dt)
 
-            val back = 2.55f
+            val back = if (insideBuilding) 1.70f else 2.55f
             val pivotY = max(surfY, py) + 1.38f
             val horDist = back * cos(camPitch)
             val wantX = px - sin(camYaw) * horDist
             val wantZ = pz - cos(camYaw) * horDist
-            val wantY = max(surfY + 0.35f, pivotY - sin(camPitch) * back + 0.28f)
+            val rawWantY = max(surfY + 0.35f, pivotY - sin(camPitch) * back + 0.28f)
+            val wantY = if (insideBuilding) min(rawWantY, surfY + 2.45f) else rawWantY
             val k = clampf(dt * 12f, 0f, 1f)
             camX = lerpf(camX, wantX, k)
             camZ = lerpf(camZ, wantZ, k)

@@ -88,7 +88,7 @@ TREE_EXCLUDE = {
     "dead", "bare", "dry", "winter", "snow", "ice", "fall", "fallen",
     "stump", "trunk", "log", "wood", "pile", "stack", "plank", "branch", "twig",
     "mushroom", "fungus", "rock", "stone", "cactus", "crystal", "burnt", "charred",
-    "spooky", "haunted", "pine", "spruce", "fir", "cypress", "cedar", "chop", "cut",
+    "spooky", "haunted", "chop", "cut",
     "bush", "shrub", "fern", "grass", "flower", "lily", "reed", "bamboo",
     "coconut", "acorn", "seed", "boulder", "pebble", "icosphere", "sphere",
 }
@@ -357,9 +357,11 @@ def pack_polyhaven_1k_glb(asset_id):
 
 
 def fetch_mint_cc0_candidates():
-    """Query Mint CC0 open catalogs (GitHub catalog.json + mint.gg CSV/pages) for cars & characters."""
+    """Query Mint CC0 open catalogs (GitHub catalog.json + mint.gg CSV/pages) for cars, characters, trees & nature."""
     mint_vehicles = []
     mint_people = []
+    mint_trees = []
+    mint_nature_props = []
     seen = set()
 
     # A. Mint CC0 GitHub catalog.json (mintdotgg/free-3d-models)
@@ -388,6 +390,13 @@ def fetch_mint_cc0_candidates():
             elif ("character" in cat or "human" in cat or "people" in cat or "person" in cat) and not (t & PEOPLE_EXCLUDE):
                 mint_people.append((f"Mint {name}", url, {"source": "mint"}))
                 seen.add(url)
+            elif ("tree" in cat or (t & {"tree", "palm"})) and not has_bad_tree_sub(f"{name} {cat}"):
+                mint_trees.append((f"Mint {name}", url, {"source": "mint"}))
+                seen.add(url)
+            elif ("plant" in cat or "flower" in cat or "rock" in cat or "nature" in cat or (t & {"bush", "shrub", "fern", "grass", "flower", "rock", "stone", "boulder"})) and not (t & {"dead", "stump", "crystal", "mushroom", "pot", "potted", "vase"}):
+                p_cls = "shrub" if (t & {"bush", "shrub"}) else ("flower" if (t & {"flower", "petal"}) else ("rock" if (t & {"rock", "stone", "boulder", "pebble"}) else "grass"))
+                mint_nature_props.append((f"Mint {name}", url, {"source": "mint", "class": p_cls}))
+                seen.add(url)
         print(f"Mint CC0 GitHub catalog: {len(mint_vehicles)} vehicles, {len(mint_people)} people")
     except Exception as exc:
         print(f"Mint CC0 GitHub catalog skipped: {exc}", file=sys.stderr)
@@ -399,6 +408,11 @@ def fetch_mint_cc0_candidates():
         reader = csv.DictReader(io.StringIO(csv_text))
         for row in reader:
             url = (row.get("glbUrl") or row.get("glb_url") or row.get("url") or row.get("download_url") or "").strip()
+            if not url or ".glb" not in url.lower():
+                for v in row.values():
+                    if isinstance(v, str) and ".glb" in v.lower() and v.strip().startswith("http"):
+                        url = v.strip()
+                        break
             if not url or ".glb" not in url.lower() or url in seen:
                 continue
             name = (row.get("title") or row.get("name") or row.get("model") or Path(url).stem).strip()
@@ -420,10 +434,28 @@ def fetch_mint_cc0_candidates():
     except Exception as exc:
         print(f"Mint CC0 vehicles.csv skipped: {exc}", file=sys.stderr)
 
+    if len(mint_vehicles) < 30:
+        try:
+            html_cars = get("https://mint.gg/free-3d-models/category/cars", timeout=35, attempts=2).decode("utf-8", errors="ignore")
+            for m in re.findall(r"https://[^\"'<>\s]+\.glb", html_cars.replace("\\", "")):
+                if m in seen:
+                    continue
+                stem = Path(m.split("?")[0]).stem.replace("-", " ").replace("_", " ").title()
+                t = set(tokens(stem))
+                if t & VEHICLE_EXCLUDE:
+                    continue
+                cls = vehicle_class(stem)
+                if cls not in VEHICLE_CLASS_ORDER:
+                    cls = "sedan"
+                mint_vehicles.append((vehicle_priority_score(stem, cls) + 180, f"Mint {stem}", m, {"source": "mint"}, cls))
+                seen.add(m)
+        except Exception as exc:
+            print(f"Mint CC0 cars HTML skipped: {exc}", file=sys.stderr)
+
     # C. Mint CC0 free human models page (direct .glb links)
     try:
         html = get("https://mint.gg/free-3d-human-models", timeout=35, attempts=2).decode("utf-8", errors="ignore")
-        for m in re.findall(r"https://[^\"'<>\\s]+\\.glb", html):
+        for m in re.findall(r"https://[^\"'<>\s]+\.glb", html):
             if m in seen:
                 continue
             stem = Path(m.split("?")[0]).stem.replace("-", " ").replace("_", " ").title()
@@ -438,7 +470,7 @@ def fetch_mint_cc0_candidates():
     except Exception as exc:
         print(f"Mint CC0 human models skipped: {exc}", file=sys.stderr)
 
-    return mint_vehicles, mint_people
+    return mint_vehicles, mint_people, mint_trees, mint_nature_props
 
 def fetch_polyhaven_candidates():
     """Query Poly Haven models API for outdoor trees & street props."""
@@ -483,7 +515,7 @@ def fetch_github_glb_tree(owner, repo):
 
 
 def main():
-    mint_vehicles, mint_people = fetch_mint_cc0_candidates()
+    mint_vehicles, mint_people, mint_trees, mint_nature_props = fetch_mint_cc0_candidates()
     ph_trees, ph_props = fetch_polyhaven_candidates()
     q_files = fetch_github_glb_tree("trebeljahr", "quaternius-showcase")
     qn_files = fetch_github_glb_tree("SharpWizard", "ironvale")
@@ -496,10 +528,11 @@ def main():
     chosen_people = list(mint_people[:20])
     vehicle_pool = list(mint_vehicles)
     building_pool = []
-    chosen_trees = list(ph_trees)
-    chosen_props = list(ph_props)
+    chosen_trees = []
+    chosen_nature = []
+    chosen_props = list(ph_props[:8])
     vehicle_classes = {}
-    seen_urls = {r[1] for r in chosen_trees + chosen_props} | {r[1] for r in chosen_people} | {r[2] for r in vehicle_pool}
+    seen_urls = {r[1] for r in chosen_trees + chosen_nature + chosen_props} | {r[1] for r in chosen_people} | {r[2] for r in vehicle_pool}
 
     # 1. Quaternius CC0 models (people, vehicles, trees, benches)
     for path, url in sorted(q_files, key=lambda x: x[0].lower()):
@@ -515,7 +548,7 @@ def main():
             if len(chosen_people) < 20:
                 chosen_people.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
                 seen_urls.add(url)
-        elif any(k in pl for k in ("vehicle", "car", "transport", "city")) and not (t & VEHICLE_EXCLUDE):
+        elif len(mint_vehicles) < 10 and any(k in pl for k in ("vehicle", "car", "transport", "city")) and not (t & VEHICLE_EXCLUDE):
             cls = vehicle_class(stem)
             if cls in VEHICLE_CLASS_ORDER:
                 vehicle_pool.append((vehicle_priority_score(stem, cls) + 35, f"Quaternius {stem}", url, {"source": "quaternius"}, cls))
@@ -530,7 +563,7 @@ def main():
             seen_urls.add(url)
         elif (t & {"bush", "shrub", "fern", "grass", "flower", "petal", "clover", "rock", "stone", "pebble"}) and not (t & {"icosphere", "sphere", "dead", "stump", "mushroom", "crystal", "snow", "winter"}) and len(chosen_props) < 28:
             p_cls = "shrub" if (t & {"bush", "shrub"}) else ("flower" if (t & {"flower", "petal"}) else ("rock" if (t & {"rock", "stone", "pebble"}) else "grass"))
-            chosen_props.append((f"Quaternius {stem}", url, {"source": "quaternius", "class": p_cls}))
+            chosen_nature.append((f"Quaternius {stem}", url, {"source": "quaternius", "class": p_cls}))
             seen_urls.add(url)
 
     # 1b. Quaternius Ultimate Stylized Nature Pack (Trees + Bushes, Grass, Flowers, Rocks)
@@ -541,12 +574,12 @@ def main():
         stem = Path(path).stem
         sl = stem.lower()
         t = set(tokens(stem))
-        if len(chosen_trees) < 24 and any(k in sl for k in ("commontree", "birchtree", "mapletree", "willow", "palmtree", "oak", "tree")) and not has_bad_tree_sub(pl):
+        if len(chosen_trees) < 24 and any(k in sl for k in ("commontree", "birchtree", "mapletree", "willow", "palmtree", "pinetree", "pine", "spruce", "oak", "tree")) and not any(b in sl for b in ("dead", "bare", "dry", "winter", "snow", "ice", "stump", "log", "burnt", "charred", "spooky", "haunted", "coconut", "acorn", "seed", "icosphere", "sphere")):
             chosen_trees.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
             seen_urls.add(url)
-        elif len(chosen_props) < 28 and any(k in sl for k in ("bush", "shrub", "fern", "grass", "flower", "petal", "clover", "rock", "stone", "pebble", "plant")) and not any(b in sl for b in ("icosphere", "sphere", "dead", "stump", "mushroom", "crystal", "snow", "winter", "pot", "potted")):
+        elif len(chosen_nature) < 24 and any(k in sl for k in ("bush", "shrub", "fern", "grass", "flower", "petal", "clover", "rock", "stone", "pebble", "plant")) and not any(b in sl for b in ("icosphere", "sphere", "dead", "stump", "mushroom", "crystal", "snow", "winter", "pot", "potted")):
             p_cls = "shrub" if any(k in sl for k in ("bush", "shrub")) else ("flower" if any(k in sl for k in ("flower", "petal")) else ("rock" if any(k in sl for k in ("rock", "stone", "pebble")) else "grass"))
-            chosen_props.append((f"Quaternius {stem}", url, {"source": "quaternius", "class": p_cls}))
+            chosen_nature.append((f"Quaternius {stem}", url, {"source": "quaternius", "class": p_cls}))
             seen_urls.add(url)
 
     # 2. Kenney CC0 City Kit (Suburban + Commercial) & Car Kit from SublimeCT & tdrose01 FIRST
@@ -558,12 +591,8 @@ def main():
             stem = Path(path).stem
             t = set(tokens(stem))
             if "car-kit" in pl or "car_kit" in pl or "carkit" in pl:
-                if t & VEHICLE_EXCLUDE or t & {"debris", "cone", "door", "spoiler"}:
-                    continue
-                cls = vehicle_class(stem)
-                if cls in VEHICLE_CLASS_ORDER:
-                    vehicle_pool.append((vehicle_priority_score(stem, cls), f"Kenney {stem}", url, {"source": "kenney"}, cls))
-                    seen_urls.add(url)
+                # Skip boxy Kenney Car Kit models so only smooth Mint CC0 3D cars are used
+                continue
             elif any(k in pl for k in ("city-kit", "city_kit", "kenney-city", "suburban", "commercial")):
                 if t & {"road", "pavement", "grass", "water", "tile", "fence", "sign", "lamp", "light", "tree", "path", "driveway", "planter", "bench"}:
                     continue
@@ -585,7 +614,7 @@ def main():
         if t & {"road", "pavement", "grass", "water", "building", "house", "shop", "tower", "skyscraper", "tile"}:
             continue
         cls = vehicle_class(stem)
-        if cls in VEHICLE_CLASS_ORDER and not (t & VEHICLE_EXCLUDE):
+        if len(mint_vehicles) < 6 and cls in VEHICLE_CLASS_ORDER and not (t & VEHICLE_EXCLUDE):
             vehicle_pool.append((vehicle_priority_score(stem, cls), f"Kenney {stem}", url, {"source": "kenney"}, cls))
             seen_urls.add(url)
         elif (t & {"palm"}) and not has_bad_tree_sub(path) and len(chosen_trees) < 24:
@@ -596,6 +625,19 @@ def main():
             seen_urls.add(url)
 
     # Use only complete multi-part/wheeled vehicles (fallback to built-in 3D SportsCoupe if none)
+
+    for rec in mint_trees + ph_trees:
+        if len(chosen_trees) >= 24:
+            break
+        if rec[1] not in seen_urls:
+            chosen_trees.append(rec)
+            seen_urls.add(rec[1])
+    for rec in mint_nature_props:
+        if len(chosen_nature) >= 24:
+            break
+        if rec[1] not in seen_urls:
+            chosen_nature.append(rec)
+            seen_urls.add(rec[1])
 
     vehicle_pool.sort(key=lambda x: (-x[0], x[1].lower()))
 
@@ -638,7 +680,7 @@ def main():
     # Buildings use exact 1:1 OSM polygon footprints in WorldGeometryBuilder for map accuracy
 
     jobs = []
-    for group, records in (("people", chosen_people), ("trees", chosen_trees), ("props", chosen_props)):
+    for group, records in (("people", chosen_people), ("trees", chosen_trees), ("props", chosen_nature + chosen_props)):
         for i, (name, url, raw) in enumerate(records, 1):
             filename = f"{group[:-1] if group != 'people' else 'person'}_{i:03d}.glb"
             jobs.append((group, i, name, url, raw, filename))

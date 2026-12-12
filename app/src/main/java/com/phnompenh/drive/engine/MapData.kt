@@ -2,6 +2,7 @@ package com.phnompenh.drive.engine
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -1133,4 +1134,155 @@ fun pushCircleOutOfPolygon(
         outDxDz[1] = ((z - bestZ) / denom) * need
     }
     return true
+}
+
+class BuildingEntranceTmp {
+    @JvmField var valid = false
+    @JvmField var edgeIdx = -1
+    @JvmField var cx = 0f
+    @JvmField var cz = 0f
+    @JvmField var doorX = 0f
+    @JvmField var doorZ = 0f
+    @JvmField var ex = 0f
+    @JvmField var ez = 0f
+    @JvmField var nx = 0f
+    @JvmField var nz = 0f
+    @JvmField var halfW = 1.15f
+    @JvmField var edgeLen = 0f
+    @JvmField var minSpan = 0f
+}
+
+fun computeBuildingEntrance(
+    map: MapData,
+    b: Building,
+    out: BuildingEntranceTmp
+) {
+    out.valid = false
+    out.edgeIdx = -1
+    val n = b.ptCount
+    if (n < 3 || b.kind == BuildingKind.TEMPLE || b.height < 3.2f) return
+    val pxArr = map.buildPtsX
+    val pzArr = map.buildPtsZ
+
+    var cx = 0f
+    var cz = 0f
+    var minX = 1e30f
+    var maxX = -1e30f
+    var minZ = 1e30f
+    var maxZ = -1e30f
+    var area2 = 0f
+    for (i in 0 until n) {
+        val xk = pxArr[b.firstPt + i]
+        val zk = pzArr[b.firstPt + i]
+        cx += xk
+        cz += zk
+        if (xk < minX) minX = xk
+        if (xk > maxX) maxX = xk
+        if (zk < minZ) minZ = zk
+        if (zk > maxZ) maxZ = zk
+        val j = if (i + 1 < n) i + 1 else 0
+        area2 += xk * pzArr[b.firstPt + j] - pxArr[b.firstPt + j] * zk
+    }
+    cx /= n
+    cz /= n
+    val area = abs(area2) * 0.5f
+    val minSpan = min(maxX - minX, maxZ - minZ)
+    if (area < 42f || minSpan < 4.5f) return
+
+    var bestIdx = -1
+    var bestLen = 4.2f
+    for (i in 0 until n) {
+        val j = if (i + 1 < n) i + 1 else 0
+        val ax = pxArr[b.firstPt + i]
+        val az = pzArr[b.firstPt + i]
+        val bx = pxArr[b.firstPt + j]
+        val bz = pzArr[b.firstPt + j]
+        val len = hypot(bx - ax, bz - az)
+        if (len >= bestLen) {
+            bestLen = len
+            bestIdx = i
+        }
+    }
+    if (bestIdx < 0) return
+
+    val j = if (bestIdx + 1 < n) bestIdx + 1 else 0
+    val ax = pxArr[b.firstPt + bestIdx]
+    val az = pzArr[b.firstPt + bestIdx]
+    val bx = pxArr[b.firstPt + j]
+    val bz = pzArr[b.firstPt + j]
+    val ex = (bx - ax) / bestLen
+    val ez = (bz - az) / bestLen
+    var nx = -ez
+    var nz = ex
+    val mx = (ax + bx) * 0.5f
+    val mz = (az + bz) * 0.5f
+    if (nx * (mx - cx) + nz * (mz - cz) < 0f) {
+        nx = -nx
+        nz = -nz
+    }
+
+    out.valid = true
+    out.edgeIdx = bestIdx
+    out.cx = cx
+    out.cz = cz
+    out.doorX = mx
+    out.doorZ = mz
+    out.ex = ex
+    out.ez = ez
+    out.nx = nx
+    out.nz = nz
+    out.halfW = min(1.15f, bestLen * 0.28f)
+    out.edgeLen = bestLen
+    out.minSpan = minSpan
+}
+
+fun pushCircleInsidePolygon(
+    map: MapData,
+    b: Building,
+    x: Float,
+    z: Float,
+    insetMargin: Float,
+    outDxDz: FloatArray
+): Boolean {
+    val n = b.ptCount
+    if (n < 3) return false
+    val pxArr = map.buildPtsX
+    val pzArr = map.buildPtsZ
+
+    var pushed = false
+    var pushX = 0f
+    var pushZ = 0f
+    val curX = x
+    val curZ = z
+    for (i in 0 until n) {
+        val ax = pxArr[b.firstPt + i]
+        val az = pzArr[b.firstPt + i]
+        val nextIdx = if (i + 1 < n) i + 1 else 0
+        val cx = pxArr[b.firstPt + nextIdx]
+        val cz = pzArr[b.firstPt + nextIdx]
+        val ex = cx - ax
+        val ez = cz - az
+        val len2 = ex * ex + ez * ez
+        if (len2 <= 1e-6f) continue
+        val t = clampf(((curX - ax) * ex + (curZ - az) * ez) / len2, 0f, 1f)
+        val qx = ax + ex * t
+        val qz = az + ez * t
+        val dx = curX - qx
+        val dz = curZ - qz
+        val d2 = dx * dx + dz * dz
+        if (d2 < insetMargin * insetMargin) {
+            val d = sqrt(d2)
+            if (d > 1e-4f) {
+                val need = insetMargin - d
+                pushX += (dx / d) * need
+                pushZ += (dz / d) * need
+                pushed = true
+            }
+        }
+    }
+    if (pushed) {
+        outDxDz[0] = pushX
+        outDxDz[1] = pushZ
+    }
+    return pushed
 }
