@@ -73,6 +73,8 @@ private class GpuMesh(
 private class GlbGpuPart(
     val mesh: GpuMesh = GpuMesh(),
     var tex: Int = 0,
+    var normalTex: Int = 0,
+    var mrTex: Int = 0,
     var albedoMode: Float = 0f,   // 0 = vertex colour, 4 = sRGB texture, 5 = sRGB texture + alpha cutout
     var cutout: Boolean = false
 )
@@ -456,6 +458,7 @@ class PhnomPenhRenderer(
     private var uPbrNormTex = -1; private var uPbrSurfTex = -1; private var uPbrShadowTex = -1
     private var uPbrPaint = -1; private var uPbrUsePaint = -1
     private var uPbrAlbedoTex = -1; private var uPbrAlbedoMode = -1
+    private var uPbrGlbNormTex = -1; private var uPbrGlbMrTex = -1; private var uPbrGlbMaps = -1
     private var uPbrWindTime = -1; private var uPbrWindAmp = -1
     private var uShadMvp = -1
 
@@ -643,8 +646,9 @@ class PhnomPenhRenderer(
             return
         }
         game.postAction {
+            val beforeSz = game.map.buildings.size
             val added = game.map.mergeLiveBuildings(footprints)
-            if (added > 0) {
+            if (added > 0 || footprints.isNotEmpty()) {
                 cachedPlaces = null
                 val ids = IntArray(1)
                 for (entry in chunks.values) {
@@ -654,14 +658,29 @@ class PhnomPenhRenderer(
                     }
                 }
                 chunks.clear()
+                if (glbBuildings.isNotEmpty() || game.map.buildings.size != beforeSz) {
+                    buildGlbBuildingPlacements()
+                }
             }
             onComplete?.invoke(added)
         }
     }
 
-    private fun injectLiveStreetProps(props: List<LiveStreetProp>) {
+    private fun injectLiveStreetProps(props: List<LiveStreetProp>, centerX: Float, centerZ: Float, replaceRadiusM: Float) {
         if (props.isEmpty()) return
         game.postAction {
+            val r2 = replaceRadiusM * replaceRadiusM
+            val it = propInstances.iterator()
+            while (it.hasNext()) {
+                val ex = it.next()
+                if (ex.kind == PropKind.TREE || ex.kind == PropKind.PALM_TREE || ex.kind == PropKind.BUSH || ex.kind == PropKind.KHMER_STALL) {
+                    val dx = ex.pos.x - centerX
+                    val dz = ex.pos.z - centerZ
+                    if (dx * dx + dz * dz <= r2) {
+                        it.remove()
+                    }
+                }
+            }
             for (p in props) {
                 var dup = false
                 for (i in propInstances.indices) {
@@ -669,7 +688,7 @@ class PhnomPenhRenderer(
                     if (ex.kind == p.kind) {
                         val dx = ex.pos.x - p.wx
                         val dz = ex.pos.z - p.wz
-                        if (dx * dx + dz * dz < 16f) {
+                        if (dx * dx + dz * dz < 9f) {
                             dup = true
                             break
                         }
@@ -700,12 +719,12 @@ class PhnomPenhRenderer(
         val (lat, lon) = game.map.latLonFromWorld(fx, fz)
         val t = Thread({
             try {
-                val res = OsmLiveClient.fetchLiveBuildingsAround(lat, lon, game.map, radiusMeters = 420)
+                val res = OsmLiveClient.fetchLiveBuildingsAround(lat, lon, game.map, radiusMeters = 520)
                 if (res.footprints.isNotEmpty()) {
                     injectLiveBuildings(res.footprints, null)
                 }
                 if (res.streetProps.isNotEmpty()) {
-                    injectLiveStreetProps(res.streetProps)
+                    injectLiveStreetProps(res.streetProps, fx, fz, 480f)
                 }
             } catch (_: Exception) {
             } finally {
@@ -957,6 +976,9 @@ class PhnomPenhRenderer(
         uPbrUsePaint = GLES30.glGetUniformLocation(pbrProg, "uUsePaint")
         uPbrAlbedoTex = GLES30.glGetUniformLocation(pbrProg, "uAlbedoTex")
         uPbrAlbedoMode = GLES30.glGetUniformLocation(pbrProg, "uAlbedoMode")
+        uPbrGlbNormTex = GLES30.glGetUniformLocation(pbrProg, "uGlbNormTex")
+        uPbrGlbMrTex = GLES30.glGetUniformLocation(pbrProg, "uGlbMrTex")
+        uPbrGlbMaps = GLES30.glGetUniformLocation(pbrProg, "uGlbMaps")
         uPbrWindTime = GLES30.glGetUniformLocation(pbrProg, "uWindTime")
         uPbrWindAmp = GLES30.glGetUniformLocation(pbrProg, "uWindAmp")
         uShadMvp = GLES30.glGetUniformLocation(shadowProg, "uMVP")
@@ -1756,27 +1778,28 @@ class PhnomPenhRenderer(
     private fun uploadGlbModel(src: GlbBuiltModel): GlbGpuModel {
         val out = GlbGpuModel(src.kind, src.file, src.name, src.width, src.length, src.height)
         val maxDim = GlbConfig.maxTextureDimFor(src.kind)
-        val texCache = HashMap<Int, Int>()
+        val texCache = HashMap<Long, Int>()
+        fun uploadImg(idx: Int, srgb: Boolean): Int {
+            if (idx < 0) return 0
+            val key = (idx.toLong() shl 1) or (if (srgb) 1L else 0L)
+            texCache[key]?.let { return it }
+            val bytes = src.images.getOrNull(idx)
+            val t = if (bytes != null) {
+                try {
+                    TextureLoader.loadTextureFromBytes(bytes, srgb, maxDim)
+                } catch (_: Throwable) {
+                    0
+                }
+            } else 0
+            texCache[key] = t
+            return t
+        }
         for (p in src.parts) {
             val gp = GlbGpuPart()
             gp.cutout = p.cutout
-            if (p.imageIndex >= 0) {
-                val cached = texCache[p.imageIndex]
-                if (cached != null) {
-                    gp.tex = cached
-                } else {
-                    val bytes = src.images.getOrNull(p.imageIndex)
-                    val t = if (bytes != null) {
-                        try {
-                            TextureLoader.loadTextureFromBytes(bytes, true, maxDim)
-                        } catch (_: Throwable) {
-                            0
-                        }
-                    } else 0
-                    texCache[p.imageIndex] = t
-                    gp.tex = t
-                }
-            }
+            gp.tex = uploadImg(p.imageIndex, true)
+            gp.normalTex = uploadImg(p.normalImageIndex, false)
+            gp.mrTex = uploadImg(p.mrImageIndex, false)
             gp.albedoMode = if (gp.tex != 0) (if (p.cutout) 5f else 4f) else 0f
             uploadGpuMesh(p.mesh, gp.mesh)
             out.parts.add(gp)
@@ -1827,6 +1850,20 @@ class PhnomPenhRenderer(
         return M4.translate(x, y + bob, z) * (M4.rotY(heading) * (M4.rotZ(roll) * M4.scale(s, s, s)))
     }
 
+    private fun bindGlbPbrMaps(normTex: Int, mrTex: Int) {
+        if (normTex != 0) {
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE4)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, normTex)
+            GLES30.glUniform1i(uPbrGlbNormTex, 4)
+        }
+        if (mrTex != 0) {
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE5)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, mrTex)
+            GLES30.glUniform1i(uPbrGlbMrTex, 5)
+        }
+        GLES30.glUniform2f(uPbrGlbMaps, if (normTex != 0) 1f else 0f, if (mrTex != 0) 1f else 0f)
+    }
+
     private fun drawGlbModel(g: GlbGpuModel, model: M4, vp: M4) {
         for (part in g.parts) {
             if (part.mesh.indexCount <= 0) continue
@@ -1835,9 +1872,11 @@ class PhnomPenhRenderer(
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, part.tex)
                 GLES30.glUniform1i(uPbrAlbedoTex, 3)
             }
+            bindGlbPbrMaps(part.normalTex, part.mrTex)
             GLES30.glUniform1f(uPbrAlbedoMode, part.albedoMode)
             drawGpuMesh(part.mesh, model, vp)
         }
+        GLES30.glUniform2f(uPbrGlbMaps, 0f, 0f)
         GLES30.glUniform1f(uPbrAlbedoMode, 0f)
     }
 
@@ -1870,6 +1909,7 @@ class PhnomPenhRenderer(
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, gPart.tex)
                 GLES30.glUniform1i(uPbrAlbedoTex, 3)
             }
+            bindGlbPbrMaps(gPart.normalTex, gPart.mrTex)
             GLES30.glUniform1f(uPbrAlbedoMode, gPart.albedoMode)
             GLES30.glUniformMatrix4fv(uPbrMvp, 1, false, vp.m, 0)
             GLES30.glUniformMatrix4fv(uPbrModel, 1, false, ident.m, 0)
@@ -1887,6 +1927,7 @@ class PhnomPenhRenderer(
             GLES30.glVertexAttribPointer(4, 4, GLES30.GL_FLOAT, false, VERTEX_PBR_BYTES, 44)
             GLES30.glDrawElements(GLES30.GL_TRIANGLES, glbAnimMesh.idxCount, GLES30.GL_UNSIGNED_INT, 0)
         }
+        GLES30.glUniform2f(uPbrGlbMaps, 0f, 0f)
         GLES30.glUniform1f(uPbrAlbedoMode, 0f)
     }
 
@@ -2345,6 +2386,7 @@ class PhnomPenhRenderer(
         GLES30.glUniform1f(uPbrWindTime, timeSeconds)
         GLES30.glUniform1f(uPbrWindAmp, 0f)
 
+        GLES30.glUniform2f(uPbrGlbMaps, 0f, 0f)
         GLES30.glUniform1f(uPbrAlbedoMode, 0f)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (asphaltNormTex != 0) asphaltNormTex else pbrNormTex)

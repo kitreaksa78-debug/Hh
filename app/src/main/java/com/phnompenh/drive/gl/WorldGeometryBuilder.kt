@@ -1397,9 +1397,15 @@ internal object WorldGeometryBuilder {
                 (isNamedHouse || (!isShop && b.kind != BuildingKind.APARTMENT && b.kind != BuildingKind.HOTEL && height <= 10.5f && footprintArea in 48f..340f && ((bh ushr 5) % 3L) != 0L))
             val isShophouse = !isTemple && !isHighRise && !isIndustrial && !isVilla && !isGovHeritage &&
                 (b.kind == BuildingKind.APARTMENT || b.kind == BuildingKind.HOTEL || isShop || (height in 6.5f..22f && footprintArea in 36f..420f))
-            val hasPitchedRoof = !isTemple && !isHighRise && height <= 13.5f &&
-                (isVilla || isGovHeritage || isIndustrial || b.kind == BuildingKind.MARKET ||
-                    (footprintArea < 360f && (bh % 5L != 0L)))
+            val osmFlatRoof = b.roofShape == "flat"
+            val osmPitchedRoof = b.roofShape in listOf("gabled", "hipped", "pyramidal", "dome", "skillion", "mansard")
+            val hasPitchedRoof = !isTemple && !osmFlatRoof && (
+                osmPitchedRoof || (
+                    !isHighRise && height <= 13.5f &&
+                    (isVilla || isGovHeritage || isIndustrial || b.kind == BuildingKind.MARKET ||
+                        (footprintArea < 360f && (bh % 5L != 0L)))
+                )
+            )
 
             val wallCol: V3
             val groundWallCol: V3
@@ -1484,6 +1490,15 @@ internal object WorldGeometryBuilder {
                     }
                 }
             }
+            val finalWallCol = if (b.wallColorRgb >= 0) {
+                V3(((b.wallColorRgb ushr 16) and 0xFF) / 255f, ((b.wallColorRgb ushr 8) and 0xFF) / 255f, (b.wallColorRgb and 0xFF) / 255f)
+            } else wallCol
+            val finalGroundWallCol = if (b.wallColorRgb >= 0) {
+                V3(clampf(finalWallCol.x * 0.84f, 0.16f, 1f), clampf(finalWallCol.y * 0.84f, 0.16f, 1f), clampf(finalWallCol.z * 0.84f, 0.16f, 1f))
+            } else groundWallCol
+            val finalRoofCol = if (b.roofColorRgb >= 0) {
+                V3(((b.roofColorRgb ushr 16) and 0xFF) / 255f, ((b.roofColorRgb ushr 8) and 0xFF) / 255f, (b.roofColorRgb and 0xFF) / 255f)
+            } else roofCol
             val goldCol = V3(1.0f, 0.84f, 0.28f)
 
             fun faceC(
@@ -1505,8 +1520,8 @@ internal object WorldGeometryBuilder {
                 val col = when (t) {
                     kTrim -> trimCol
                     kGold -> goldCol
-                    kRoofFlat, kRoofTile, kRoofZinc -> roofCol
-                    else -> if (useGroundCol) groundWallCol else wallCol
+                    kRoofFlat, kRoofTile, kRoofZinc -> finalRoofCol
+                    else -> if (useGroundCol) finalGroundWallCol else finalWallCol
                 }
                 faceC(wx0, wz0, wx1, wz1, y0, y1, nx, nz, off, t, lt, col, flipU)
             }
@@ -1873,13 +1888,13 @@ internal object WorldGeometryBuilder {
                 val spanX = max(1f, maxBx - minBx)
                 val spanZ = max(1f, maxBz - minBz)
                 val pitchFactor = 0.18f + hFrac(bh, 48) * 0.18f
-                val ridgeH = clampf(min(spanX, spanZ) * pitchFactor, 1.15f, 3.85f)
+                val ridgeH = if (b.roofHeight > 0.2f) clampf(b.roofHeight, 0.6f, 8.5f) else clampf(min(spanX, spanZ) * pitchFactor, 1.15f, 3.85f)
                 val ridgeY = height + ridgeH
                 val eaveY = height - (0.06f + hFrac(bh, 52) * 0.08f)
                 val eaveOverhang = 1.04f + hFrac(bh, 56) * 0.10f
                 val alongX = spanX >= spanZ
                 val ridgeSpread = 0.28f + hFrac(bh2, 12) * 0.24f
-                val ridgeHalf = max(0f, abs(spanX - spanZ) * ridgeSpread)
+                val ridgeHalf = if (b.roofShape == "pyramidal" || b.roofShape == "dome") 0f else max(0f, abs(spanX - spanZ) * ridgeSpread)
 
                 for (k in 0 until n) {
                     val k2 = (k + 1) % n
@@ -1896,7 +1911,7 @@ internal object WorldGeometryBuilder {
                         rnx = -rnx; rnz = -rnz
                     }
                     val rLt = (0.76f + 0.24f * max(0.18f, rnx * SUN_DIR.x + rnz * SUN_DIR.z + 0.35f * SUN_DIR.y)) * shadeBase
-                    val rr = rLt * roofCol.x; val rg = rLt * roofCol.y; val rb = rLt * roofCol.z
+                    val rr = rLt * finalRoofCol.x; val rg = rLt * finalRoofCol.y; val rb = rLt * finalRoofCol.z
 
                     val rx0: Float; val rz0: Float; val rx1: Float; val rz1: Float
                     if (alongX) {
@@ -1943,7 +1958,7 @@ internal object WorldGeometryBuilder {
                         mesh.push8(
                             vx, height, vz,
                             ru0 + ux * du, rv0 + vzN * dv,
-                            lightTop * roofCol.x, lightTop * roofCol.y, lightTop * roofCol.z
+                            lightTop * finalRoofCol.x, lightTop * finalRoofCol.y, lightTop * finalRoofCol.z
                         )
                     }
                     t += 3

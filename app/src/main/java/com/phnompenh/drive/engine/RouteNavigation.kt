@@ -1083,8 +1083,9 @@ object OsmLiveClient {
             val ql = "[out:json][timeout:15];(" +
                 "way[\"building\"](around:$radiusMeters,$lat,$lon);" +
                 "node[\"natural\"=\"tree\"](around:$radiusMeters,$lat,$lon);" +
+                "way[\"natural\"=\"tree_row\"](around:$radiusMeters,$lat,$lon);" +
                 "node[\"shop\"](around:$radiusMeters,$lat,$lon);" +
-                "node[\"amenity\"~\"cafe|fast_food|marketplace|kiosk\"](around:$radiusMeters,$lat,$lon);" +
+                "node[\"amenity\"~\"cafe|fast_food|marketplace|kiosk|restaurant\"](around:$radiusMeters,$lat,$lon);" +
                 "node[\"name\"](around:$radiusMeters,$lat,$lon);" +
                 "way[\"name\"][\"amenity\"](around:$radiusMeters,$lat,$lon);" +
                 ");out body geom;"
@@ -1223,6 +1224,11 @@ object OsmLiveClient {
                         bTag == "industrial" || bTag == "warehouse" -> BuildingKind.INDUSTRIAL
                         else -> BuildingKind.RESIDENTIAL
                     }
+                    val roofShape = tags?.optString("roof:shape")?.lowercase()?.trim().orEmpty()
+                    val roofH = tags?.optString("roof:height")
+                        ?.replace("m", "", ignoreCase = true)?.trim()?.toFloatOrNull() ?: -1f
+                    val roofCol = parseOsmColorRgb(tags?.optString("roof:colour"))
+                    val wallCol = parseOsmColorRgb(tags?.optString("building:colour"))
                     footprints.add(
                         LiveBuildingFootprint(
                             name = elName,
@@ -1230,7 +1236,11 @@ object OsmLiveClient {
                             levels = levels,
                             height = height,
                             latPts = latArr,
-                            lonPts = lonArr
+                            lonPts = lonArr,
+                            roofShape = roofShape,
+                            roofHeight = roofH,
+                            roofColorRgb = roofCol,
+                            wallColorRgb = wallCol
                         )
                     )
                 }
@@ -1261,6 +1271,37 @@ object OsmLiveClient {
             LiveAreaResult(footprints, places, streetProps)
         } catch (_: Exception) {
             LiveAreaResult(emptyList(), emptyList())
+        }
+    }
+
+    private fun parseOsmColorRgb(raw: String?): Int {
+        val s = raw?.trim()?.lowercase() ?: return -1
+        if (s.isEmpty()) return -1
+        if (s.startsWith("#")) {
+            val hex = s.substring(1)
+            return when (hex.length) {
+                6 -> hex.toIntOrNull(16) ?: -1
+                3 -> {
+                    val r = hex[0].digitToIntOrNull(16) ?: return -1
+                    val g = hex[1].digitToIntOrNull(16) ?: return -1
+                    val b = hex[2].digitToIntOrNull(16) ?: return -1
+                    ((r * 17) shl 16) or ((g * 17) shl 8) or (b * 17)
+                }
+                else -> -1
+            }
+        }
+        return when (s) {
+            "white" -> 0xF4F2EC
+            "cream", "ivory", "beige" -> 0xEFE6CF
+            "yellow", "ochre" -> 0xE8C868
+            "orange", "terracotta" -> 0xD25B36
+            "red", "maroon" -> 0xB83A30
+            "brown" -> 0x8A5236
+            "blue" -> 0x3A70B8
+            "green" -> 0x36865E
+            "grey", "gray", "silver" -> 0x9CA2AA
+            "darkgrey", "darkgray", "charcoal", "black" -> 0x484C54
+            else -> -1
         }
     }
 

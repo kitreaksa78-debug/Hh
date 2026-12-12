@@ -49,7 +49,11 @@ class Building(
     @JvmField val levels: Int,
     @JvmField var height: Float,
     @JvmField val firstPt: Int,
-    @JvmField val ptCount: Int
+    @JvmField val ptCount: Int,
+    @JvmField val roofShape: String = "",
+    @JvmField val roofHeight: Float = -1f,
+    @JvmField val roofColorRgb: Int = -1,
+    @JvmField val wallColorRgb: Int = -1
 )
 
 class WaterPoly(
@@ -74,7 +78,11 @@ data class LiveBuildingFootprint(
     val levels: Int,
     val height: Float,
     val latPts: DoubleArray,
-    val lonPts: DoubleArray
+    val lonPts: DoubleArray,
+    val roofShape: String = "",
+    val roofHeight: Float = -1f,
+    val roofColorRgb: Int = -1,
+    val wallColorRgb: Int = -1
 )
 
 class BuildingGrid {
@@ -913,8 +921,12 @@ class MapData {
         return false
     }
 
+    private var baseBuildingCount: Int = -1
+    private val liveReplacedBuildings = HashSet<Int>()
+
     fun mergeLiveBuildings(footprints: List<LiveBuildingFootprint>): Int {
         if (footprints.isEmpty()) return 0
+        if (baseBuildingCount < 0) baseBuildingCount = buildings.size
         val xz = FloatArray(2)
         val extraPtsX = ArrayList<Float>(footprints.size * 6)
         val extraPtsZ = ArrayList<Float>(footprints.size * 6)
@@ -922,6 +934,7 @@ class MapData {
         val baseNameOff = if (names.isEmpty()) 0 else names.size
         val basePt = buildPtsX.size
         var added = 0
+        var replaced = 0
 
         for (fp in footprints) {
             val ptCount = min(fp.latPts.size, fp.lonPts.size)
@@ -942,7 +955,9 @@ class MapData {
             if (cx < -15_000f || cx > 15_000f || cz < -15_000f || cz > 15_000f) continue
 
             var dup = false
-            grid.query(cx, cz, 4.5f) { bIdx ->
+            var replaceIdx = -1
+            var bestReplaceDist = 9.0f
+            grid.query(cx, cz, 9.0f) { bIdx ->
                 if (!dup) {
                     val b = buildings[bIdx]
                     var bx = 0f
@@ -953,7 +968,14 @@ class MapData {
                     }
                     bx /= max(1, b.ptCount)
                     bz /= max(1, b.ptCount)
-                    if (hypot(bx - cx, bz - cz) < 4.5f) {
+                    val d = hypot(bx - cx, bz - cz)
+                    val isOldMapBld = bIdx < baseBuildingCount && !liveReplacedBuildings.contains(bIdx)
+                    if (isOldMapBld) {
+                        if (d < bestReplaceDist) {
+                            bestReplaceDist = d
+                            replaceIdx = bIdx
+                        }
+                    } else if (d < 4.5f) {
                         dup = true
                     }
                 }
@@ -1001,11 +1023,30 @@ class MapData {
             val tile = ((buildings.size * 3 + fp.kind) and 7)
             val h = clampf(fp.height, 3.2f, 380f)
             val lv = fp.levels.coerceIn(1, 100)
-            buildings.add(Building(nameOff, fp.kind, tile, lv, h, firstPt, ptCount))
-            added++
+            val newBld = Building(
+                nameOff = nameOff,
+                kind = fp.kind,
+                tile = tile,
+                levels = lv,
+                height = h,
+                firstPt = firstPt,
+                ptCount = ptCount,
+                roofShape = fp.roofShape,
+                roofHeight = fp.roofHeight,
+                roofColorRgb = fp.roofColorRgb,
+                wallColorRgb = fp.wallColorRgb
+            )
+            if (replaceIdx >= 0) {
+                buildings[replaceIdx] = newBld
+                liveReplacedBuildings.add(replaceIdx)
+                replaced++
+            } else {
+                buildings.add(newBld)
+                added++
+            }
         }
 
-        if (added == 0) return 0
+        if (added == 0 && replaced == 0) return 0
 
         if (extraNames.size() > 0) {
             val appended = extraNames.toByteArray()

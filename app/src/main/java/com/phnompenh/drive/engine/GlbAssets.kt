@@ -39,9 +39,9 @@ object GlbConfig {
     const val EMISSIVE_STRENGTH = 1.6f
 
     /** Largest side of a decoded texture on the GPU (larger images are subsampled while decoding). */
-    const val MAX_TEXTURE_DIM = 384
-    const val MAX_TEXTURE_DIM_BUILDING = 384
-    const val MAX_TEXTURE_DIM_VEHICLE = 512
+    const val MAX_TEXTURE_DIM = 512
+    const val MAX_TEXTURE_DIM_BUILDING = 512
+    const val MAX_TEXTURE_DIM_VEHICLE = 768
 
     fun maxTextureDimFor(kind: Int): Int = when {
         GlbKind.isBuilding(kind) -> MAX_TEXTURE_DIM_BUILDING
@@ -60,7 +60,12 @@ object GlbConfig {
 class GlbBuiltPart(
     @JvmField val mesh: MeshData,
     @JvmField val imageIndex: Int,   // -1 = untextured (vertex colours only)
-    @JvmField val cutout: Boolean    // textured with alpha test (foliage, fences)
+    @JvmField val cutout: Boolean,   // textured with alpha test (foliage, fences)
+    @JvmField val normalImageIndex: Int = -1,
+    @JvmField val mrImageIndex: Int = -1,
+    @JvmField val aoImageIndex: Int = -1,
+    @JvmField val emissiveImageIndex: Int = -1,
+    @JvmField val normalScale: Float = 1f
 )
 
 class GlbBuiltModel(
@@ -375,7 +380,7 @@ object GlbLibraryBuilder {
                             log.add("$file ($name): skipped low-detail/untextured/scan building (parts=${built.parts.size}, imgs=${built.images.size}, tris=$tris)")
                             continue
                         }
-                        if (kind in 0 until VehicleModel.COUNT && tris < 1500) {
+                        if (kind in 0 until VehicleModel.COUNT && tris < 250) {
                             log.add("$file ($name): skipped low-poly/boxy vehicle ($tris tris)")
                             continue
                         }
@@ -399,7 +404,7 @@ object GlbLibraryBuilder {
 
     private fun fmt(v: Float): String = ((v * 100f).toInt() / 100f).toString()
 
-    private class PartKey(val imageIndex: Int, val cutout: Boolean)
+    private class PartKey(val imageIndex: Int, val cutout: Boolean, val normalImageIndex: Int, val mrImageIndex: Int, val aoImageIndex: Int, val emissiveImageIndex: Int, val normalScale: Float)
 
     private fun convert(glb: GlbModel, kind: Int, file: String, name: String): GlbBuiltModel? {
         val isVehicle = kind in 0 until VehicleModel.COUNT
@@ -494,17 +499,22 @@ object GlbLibraryBuilder {
         }
         val oy = -bmin[1]
 
-        val groups = LinkedHashMap<Int, MeshData>()
-        val keys = HashMap<Int, PartKey>()
+        val groups = LinkedHashMap<String, MeshData>()
+        val keys = HashMap<String, PartKey>()
 
         for (part in glb.parts) {
             val mat = part.material
             val image = if (mat.imageIndex >= 0) glb.images.getOrNull(mat.imageIndex) else null
             val textured = image != null
             val cutout = textured && mat.alphaMode != "OPAQUE"
-            val gkey = if (textured) mat.imageIndex * 2 + (if (cutout) 1 else 0) else -1
+            val normIdx = if (mat.normalImageIndex >= 0 && glb.images.getOrNull(mat.normalImageIndex) != null) mat.normalImageIndex else -1
+            val mrIdx = if (mat.metallicRoughnessImageIndex >= 0 && glb.images.getOrNull(mat.metallicRoughnessImageIndex) != null) mat.metallicRoughnessImageIndex else -1
+            val aoIdx = if (mat.occlusionImageIndex >= 0 && glb.images.getOrNull(mat.occlusionImageIndex) != null) mat.occlusionImageIndex else -1
+            val emIdx = if (mat.emissiveImageIndex >= 0 && glb.images.getOrNull(mat.emissiveImageIndex) != null) mat.emissiveImageIndex else -1
+            val imgIdx = if (textured) mat.imageIndex else -1
+            val gkey = "$imgIdx:$cutout:$normIdx:$mrIdx"
             val mesh = groups.getOrPut(gkey) { MeshData() }
-            if (!keys.containsKey(gkey)) keys[gkey] = PartKey(if (textured) mat.imageIndex else -1, cutout)
+            if (!keys.containsKey(gkey)) keys[gkey] = PartKey(imgIdx, cutout, normIdx, mrIdx, aoIdx, emIdx, mat.normalScale)
 
             var rough = max(mat.roughness, GlbConfig.MIN_ROUGHNESS)
             if (rough > 1f) rough = 1f
@@ -569,7 +579,7 @@ object GlbLibraryBuilder {
             if (mesh.empty()) continue
             mesh.computeBounds()
             val pk = keys[gkey] ?: continue
-            outParts.add(GlbBuiltPart(mesh, pk.imageIndex, pk.cutout))
+            outParts.add(GlbBuiltPart(mesh, pk.imageIndex, pk.cutout, pk.normalImageIndex, pk.mrImageIndex, pk.aoImageIndex, pk.emissiveImageIndex, pk.normalScale))
         }
         if (outParts.isEmpty()) return null
         return GlbBuiltModel(

@@ -523,6 +523,9 @@ uniform sampler2D uNormTex;
 uniform sampler2D uSurfTex;
 uniform sampler2D uShadowTex;
 uniform sampler2D uAlbedoTex;
+uniform sampler2D uGlbNormTex;
+uniform sampler2D uGlbMrTex;
+uniform vec2 uGlbMaps;
 out vec4 o;
 float sampleShadow(vec4 sc, float NdotL) {
   vec3 proj = sc.xyz / sc.w;
@@ -564,6 +567,29 @@ void main() {
   float emissive = vPbr.w;
   if (uAlbedoMode < 3.5) {
     N = normalize(N + vec3(nMap.x, 0.0, nMap.y) * (rough * 0.18));
+  } else {
+    if (uGlbMaps.y > 0.5) {
+      vec4 mr = texture(uGlbMrTex, vUV);
+      rough = clamp(vPbr.x * mr.g, 0.04, 1.0);
+      metal = clamp(vPbr.y * mr.b, 0.0, 1.0);
+      ao *= mix(0.65, 1.0, mr.r);
+    }
+    if (uGlbMaps.x > 0.5) {
+      vec3 nm = texture(uGlbNormTex, vUV).xyz * 2.0 - 1.0;
+      vec3 dp1 = dFdx(vWorld);
+      vec3 dp2 = dFdy(vWorld);
+      vec2 duv1 = dFdx(vUV);
+      vec2 duv2 = dFdy(vUV);
+      vec3 dp2perp = cross(dp2, N);
+      vec3 dp1perp = cross(N, dp1);
+      vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+      vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+      float invMax = inversesqrt(max(dot(T, T), dot(B, B)) + 1e-6);
+      if (invMax < 1e3) {
+        mat3 TBN = mat3(T * invMax, B * invMax, N);
+        N = normalize(TBN * nm);
+      }
+    }
   }
 
   vec3 V = normalize(uCam - vWorld);
@@ -668,20 +694,26 @@ void main() {
 
   vec3 R = reflect(-V, N);
   vec3 skyCol = mix(vec3(0.32, 0.58, 0.92), vec3(0.05, 0.07, 0.14), uNight);
-  vec3 horCol = mix(vec3(0.62, 0.84, 0.96), vec3(0.10, 0.13, 0.22), uNight);
-  vec3 gndCol = vec3(0.16, 0.15, 0.14) * uDayColor;
-  float horBand = exp(-abs(R.y) * 5.2);
-  float cloudRefl = smoothstep(0.12, 0.65, R.y) * (0.5 + 0.5 * sin(R.x * 5.0 + R.z * 3.5));
-  vec3 env = mix(gndCol, skyCol, smoothstep(-0.12, 0.60, R.y));
-  env = mix(env, horCol, clamp(horBand * 0.62 + cloudRefl * 0.20 * (1.0 - uNight), 0.0, 1.0));
-  env += uDayColor * pow(max(dot(R, L), 0.0), isCarGlass ? 140.0 : 84.0) * (1.0 - rough) * (isCarGlass ? 2.25 : 1.15) * shadow;
+  vec3 horCol = mix(vec3(0.64, 0.84, 0.96), vec3(0.11, 0.14, 0.24), uNight);
+  vec3 gndCol = vec3(0.17, 0.16, 0.15) * uDayColor;
+  float horBand = exp(-abs(R.y) * 5.0);
+  float cloudRefl = smoothstep(0.10, 0.68, R.y) * (0.5 + 0.5 * sin(R.x * 5.0 + R.z * 3.5));
+  float cityBand = smoothstep(0.0, 0.04, R.y) * (1.0 - smoothstep(0.06, 0.18, R.y)) * (0.65 + 0.35 * sin(R.x * 14.0 + R.z * 11.0));
+  vec3 envSharp = mix(gndCol, skyCol, smoothstep(-0.12, 0.60, R.y));
+  envSharp = mix(envSharp, horCol, clamp(horBand * 0.62 + cloudRefl * 0.22 * (1.0 - uNight), 0.0, 1.0));
+  envSharp = mix(envSharp, mix(vec3(0.22, 0.24, 0.28) * uDayColor, vec3(0.95, 0.72, 0.38) * 0.45, uNight), cityBand * 0.42);
+  vec3 envDiff = mix(gndCol, skyCol, clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
+  vec3 env = mix(envSharp, envDiff, rough * rough * 0.78);
+  float sunHalo = pow(max(dot(R, L), 0.0), mix(140.0, 16.0, rough)) * (1.0 - rough * 0.75);
+  env += uDayColor * sunHalo * (isCarGlass ? 2.4 : 1.35) * shadow;
   bool isCarPaint = !isCarGlass && (rough < 0.25 && ((metal > 0.10 && metal < 0.48) || (uAlbedoMode > 3.5 && metal < 0.85)));
   float glassFresnel = isCarGlass ? (0.24 + 0.76 * pow(1.0 - NdotV, 2.8)) : 0.0;
   float clearcoat = isCarPaint ? (0.06 + 0.52 * pow(1.0 - NdotV, 4.5)) : 0.0;
   float coatSpec = isCarGlass ? (D_GGX(NdotH, 0.022) * 0.92 * NdotL * shadow)
                  : (isCarPaint ? (D_GGX(NdotH, 0.040) * 0.42 * NdotL * shadow) : 0.0);
   float wallContact = (abs(N.y) < 0.45 && vWorld.y > 0.02) ? mix(0.68, 1.0, smoothstep(0.0, 1.8, vWorld.y)) : 1.0;
-  float aoFinal = ao * wallContact;
+  float glbGroundContact = (uAlbedoMode > 3.5 && vWorld.y < 0.45) ? mix(0.72, 1.0, smoothstep(0.0, 0.42, vWorld.y)) : 1.0;
+  float aoFinal = ao * wallContact * glbGroundContact;
   vec3 envWeight = isCarGlass ? vec3(glassFresnel * 1.15) : (F * (1.0 - rough * 0.78) + vec3(clearcoat * 0.62));
   vec3 amb = (kD * albedo * mix(gndCol, skyCol, clamp(N.y * 0.5 + 0.5, 0.0, 1.0)) * 0.76
               + env * envWeight) * aoFinal + uDayColor * coatSpec;

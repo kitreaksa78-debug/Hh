@@ -161,7 +161,13 @@ class GlbMaterial(
     @JvmField val emissive: FloatArray,    // linear RGB
     @JvmField val imageIndex: Int,         // index into GlbModel.images, -1 = untextured
     @JvmField val alphaMode: String,       // OPAQUE, MASK or BLEND
-    @JvmField val alphaCutoff: Float
+    @JvmField val alphaCutoff: Float,
+    @JvmField val normalImageIndex: Int = -1,
+    @JvmField val metallicRoughnessImageIndex: Int = -1,
+    @JvmField val occlusionImageIndex: Int = -1,
+    @JvmField val emissiveImageIndex: Int = -1,
+    @JvmField val normalScale: Float = 1f,
+    @JvmField val occlusionStrength: Float = 1f
 )
 
 class GlbPart(
@@ -400,12 +406,20 @@ object GlbParser {
             }
             val metallic = pbr?.floatOr("metallicFactor", 1f) ?: 1f
             val rough = pbr?.floatOr("roughnessFactor", 1f) ?: 1f
-            var imageIndex = -1
-            val texInfo = pbr?.get("baseColorTexture").asObj()
-            if (texInfo != null) {
-                val tex = ctx.textures.getOrNull(texInfo.intOr("index", -1)).asObj()
-                if (tex != null) imageIndex = tex.intOr("source", -1)
+            fun texSource(info: Map<String, Any?>?): Int {
+                if (info == null) return -1
+                val tex = ctx.textures.getOrNull(info.intOr("index", -1)).asObj() ?: return -1
+                return tex.intOr("source", -1)
             }
+            val imageIndex = texSource(pbr?.get("baseColorTexture").asObj())
+            val mrImageIndex = texSource(pbr?.get("metallicRoughnessTexture").asObj())
+            val normInfo = m["normalTexture"].asObj()
+            val normalImageIndex = texSource(normInfo)
+            val normalScale = normInfo?.floatOr("scale", 1f) ?: 1f
+            val occInfo = m["occlusionTexture"].asObj()
+            val occlusionImageIndex = texSource(occInfo)
+            val occlusionStrength = occInfo?.floatOr("strength", 1f) ?: 1f
+            val emissiveImageIndex = texSource(m["emissiveTexture"].asObj())
             val em = floatArrayOf(0f, 0f, 0f)
             val emArr = m["emissiveFactor"].asArr()
             if (emArr != null && emArr.size == 3) {
@@ -416,7 +430,9 @@ object GlbParser {
             }
             GlbMaterial(
                 bc, metallic, rough, em, imageIndex,
-                m.strOr("alphaMode", "OPAQUE"), m.floatOr("alphaCutoff", 0.5f)
+                m.strOr("alphaMode", "OPAQUE"), m.floatOr("alphaCutoff", 0.5f),
+                normalImageIndex, mrImageIndex, occlusionImageIndex, emissiveImageIndex,
+                normalScale, occlusionStrength
             )
         }
         ctx.matCache[index] = result
