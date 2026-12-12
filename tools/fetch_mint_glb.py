@@ -419,15 +419,26 @@ def fetch_mint_cc0_candidates():
     try:
         raw = get("https://raw.githubusercontent.com/mintdotgg/free-3d-models/main/catalog.json", timeout=35, attempts=3)
         data = json.loads(raw.decode("utf-8"))
-        items = data if isinstance(data, list) else (data.get("models") or data.get("items") or [])
-        for it in items:
-            if not isinstance(it, dict):
+        def _walk_cat(obj, pcat=""):
+            if isinstance(obj, dict):
+                u = obj.get("glbUrl") or obj.get("glb_url") or obj.get("downloadUrl") or obj.get("url") or ""
+                if isinstance(u, str) and ".glb" in u.lower():
+                    yield obj, pcat
+                c_hint = obj.get("category") or obj.get("categorySlug") or obj.get("title") or obj.get("name") or pcat
+                for k, v in obj.items():
+                    if isinstance(v, (dict, list)):
+                        yield from _walk_cat(v, str(c_hint or k))
+            elif isinstance(obj, list):
+                for el in obj:
+                    yield from _walk_cat(el, pcat)
+        for it, pcat in _walk_cat(data):
+            url = str(it.get("glbUrl") or it.get("glb_url") or it.get("downloadUrl") or it.get("url") or "").strip()
+            if url.startswith("/"):
+                url = "https://mint.gg" + url
+            if not url.startswith("http") or ".glb" not in url.lower() or url in seen:
                 continue
-            url = it.get("glbUrl") or it.get("glb_url") or it.get("url") or ""
-            if not url or not str(url).lower().endswith(".glb") or url in seen:
-                continue
-            name = str(it.get("title") or it.get("name") or it.get("slug") or "Mint Model").strip()
-            cat = str(it.get("category") or it.get("categorySlug") or "").lower()
+            name = str(it.get("title") or it.get("name") or it.get("slug") or Path(url.split("?")[0]).stem).strip()
+            cat = f"{it.get('category') or it.get('categorySlug') or ''} {pcat}".lower()
             size_b = int(it.get("bytes") or it.get("size") or 0)
             if size_b > 5 * 1024 * 1024:
                 continue
@@ -600,7 +611,7 @@ def main():
     ph_trees, ph_props = fetch_polyhaven_candidates()
     q_files = fetch_github_glb_tree("trebeljahr", "quaternius-showcase")
     qn_files = fetch_github_glb_tree("SharpWizard", "ironvale")
-    qn2_files = fetch_github_glb_tree("ggfat", "island")
+    qn2_files = fetch_github_glb_tree("ggfat", "island", "master")
     k_files = fetch_github_glb_tree("KenneyNL", "Starter-Kit-City-Builder")
     kc_files = fetch_github_glb_tree("CagriCatik", "RaceTrack")
     ks_files = fetch_github_glb_tree("SublimeCT", "hole.io.webrtc")
@@ -613,6 +624,15 @@ def main():
     non_palm_trees = [r for r in all_tree_cands if "palm" not in r[0].lower() and "island" not in r[0].lower()]
     palm_trees = [r for r in all_tree_cands if "palm" in r[0].lower() or "island" in r[0].lower()]
     chosen_trees = list((non_palm_trees[:14] + palm_trees[:4])[:18])
+    if len(non_palm_trees) < 4:
+        for path, url in sorted(q_files, key=lambda x: x[0].lower()):
+            pl = path.lower()
+            stem = Path(path).stem
+            if pl.startswith("public/glb/") and any(k in stem.lower() for k in ("commontree", "birchtree", "mapletree", "willow")) and not has_bad_tree_sub(pl):
+                if url not in {r[1] for r in chosen_trees}:
+                    chosen_trees.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
+                    if len(chosen_trees) >= 18:
+                        break
     chosen_nature = list(mint_nature_props[:12])
     chosen_props = list(ph_props[:14])
     vehicle_classes = {}
