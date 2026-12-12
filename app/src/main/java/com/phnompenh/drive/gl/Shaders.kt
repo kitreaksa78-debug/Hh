@@ -74,7 +74,7 @@ void main() {
       float grain = dot(mix(aspNear, aspFar, 0.42), vec3(0.333));
       float wear = 0.90 + 0.12 * aspMacro.g + 0.05 * sin(vWorld.x * 0.11 + vWorld.z * 0.09);
       vec3 sunBaked = mix(c, c * vec3(1.16, 1.12, 1.04) + vec3(0.032, 0.028, 0.022), 0.52);
-      c = sunBaked * mix(0.76, 1.06, clamp(grain * 1.95, 0.0, 1.0)) * wear;
+      c = sunBaked * mix(0.66, 0.94, clamp(grain * 1.95, 0.0, 1.0)) * wear;
     } else if (flatAlpha > 0.98 && vWorld.y >= 0.04 && vWorld.y < 0.35) {
       if (abs(N.y) > 0.72 && (vWorld.y >= 0.14 || vTint.r >= 0.34)) {
         // Staggered running-bond stone/brick pavers for sidewalks & riverfront promenade
@@ -101,7 +101,7 @@ void main() {
     vec4 t = texture(uTex, vUV);
     if (t.a < uAlphaTest) discard;
     vec3 wallCol = mix(t.rgb * vTint, vTint * 0.94 + vec3(0.06), 0.22);
-    vec3 glassCol = mix(vec3(0.05, 0.08, 0.13), t.rgb * mix(vec3(1.0), vTint, 0.12), 0.42);
+    vec3 glassCol = mix(vec3(0.03, 0.06, 0.11), t.rgb * mix(vec3(1.0), vTint, 0.12), 0.36);
     winMask = t.a;
     float frameEdge = smoothstep(0.14, 0.24, winMask) * (1.0 - smoothstep(0.28, 0.42, winMask));
     c = mix(wallCol, glassCol, smoothstep(0.24, 0.74, winMask));
@@ -148,7 +148,7 @@ void main() {
 
   vec3 skyAmb = mix(vec3(0.36, 0.52, 0.76), vec3(0.06, 0.08, 0.14), uNight);
   vec3 sunLight = uDayColor * (0.46 + 0.96 * NdotL) * sh;
-  float baseAO = (vUV.x >= 0.0) ? mix(0.64, 1.0, smoothstep(0.0, 2.8, vWorld.y)) : 1.0;
+  float baseAO = (vUV.x >= 0.0) ? mix(0.55, 1.0, smoothstep(0.0, 2.2, vWorld.y)) : 1.0;
   c = c * (sunLight + skyAmb * 0.34) * baseAO;
 
   vec3 H = normalize(V + L);
@@ -160,7 +160,7 @@ void main() {
     float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
     float winSpec = pow(max(dot(N, H), 0.0), 96.0) * sh;
     vec3 skyRefl = mix(vec3(0.56, 0.82, 1.00), vec3(0.10, 0.15, 0.26), uNight);
-    c += (skyRefl * fresnel * 0.68 + uDayColor * winSpec * 0.52) * winMask;
+    c += (skyRefl * fresnel * 0.78 + uDayColor * winSpec * 0.68) * winMask;
   }
 
   float lampGrid = smoothstep(0.65, 1.0, sin(vWorld.x * 0.22) * sin(vWorld.z * 0.22));
@@ -232,6 +232,14 @@ void main() {
 
   float grassMask = smoothstep(0.32, 0.62, patchN + (grain - 0.5) * 0.22);
   vec3 col = mix(soil, grassCol, grassMask);
+  // Crisp Cities:Skylines-style urban concrete/stone plazas in the city core (parks stay green)
+  float cityCore = 1.0 - smoothstep(1100.0, 2100.0, length(vWorld.xz));
+  float parkPocket = smoothstep(0.66, 0.80, patchN);
+  float urbanMask = cityCore * (1.0 - parkPocket);
+  vec2 tileUV = fract(vWorld.xz * 0.45);
+  float tileSeam = smoothstep(0.0, 0.04, tileUV.x) * smoothstep(0.0, 0.04, tileUV.y);
+  vec3 urbanConc = vec3(0.30, 0.31, 0.33) * (0.88 + 0.16 * grain + 0.08 * grit) * mix(0.84, 1.0, tileSeam);
+  col = mix(col, urbanConc, urbanMask * 0.88);
   // Golden sandy beach / riverfront shoreline transition near water level
   float beachMask = 1.0 - smoothstep(0.14, 0.72, vLand + (macro - 0.5) * 0.16);
   vec3 beachSand = vec3(0.76, 0.66, 0.44) * (0.88 + 0.20 * grain + 0.10 * grit);

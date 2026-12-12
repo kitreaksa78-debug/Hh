@@ -587,11 +587,25 @@ class EnvironmentMeshLibrary {
                                 outProps.add(PropInstance(kind, V3(tx, 0f, tz), rnd() * 6.28f, 0.85f + rnd() * 0.35f))
                             }
                         }
-                        if (kotlin.math.abs(px) < 920f && kotlin.math.abs(pz) < 920f && ((k + ri) % 5 == 2) && !(isMajor && ((k + ri) % 2 == 0))) {
-                            val sx = px + nx * (roadHalfW + 1.95f) * side
-                            val sz = pz + nz * (roadHalfW + 1.95f) * side
-                            if (!insideAnyBuilding(map, sx, sz, 1.85f, tmp) && !map.isOnRoad(sx, sz, 1.60f) && !map.inWater(sx, sz)) {
-                                outProps.add(PropInstance(PropKind.KHMER_STALL, V3(sx, 0.14f, sz), yaw + (if (side < 0f) PI_F * 0.5f else -PI_F * 0.5f), 0.94f + rnd() * 0.12f))
+                        if (kotlin.math.abs(px) < 1800f && kotlin.math.abs(pz) < 1800f && ((k + ri) % 4 == 2) && !(isMajor && ((k + ri) % 2 == 0))) {
+                            val sx = px + nx * (roadHalfW + 1.55f) * side
+                            val sz = pz + nz * (roadHalfW + 1.55f) * side
+                            if (!insideAnyBuilding(map, sx, sz, 1.25f, tmp) && !map.isOnRoad(sx, sz, 0.85f) && !map.inWater(sx, sz)) {
+                                outProps.add(PropInstance(PropKind.KHMER_STALL, V3(sx, 0.14f, sz), yaw + (if (side < 0f) PI_F * 0.5f else -PI_F * 0.5f), 0.96f + rnd() * 0.14f))
+                            }
+                        }
+                        if (kotlin.math.abs(px) < 1800f && kotlin.math.abs(pz) < 1800f && !isMajor && ((k + ri) % 7 == 3)) {
+                            val fx = px + nx * (roadHalfW + 1.05f) * side
+                            val fz = pz + nz * (roadHalfW + 1.05f) * side
+                            if (!insideAnyBuilding(map, fx, fz, 0.55f, tmp) && !map.isOnRoad(fx, fz, 0.40f) && !map.inWater(fx, fz)) {
+                                outProps.add(PropInstance(PropKind.FENCE, V3(fx, 0f, fz), yaw, 1f))
+                            }
+                        }
+                        if (isMajor && ((k + ri) % 6 == 1)) {
+                            val bx = px + nx * (roadHalfW + 1.45f) * side
+                            val bz = pz + nz * (roadHalfW + 1.45f) * side
+                            if (!insideAnyBuilding(map, bx, bz, 0.95f, tmp) && !map.isOnRoad(bx, bz, 0.65f) && !map.inWater(bx, bz)) {
+                                outProps.add(PropInstance(PropKind.BENCH, V3(bx, 0f, bz), yaw + (if (side < 0f) PI_F * 0.5f else -PI_F * 0.5f), 1f))
                             }
                         }
                     }

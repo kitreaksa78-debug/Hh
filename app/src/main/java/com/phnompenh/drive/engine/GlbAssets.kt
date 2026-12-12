@@ -382,7 +382,7 @@ object GlbLibraryBuilder {
                             log.add("$file ($name): skipped low-detail/untextured/scan building (parts=${built.parts.size}, imgs=${built.images.size}, tris=$tris)")
                             continue
                         }
-                        if (kind in 0 until VehicleModel.COUNT && tris < 250) {
+                        if (kind in 0 until VehicleModel.COUNT && tris < 80) {
                             log.add("$file ($name): skipped low-poly/boxy vehicle ($tris tris)")
                             continue
                         }

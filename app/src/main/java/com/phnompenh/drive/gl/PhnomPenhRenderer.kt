@@ -734,7 +734,12 @@ class PhnomPenhRenderer(
                 val wz = rec.optDouble(2, 0.0).toFloat()
                 val yaw = rec.optDouble(3, 0.0).toFloat()
                 val sc = rec.optDouble(4, 1.0).toFloat()
-                if (!game.map.isOnRoad(wx, wz, 1.4f) && !game.map.inWater(wx, wz)) {
+                val roadMargin = when (kindId) {
+                    PropKind.FENCE, PropKind.BARRIER -> 0.25f
+                    PropKind.KHMER_STALL, PropKind.BENCH, PropKind.STREET_LAMP, PropKind.SHOP_SIGN -> 0.45f
+                    else -> 1.15f
+                }
+                if (!game.map.isOnRoad(wx, wz, roadMargin) && !game.map.inWater(wx, wz)) {
                     val py = game.map.terrainY(wx, wz)
                     osmPts.add(PropInstance(kindId, com.phnompenh.drive.engine.V3(wx, py, wz), yaw, sc))
                 }
@@ -760,7 +765,7 @@ class PhnomPenhRenderer(
                 }
             }
             for (op in osmPts) {
-                if (propInstances.size >= 36_000) break
+                if (propInstances.size >= 65_000) break
                 propInstances.add(op)
             }
         } catch (_: Throwable) {
@@ -1815,9 +1820,19 @@ class PhnomPenhRenderer(
                         // Textures are already uploaded to GL; drop raw image byte arrays from CPU heap to prevent OOM
                         glbPeopleSrc.add(GlbBuiltModel(m.kind, m.file, m.name, m.parts, emptyList(), m.width, m.height, m.length))
                     }
+                    m.kind == GlbKind.TREE -> glbTrees.add(gpu)
+                    m.kind == GlbKind.PALM -> glbPalms.add(gpu)
+                    m.kind == GlbKind.BENCH -> glbBenches.add(gpu)
+                    m.kind == GlbKind.LAMP -> glbLamps.add(gpu)
+                    m.kind == GlbKind.SHRUB -> glbShrubs.add(gpu)
+                    m.kind == GlbKind.GRASS -> glbGrass.add(gpu)
+                    m.kind == GlbKind.FLOWER -> glbFlowers.add(gpu)
+                    m.kind == GlbKind.ROCK -> glbRocks.add(gpu)
+                    m.kind == GlbKind.FENCE -> glbFences.add(gpu)
+                    m.kind == GlbKind.PARK_PROP -> glbParkProps.add(gpu)
                     m.kind == GlbKind.BOAT -> glbBoats.add(gpu)
-                    m.kind == GlbKind.TREE || m.kind == GlbKind.PALM || GlbKind.isProp(m.kind) || GlbKind.isBuilding(m.kind) -> {
-                        // Draw 1:1 real OSM buildings, roofs, fences, trees, and props directly without fixed GLB shapes
+                    GlbKind.isBuilding(m.kind) -> {
+                        // Keep exact 1:1 OSM polygon footprints & roofs for all buildings
                     }
                     m.kind in 0 until VehicleModel.COUNT -> {
                         glbVehicles[m.kind].add(gpu)
@@ -2503,6 +2518,100 @@ class PhnomPenhRenderer(
                 else -> 0f
             }
             GLES30.glUniform1f(uPbrWindAmp, windAmp)
+            if (p.kind == PropKind.TREE || p.kind == PropKind.PALM_TREE) {
+                val tg = if (p.kind == PropKind.TREE) {
+                    pickGlb(glbTrees, i) ?: pickGlb(glbPalms, i)
+                } else {
+                    pickGlb(glbPalms, i) ?: pickGlb(glbTrees, i)
+                }
+                if (tg != null) {
+                    if (dist2 <= GLB_TREE_DRAW_DISTANCE * GLB_TREE_DRAW_DISTANCE) {
+                        val tm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                        drawGlbModel(tg, tm, vp)
+                    }
+                    continue
+                }
+            }
+            if (p.kind == PropKind.BENCH && glbBenches.isNotEmpty()) {
+                val bg = pickGlb(glbBenches, i)
+                if (bg != null) {
+                    if (dist2 <= 135f * 135f) {
+                        val bm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                        drawGlbModel(bg, bm, vp)
+                    }
+                    continue
+                }
+            }
+            if (p.kind == PropKind.STREET_LAMP && glbLamps.isNotEmpty() && dist2 <= 145f * 145f) {
+                val lg = pickGlb(glbLamps, i)
+                if (lg != null) {
+                    val lm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                    drawGlbModel(lg, lm, vp)
+                    GLES30.glUniform1f(uPbrAlbedoMode, 0f)
+                    GLES30.glUniform1f(uPbrUsePaint, 2f)
+                    GLES30.glUniform3f(uPbrPaint, 1.0f, 0.88f, 0.52f)
+                    drawGpuMesh(unitBoxGpu, lm * M4.translate(0f, 4.35f, 0f) * M4.scale(0.22f, 0.24f, 0.22f), vp)
+                    GLES30.glUniform1f(uPbrUsePaint, 0f)
+                    continue
+                }
+            }
+            if (p.kind == PropKind.SHRUB) {
+                val sg = when {
+                    i % 6 == 0 && glbFlowers.isNotEmpty() -> pickGlb(glbFlowers, i)
+                    i % 9 == 0 && glbRocks.isNotEmpty() -> pickGlb(glbRocks, i)
+                    glbShrubs.isNotEmpty() -> pickGlb(glbShrubs, i)
+                    glbGrass.isNotEmpty() -> pickGlb(glbGrass, i)
+                    glbFlowers.isNotEmpty() -> pickGlb(glbFlowers, i)
+                    glbParkProps.isNotEmpty() -> pickGlb(glbParkProps, i)
+                    else -> null
+                }
+                if (sg != null) {
+                    if (dist2 <= 165f * 165f) {
+                        val sm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                        drawGlbModel(sg, sm, vp)
+                    }
+                    continue
+                }
+            }
+            if (p.kind == PropKind.GRASS_TUFT) {
+                val gg = when {
+                    i % 10 == 0 && glbRocks.isNotEmpty() -> pickGlb(glbRocks, i)
+                    i % 5 == 0 && glbFlowers.isNotEmpty() -> pickGlb(glbFlowers, i)
+                    glbGrass.isNotEmpty() -> pickGlb(glbGrass, i)
+                    glbFlowers.isNotEmpty() -> pickGlb(glbFlowers, i)
+                    glbRocks.isNotEmpty() -> pickGlb(glbRocks, i)
+                    glbShrubs.isNotEmpty() -> pickGlb(glbShrubs, i)
+                    glbParkProps.isNotEmpty() -> pickGlb(glbParkProps, i)
+                    else -> null
+                }
+                if (gg != null) {
+                    if (dist2 <= 110f * 110f) {
+                        val gm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                        drawGlbModel(gg, gm, vp)
+                    }
+                    continue
+                }
+            }
+            if (p.kind == PropKind.FENCE && glbFences.isNotEmpty()) {
+                val fg = pickGlb(glbFences, i)
+                if (fg != null) {
+                    if (dist2 <= 180f * 180f) {
+                        val fm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                        drawGlbModel(fg, fm, vp)
+                    }
+                    continue
+                }
+            }
+            if ((p.kind == PropKind.SHOP_SIGN || p.kind == PropKind.BARRIER || p.kind == PropKind.KHMER_STALL) && glbParkProps.isNotEmpty()) {
+                val pg = pickGlb(glbParkProps, i)
+                if (pg != null && (p.kind != PropKind.KHMER_STALL || i % 2 == 0)) {
+                    if (dist2 <= 150f * 150f) {
+                        val pm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                        drawGlbModel(pg, pm, vp)
+                    }
+                    continue
+                }
+            }
 
             val lod = envLib.getProp(p.kind).selectLOD(dist)
             val model = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))

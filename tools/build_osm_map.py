@@ -111,6 +111,8 @@ def main():
             f"node[\"natural\"~\"tree|shrub|scrub|rock|stone\"]({s},{w},{n},{e});"
             f"way[\"natural\"~\"tree_row|shrub|scrub\"]({s},{w},{n},{e});"
             f"way[\"barrier\"~\"fence|wall|hedge|retaining_wall|guard_rail\"]({s},{w},{n},{e});"
+            f"way[\"leisure\"~\"park|garden\"]({s},{w},{n},{e});"
+            f"way[\"amenity\"=\"parking\"]({s},{w},{n},{e});"
             f"node[\"shop\"]({s},{w},{n},{e});"
             f"node[\"amenity\"~\"cafe|fast_food|marketplace|kiosk|restaurant|bench|waste_basket|post_box|drinking_water|fountain\"]({s},{w},{n},{e});"
             f"node[\"highway\"~\"street_lamp|traffic_signals\"]({s},{w},{n},{e});"
@@ -228,6 +230,22 @@ def main():
         if tags.get("natural") in ("shrub", "scrub") and len(pts) >= 2:
             for wx, wz in pts[::2]:
                 props_out.append([11, round(wx, 2), round(wz, 2), 0.0, 1.0])
+            continue
+        if tags.get("leisure") in ("park", "garden") and len(pts) >= 3:
+            for pi, (wx, wz) in enumerate(pts[:-1]):
+                if pi % 3 == 0:
+                    props_out.append([0, round(wx, 2), round(wz, 2), float(pi % 6), 1.0])  # TREE
+                elif pi % 3 == 1:
+                    props_out.append([11, round(wx, 2), round(wz, 2), float(pi % 6), 1.0])  # SHRUB
+                elif pi % 6 == 2:
+                    props_out.append([7, round(wx, 2), round(wz, 2), 0.0, 1.0])  # BENCH
+            continue
+        if tags.get("amenity") == "parking" and len(pts) >= 3:
+            for pi, (wx, wz) in enumerate(pts[:-1]):
+                if pi % 4 == 0:
+                    props_out.append([1, round(wx, 2), round(wz, 2), 0.0, 1.0])  # STREET_LAMP
+                elif pi % 4 == 2:
+                    props_out.append([5, round(wx, 2), round(wz, 2), 0.0, 1.0])  # BARRIER
             continue
         if tags.get("barrier") in ("fence", "wall", "hedge", "retaining_wall", "guard_rail") and len(pts) >= 2:
             btype = str(tags.get("barrier")).lower()

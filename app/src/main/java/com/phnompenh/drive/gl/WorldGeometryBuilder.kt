@@ -1481,7 +1481,7 @@ internal object WorldGeometryBuilder {
                         pitchedRoofTile = kRoofTile
                     }
                     6 -> {
-                        roofCol = tintJitter(V3(0.34f, 0.37f, 0.42f), bh xor bh2, 0.05f, 0.10f) // Charcoal slate roof
+                        roofCol = tintJitter(V3(0.22f, 0.24f, 0.28f), bh xor bh2, 0.04f, 0.08f) // Charcoal slate roof
                         pitchedRoofTile = kRoofZinc
                     }
                     else -> {
@@ -2204,9 +2204,6 @@ internal object WorldGeometryBuilder {
                     // Overhanging penthouse cap
                     addBox3(ox, oz, bw + 0.36f, bd + 0.36f, roofTopY + bhBox, roofTopY + bhBox + 0.18f, kTrim, trimCol)
                     // Telecom / TV antenna mounted on penthouse
-                    val antH = if (isHighRise) 6.5f + hFrac(bh2, 42) * 5.5f else 2.6f + hFrac(bh2, 42) * 1.8f
-                    val antStyle = if (isHighRise || height > 16f) 0 else ((bh ushr 7) % 2L).toInt() + 1
-                    addAntenna(ox, oz, roofTopY + bhBox + 0.18f, antH, antStyle)
                 } else if (structKind == 1 && footprintArea > 55f) {
                     // Rooftop shade pergola (4 posts + canopy) + TV antenna
                     val pw = clampf(spanX * 0.42f, 2.0f, 3.8f)
@@ -2220,11 +2217,6 @@ internal object WorldGeometryBuilder {
                         }
                     }
                     addBox3(ox, oz, pw + 0.25f, pd + 0.25f, roofTopY + ph, roofTopY + ph + 0.18f, kRoofZinc, canCol)
-                    addAntenna(ox + pw * 0.3f, oz - pd * 0.3f, roofTopY + ph + 0.18f, 2.2f, 1)
-                } else {
-                    // Direct rooftop antenna / satellite dish
-                    addAntenna(ox, oz, roofTopY, 2.4f + hFrac(bh, 40) * 1.6f, ((bh ushr 7) % 3L).toInt())
-                }
 
                 // 3. Secondary rooftop details: elevated water tank on steel frame + AC chillers / solar
                 val secX = cxs - propOffX * 0.85f + (if (abs(propOffX) < 0.4f) min(1.5f, safeR) else 0f)
@@ -2290,9 +2282,6 @@ internal object WorldGeometryBuilder {
                 val ridgeH = clampf(min(spanX, spanZ) * pitchFactor, 1.15f, 3.85f)
                 val ridgeY = height + ridgeH
                 addBox3(cxs, czs, if (spanX >= spanZ) min(spanX * 0.55f, 4.2f) else 0.28f, if (spanX >= spanZ) 0.28f else min(spanZ * 0.55f, 4.2f), ridgeY - 0.04f, ridgeY + 0.20f, kTrim, trimCol)
-                if ((bh and 1L) == 0L) {
-                    addAntenna(cxs + min(spanX * 0.18f, 1.2f), czs, ridgeY + 0.10f, 1.85f, 1)
-                }
             }
 
             if (isTemple) {

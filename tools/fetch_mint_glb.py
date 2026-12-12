@@ -434,9 +434,12 @@ def fetch_mint_cc0_candidates():
     except Exception as exc:
         print(f"Mint CC0 vehicles.csv skipped: {exc}", file=sys.stderr)
 
-    if len(mint_vehicles) < 30:
+    for page_url, default_cls in (
+        ("https://mint.gg/free-3d-models/category/cars", "sedan"),
+        ("https://mint.gg/free-3d-models/collection/motorcycles", "moto"),
+    ):
         try:
-            html_cars = get("https://mint.gg/free-3d-models/category/cars", timeout=35, attempts=2).decode("utf-8", errors="ignore")
+            html_cars = get(page_url, timeout=35, attempts=2).decode("utf-8", errors="ignore")
             for m in re.findall(r"https://[^\"'<>\s]+\.glb", html_cars.replace("\\", "")):
                 if m in seen:
                     continue
@@ -446,11 +449,11 @@ def fetch_mint_cc0_candidates():
                     continue
                 cls = vehicle_class(stem)
                 if cls not in VEHICLE_CLASS_ORDER:
-                    cls = "sedan"
-                mint_vehicles.append((vehicle_priority_score(stem, cls) + 180, f"Mint {stem}", m, {"source": "mint"}, cls))
+                    cls = default_cls
+                mint_vehicles.append((vehicle_priority_score(stem, cls) + 185, f"Mint {stem}", m, {"source": "mint"}, cls))
                 seen.add(m)
         except Exception as exc:
-            print(f"Mint CC0 cars HTML skipped: {exc}", file=sys.stderr)
+            print(f"Mint CC0 {default_cls} HTML skipped: {exc}", file=sys.stderr)
 
     # C. Mint CC0 free human models page (direct .glb links)
     try:
@@ -647,10 +650,21 @@ def main():
         "people": [], "vehicles": [], "trees": [], "buildings": [], "props": []
     }
 
-    # Pre-filter vehicles in priority order so Draco/meshopt GLBs don't consume the 14-car cap
+    # Balance across vehicle classes (ensure motos/scooters, SUVs, pickups, buses & sedans all get slots)
+    per_cls = {}
+    balanced_pool = []
+    for item in vehicle_pool:
+        c = item[4]
+        if per_cls.get(c, 0) < 8:
+            balanced_pool.append(item)
+            per_cls[c] = per_cls.get(c, 0) + 1
+    for item in vehicle_pool:
+        if item not in balanced_pool:
+            balanced_pool.append(item)
+
     chosen_vehicles = []
-    for _score, name, url, raw, cls in vehicle_pool:
-        if len(chosen_vehicles) >= 30:
+    for _score, name, url, raw, cls in balanced_pool:
+        if len(chosen_vehicles) >= 34:
             break
         try:
             data = get(url, timeout=45, attempts=2)
