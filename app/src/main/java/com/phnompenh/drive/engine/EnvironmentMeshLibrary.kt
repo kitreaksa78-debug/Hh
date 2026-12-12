@@ -499,7 +499,7 @@ class EnvironmentMeshLibrary {
                         val curbOff = roadHalfW + 1.55f
                         val cx = px + nx * curbOff * side
                         val cz = pz + nz * curbOff * side
-                        val treeOff = roadHalfW + 2.65f
+                        val treeOff = roadHalfW + 3.45f
                         val tx = px + nx * treeOff * side
                         val tz = pz + nz * treeOff * side
 
@@ -512,7 +512,7 @@ class EnvironmentMeshLibrary {
                                 outProps.add(PropInstance(PropKind.DRAIN_COVER, dp, yaw, 1f))
                             }
                         }
-                        if (!insideAnyBuilding(map, tx, tz, 2.2f, tmp) && !map.isOnRoad(tx, tz, 1.95f) && !map.inWater(tx, tz)) {
+                        if (!insideAnyBuilding(map, tx, tz, 2.4f, tmp) && !map.isOnRoad(tx, tz, 2.65f) && !map.inWater(tx, tz)) {
                             if (isMajor && ((k + ri) % 3 == 1)) {
                                 outProps.add(PropInstance(PropKind.PALM_TREE, V3(tx, 0f, tz), rnd() * 6.28f, 0.88f + rnd() * 0.30f))
                             } else if (!(isMajor && ((k + ri) % 2 == 0)) && rnd() < 0.85f) {

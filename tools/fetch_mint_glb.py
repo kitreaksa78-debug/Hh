@@ -115,7 +115,7 @@ def classify_building(stem):
     t = set(tokens(stem))
     if t & {"skyscraper", "tower", "office", "apartment", "condo", "hotel", "bank"}:
         return "tower"
-    if t & {"shop", "store", "cafe", "restaurant", "market", "mall", "shophouse"}:
+    if t & {"shop", "store", "cafe", "restaurant", "market", "mall", "shophouse", "a", "b", "c", "d", "e", "f"}:
         return "shop"
     return "house"
 
@@ -334,9 +334,6 @@ def main():
             if t & {"tree", "palm", "coconut", "oak"} and len(chosen_trees) < 16:
                 chosen_trees.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
                 seen_urls.add(url)
-        elif (t & BUILDING_INCLUDE) and not (t & BUILDING_EXCLUDE):
-            building_pool.append((f"Quaternius {stem}", url, classify_building(stem)))
-            seen_urls.add(url)
         elif "bench" in t and not (t & {"workbench"}) and len(chosen_props) < 8:
             chosen_props.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
             seen_urls.add(url)
@@ -385,16 +382,7 @@ def main():
             vehicle_pool.append((vehicle_priority_score(stem, cls) + 25, f"Kenney {stem}", url, {"source": "kenney"}, cls))
             seen_urls.add(url)
 
-    # Fallback uncompressed modern car GLBs on GitHub
-    fallback_cars = [
-        (220, "Modern Sports Car", "https://raw.githubusercontent.com/Omid2831/threejs-3d-car-viewer/main/public/models/car.glb", {"source": "github-cc0"}, "sedan"),
-        (210, "Modern Sedan Car", "https://raw.githubusercontent.com/youlekong/threejs.github.io/main/car.glb", {"source": "github-cc0"}, "sedan"),
-        (205, "Modern Coupe Car", "https://raw.githubusercontent.com/ramjigeddam/3d/master/Car.glb", {"source": "github-cc0"}, "sedan"),
-    ]
-    for item in fallback_cars:
-        if item[2] not in seen_urls:
-            vehicle_pool.append(item)
-            seen_urls.add(item[2])
+    # Use only complete multi-part/wheeled vehicles (fallback to built-in 3D SportsCoupe if none)
 
     vehicle_pool.sort(key=lambda x: (-x[0], x[1].lower()))
 
@@ -433,16 +421,22 @@ def main():
         except Exception as ex:
             print(f"SKIP vehicle ({ex}): {name}")
 
-    # Skip external building GLBs (medieval/low-detail); Kotlin WorldGeometryBuilder renders Phnom Penh buildings
+    # Pre-filter uncompressed modern Kenney City Kit building GLBs (up to 18 distinct models)
     chosen_buildings = 0
-    for name, url, bcls in []:
-        if chosen_buildings >= 0:
+    seen_bnames = set()
+    for name, url, bcls in building_pool:
+        if chosen_buildings >= 18:
+            break
+        bkey = name.lower()
+        if bkey in seen_bnames:
+            continue
             break
         try:
             data = get(url, timeout=45, attempts=2)
             if not is_uncompressed_glb(data) or len(data) > 6 * 1024 * 1024:
                 print(f"SKIP building (Draco/meshopt/oversized): {name}")
                 continue
+            seen_bnames.add(bkey)
             chosen_buildings += 1
             filename = f"building_{chosen_buildings:03d}.glb"
             (OUT / filename).write_bytes(data)

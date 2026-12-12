@@ -1617,7 +1617,17 @@ class PhnomPenhRenderer(
                     m.kind == GlbKind.PARK_PROP -> glbParkProps.add(gpu)
                     m.kind == GlbKind.BOAT -> glbBoats.add(gpu)
                     GlbKind.isBuilding(m.kind) -> {
-                        // Buildings are generated procedurally in Kotlin (WorldGeometryBuilder) for authentic Phnom Penh architecture
+                        val bIdx = glbBuildings.size
+                        glbBuildings.add(gpu)
+                        when (m.kind) {
+                            GlbKind.HOUSE -> glbHouseIds.add(bIdx)
+                            GlbKind.SHOP -> glbShopIds.add(bIdx)
+                            GlbKind.TOWER -> glbTowerIds.add(bIdx)
+                            else -> {
+                                glbHouseIds.add(bIdx)
+                                glbShopIds.add(bIdx)
+                            }
+                        }
                     }
                     m.kind in 0 until VehicleModel.COUNT -> {
                         glbVehicles[m.kind].add(gpu)
@@ -2370,7 +2380,8 @@ class PhnomPenhRenderer(
         val pArch = vehLib.archForModel(game.model)
         fun shouldPaintVehicle(vehModel: Int, variant: Int): Boolean {
             if (vehModel != VehicleModel.SEDAN && vehModel != VehicleModel.SUV && vehModel != VehicleModel.PICKUP) return false
-            val vg = pickGlbVehicle(vehModel, variant) ?: return false
+            val vg = pickGlbVehicle(vehModel, variant) ?: return true
+            if (vg.parts.any { it.tex != 0 }) return false
             val n = vg.name.lowercase()
             return !(n.contains("fire") || n.contains("police") || n.contains("taxi") ||
                 n.contains("ambulance") || n.contains("camper") || n.contains("rv") ||
