@@ -460,6 +460,35 @@ class EnvironmentMeshLibrary {
         return hit
     }
 
+    private companion object {
+        // Whole-city power lines used to be ~7.7M vertices (24 per wire box) in ONE MeshData, which
+        // doubled its backing array to 480 MB and crashed with OutOfMemory. Keep it bounded.
+        const val POWER_LINE_MAX_VERTS = 700_000
+        const val POWER_LINE_MAX_RADIUS = 1600f
+    }
+
+    /** Thin closed triangular-prism cable: 12 vertices instead of the 24 of a box. */
+    private fun addCableSegment(b: MeshBuilder, p0: V3, p1: V3, length: Float) {
+        val d = p1 - p0
+        val dl = sqrt(dot(d, d))
+        if (dl < 1e-4f) return
+        val dir = d * (1f / dl)
+        var side = cross(V3(0f, 1f, 0f), dir)
+        val sl = sqrt(dot(side, side))
+        side = if (sl < 1e-4f) V3(1f, 0f, 0f) else side * (1f / sl)
+        val up = cross(dir, side)
+        val ext = (length - dl) * 0.5f
+        val a = p0 - dir * ext
+        val e = p1 + dir * ext
+        val r = 0.036f
+        val c0 = up * r
+        val c1 = side * (r * 0.866f) - up * (r * 0.5f)
+        val c2 = side * (-r * 0.866f) - up * (r * 0.5f)
+        b.addQuad(a + c0, e + c0, e + c1, a + c1, normalize(c0 + c1))
+        b.addQuad(a + c1, e + c1, e + c2, a + c2, normalize(c1 + c2))
+        b.addQuad(a + c2, e + c2, e + c0, a + c0, normalize(c2 + c0))
+    }
+
     fun populateFromMap(
         map: MapData,
         outProps: MutableList<PropInstance>,
@@ -601,13 +630,16 @@ class EnvironmentMeshLibrary {
                                 val dist = sqrt(dot(d, d))
                                 val midX = (prev.x + polePos.x) * 0.5f
                                 val midZ = (prev.z + polePos.z) * 0.5f
-                                if (dist > 4f && dist < 34f && !map.isOnRoad(midX, midZ, 0.45f) && !insideAnyBuilding(map, midX, midZ, 0.5f, tmp)) {
+                                if (dist > 4f && dist < 34f &&
+                                    outPowerLines.vertCount < POWER_LINE_MAX_VERTS &&
+                                    hypot(midX, midZ) < POWER_LINE_MAX_RADIUS &&
+                                    !map.isOnRoad(midX, midZ, 0.45f) && !insideAnyBuilding(map, midX, midZ, 0.5f, tmp)) {
                                     plBuilder.setMaterial(Materials.darkTrim())
                                     val cableYaw = atan2(d.x, d.z)
                                     val perpX = cos(cableYaw)
                                     val perpZ = -sin(cableYaw)
                                     val sagDepth = clampf(dist * 0.020f, 0.28f, 0.65f)
-                                    val segs = 4
+                                    val segs = 2
                                     for ((wireY, wOff) in arrayOf(
                                         7.68f to -0.68f, 7.68f to 0f, 7.68f to 0.68f,
                                         6.88f to -0.46f, 6.88f to 0.46f
@@ -625,8 +657,7 @@ class EnvironmentMeshLibrary {
                                             val sLen = sqrt(dot(sd, sd))
                                             val sMid = (p0 + p1) * 0.5f
                                             val pitch = -atan2(sd.y, max(0.01f, hypot(sd.x, sd.z)))
-                                            val cRot = M4.translate(sMid) * M4.rotY(cableYaw) * M4.rotX(pitch)
-                                            plBuilder.addBox(V3(), V3(0.064f, 0.064f, sLen + 0.04f), cRot)
+                                            addCableSegment(plBuilder, p0, p1, sLen + 0.04f)
                                         }
                                     }
                                 }

@@ -112,6 +112,21 @@ class EngineSimulationTest {
     }
 
     @Test
+    fun powerLinesStayWithinMemoryBudget() {
+        val mapBytes = resolveAsset("map.ppmap").readBytes()
+        val game = Game()
+        assertTrue(game.init(mapBytes))
+        val powerLines = com.phnompenh.drive.engine.MeshData()
+        val bridges = com.phnompenh.drive.engine.MeshData()
+        EnvironmentMeshLibrary().populateFromMap(game.map, ArrayList(), powerLines, bridges)
+        assertTrue(
+            "Power-line mesh must stay bounded (was ~7.7M vertices -> 480 MB OutOfMemory); got ${powerLines.vertCount}",
+            powerLines.vertCount <= 700_000 + 4_096
+        )
+        assertTrue("Power-line backing array must stay under 2M floats*15", powerLines.verts.size <= 2_097_152 * 15)
+    }
+
+    @Test
     fun buildsAllMapBuildingChunksCleanly() {
         val mapBytes = resolveAsset("map.ppmap").readBytes()
         val game = Game()
