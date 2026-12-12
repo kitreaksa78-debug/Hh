@@ -696,7 +696,7 @@ def main():
 
     chosen_vehicles = []
     for _score, name, url, raw, cls in balanced_pool:
-        if len(chosen_vehicles) >= 34:
+        if len(chosen_vehicles) >= 18:
             break
         try:
             data = get(url, timeout=45, attempts=2)
@@ -705,7 +705,7 @@ def main():
                 print(f"SKIP vehicle (Draco/meshopt/invalid): {name}")
                 continue
             data = embed_glb_external_images(data, url)
-            if len(data) > 6 * 1024 * 1024:
+            if len(data) > 3 * 1024 * 1024:
                 print(f"SKIP vehicle (>6MB): {name}")
                 continue
             idx = len(chosen_vehicles) + 1

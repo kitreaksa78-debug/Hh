@@ -781,7 +781,7 @@ class PhnomPenhRenderer(
         val now = System.nanoTime()
         if (now - lastOsmAttemptNs < 8_000_000_000L) return
         val needFetch = lastOsmFetchX.isNaN() ||
-            hypot(game.px - lastOsmFetchX, game.pz - lastOsmFetchZ) > 260f
+            hypot(game.px - lastOsmFetchX, game.pz - lastOsmFetchZ) > 200f
         if (!needFetch) return
 
         osmStreaming = true
