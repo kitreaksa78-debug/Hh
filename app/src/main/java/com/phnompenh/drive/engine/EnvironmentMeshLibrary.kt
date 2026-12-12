@@ -507,13 +507,116 @@ class EnvironmentMeshLibrary {
         val ext = (length - dl) * 0.5f
         val a = p0 - dir * ext
         val e = p1 + dir * ext
-        val r = 0.036f
+        val r = 0.016f
         val c0 = up * r
         val c1 = side * (r * 0.866f) - up * (r * 0.5f)
         val c2 = side * (-r * 0.866f) - up * (r * 0.5f)
         b.addQuad(a + c0, e + c0, e + c1, a + c1, normalize(c0 + c1))
         b.addQuad(a + c1, e + c1, e + c2, a + c2, normalize(c1 + c2))
         b.addQuad(a + c2, e + c2, e + c0, a + c0, normalize(c2 + c0))
+    }
+
+    fun buildPowerLinesFromProps(
+        props: List<PropInstance>,
+        outPowerLines: MeshData,
+        map: MapData
+    ) {
+        outPowerLines.clear()
+        val poles = ArrayList<PropInstance>()
+        for (p in props) {
+            if (p.kind == PropKind.UTILITY_POLE &&
+                kotlin.math.abs(p.pos.x) < POWER_LINE_MAX_RADIUS &&
+                kotlin.math.abs(p.pos.z) < POWER_LINE_MAX_RADIUS
+            ) {
+                poles.add(p)
+            }
+        }
+        if (poles.size < 2) return
+        val plBuilder = MeshBuilder(outPowerLines)
+        plBuilder.setMaterial(Materials.darkTrim())
+        val tmp = FloatArray(2)
+        val cellSize = 42f
+        val buckets = HashMap<Long, ArrayList<Int>>(poles.size)
+        for (i in poles.indices) {
+            val gx = kotlin.math.floor(poles[i].pos.x / cellSize).toInt()
+            val gz = kotlin.math.floor(poles[i].pos.z / cellSize).toInt()
+            val key = (gx.toLong() shl 32) or (gz.toLong() and 0xFFFFFFFFL)
+            buckets.getOrPut(key) { ArrayList(4) }.add(i)
+        }
+        val connected = HashSet<Long>(poles.size * 2)
+        for (i in poles.indices) {
+            if (outPowerLines.vertCount >= POWER_LINE_MAX_VERTS) break
+            val a = poles[i]
+            val gx = kotlin.math.floor(a.pos.x / cellSize).toInt()
+            val gz = kotlin.math.floor(a.pos.z / cellSize).toInt()
+            var best1 = -1; var bestD1 = 40f * 40f
+            var best2 = -1; var bestD2 = 40f * 40f
+            for (dz in -1..1) {
+                for (dx in -1..1) {
+                    val list = buckets[((gx + dx).toLong() shl 32) or ((gz + dz).toLong() and 0xFFFFFFFFL)] ?: continue
+                    for (j in list) {
+                        if (j == i) continue
+                        val b = poles[j]
+                        val ddx = b.pos.x - a.pos.x
+                        val ddz = b.pos.z - a.pos.z
+                        val d2 = ddx * ddx + ddz * ddz
+                        if (d2 < 8f * 8f || d2 > 40f * 40f) continue
+                        val midX = (a.pos.x + b.pos.x) * 0.5f
+                        val midZ = (a.pos.z + b.pos.z) * 0.5f
+                        if (insideAnyBuilding(map, midX, midZ, 0.5f, tmp) || map.isOnRoad(midX, midZ, 0.35f)) continue
+                        if (d2 < bestD1) {
+                            bestD2 = bestD1; best2 = best1
+                            bestD1 = d2; best1 = j
+                        } else if (d2 < bestD2) {
+                            // Prefer opposite direction for second neighbor (collinear along street)
+                            val a1 = poles[best1]
+                            val dot = (a1.pos.x - a.pos.x) * ddx + (a1.pos.z - a.pos.z) * ddz
+                            if (dot < 0f) {
+                                bestD2 = d2; best2 = j
+                            }
+                        }
+                    }
+                }
+            }
+            for (j in intArrayOf(best1, best2)) {
+                if (j < 0) continue
+                val lo = min(i, j); val hi = max(i, j)
+                val edgeKey = (lo.toLong() shl 32) or (hi.toLong() and 0xFFFFFFFFL)
+                if (!connected.add(edgeKey)) continue
+                val b = poles[j]
+                val ddx = b.pos.x - a.pos.x
+                val ddz = b.pos.z - a.pos.z
+                val dist = sqrt(ddx * ddx + ddz * ddz)
+                val sagDepth = clampf(dist * 0.018f, 0.22f, 0.55f)
+                val paX = cos(a.yaw); val paZ = -sin(a.yaw)
+                val pbX = cos(b.yaw); val pbZ = -sin(b.yaw)
+                val alignSign = if (paX * pbX + paZ * pbZ >= 0f) 1f else -1f
+                val ayBase = map.terrainY(a.pos.x, a.pos.z)
+                val byBase = map.terrainY(b.pos.x, b.pos.z)
+                val segs = 3
+                for ((wireY, wOff) in arrayOf(
+                    7.68f to -0.68f, 7.68f to 0f, 7.68f to 0.68f,
+                    6.88f to -0.46f, 6.88f to 0.46f
+                )) {
+                    val x0 = a.pos.x + paX * wOff
+                    val z0 = a.pos.z + paZ * wOff
+                    val x1 = b.pos.x + pbX * (wOff * alignSign)
+                    val z1 = b.pos.z + pbZ * (wOff * alignSign)
+                    for (sg in 0 until segs) {
+                        val u0 = sg.toFloat() / segs
+                        val u1 = (sg + 1).toFloat() / segs
+                        val sag0 = 4f * u0 * (1f - u0) * sagDepth
+                        val sag1 = 4f * u1 * (1f - u1) * sagDepth
+                        val p0 = V3(lerpf(x0, x1, u0), lerpf(ayBase, byBase, u0) + wireY - sag0, lerpf(z0, z1, u0))
+                        val p1 = V3(lerpf(x0, x1, u1), lerpf(ayBase, byBase, u1) + wireY - sag1, lerpf(z0, z1, u1))
+                        val sd = p1 - p0
+                        val sLen = sqrt(dot(sd, sd))
+                        addCableSegment(plBuilder, p0, p1, sLen + 0.02f)
+                    }
+                }
+            }
+        }
+        outPowerLines.computeBounds()
     }
 
     fun populateFromMap(
