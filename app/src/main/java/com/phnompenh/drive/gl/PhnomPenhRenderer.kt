@@ -2273,8 +2273,9 @@ class PhnomPenhRenderer(
                 val bg = glbBuildings[bp.modelIdx]
                 if (bg.parts.none { it.tex != 0 }) {
                     val bPal = arrayOf(
-                        V3(0.92f, 0.86f, 0.74f), V3(0.84f, 0.88f, 0.92f), V3(0.90f, 0.78f, 0.68f),
-                        V3(0.82f, 0.86f, 0.78f), V3(0.88f, 0.84f, 0.88f), V3(0.76f, 0.82f, 0.86f)
+                        V3(0.86f, 0.72f, 0.54f), V3(0.58f, 0.72f, 0.84f), V3(0.82f, 0.58f, 0.46f),
+                        V3(0.64f, 0.76f, 0.64f), V3(0.78f, 0.72f, 0.62f), V3(0.52f, 0.60f, 0.70f),
+                        V3(0.84f, 0.78f, 0.52f), V3(0.72f, 0.62f, 0.68f)
                     )
                     val bc = bPal[i % bPal.size]
                     GLES30.glUniform1f(uPbrUsePaint, 2f)
@@ -2406,12 +2407,9 @@ class PhnomPenhRenderer(
         val pArch = vehLib.archForModel(game.model)
         fun shouldPaintVehicle(vehModel: Int, variant: Int): Boolean {
             if (vehModel != VehicleModel.SEDAN && vehModel != VehicleModel.SUV && vehModel != VehicleModel.PICKUP && vehModel != VehicleModel.MOTO) return false
-            val vg = pickGlbVehicle(vehModel, variant) ?: return true
-            if (vg.parts.any { it.tex != 0 }) return false
-            val n = vg.name.lowercase()
-            return !(n.contains("fire") || n.contains("police") || n.contains("taxi") ||
-                n.contains("ambulance") || n.contains("camper") || n.contains("rv") ||
-                n.contains("army") || n.contains("military"))
+            // Never tint GLB vehicles (they already have black tires, dark windows, and real car colors)
+            val vg = pickGlbVehicle(vehModel, variant)
+            return vg == null
         }
         val pUsePaint = if (shouldPaintVehicle(game.model, game.playerVariant)) 2f else 0f
         val pColor = if (game.playerVariant > 0) getVehicleVariant(game.playerVariant).paintColor else V3(0.72f, 0.10f, 0.12f)
