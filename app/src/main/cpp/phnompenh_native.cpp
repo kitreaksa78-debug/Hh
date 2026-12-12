@@ -61,6 +61,16 @@ Java_com_phnompenh_drive_engine_NativeEngine_animateGlbPersonNative(
     const float torsoLean = isRun ? 0.16f : (isWalk ? 0.06f : 0.0f);
     const bool activeSwim = isSwim && (std::abs(speed) > 0.25f);
 
+    float maxArmSpan = 0.0f;
+    for (int vi = 0; vi < vertCount; ++vi) {
+        const int o = vi * 15;
+        const float y = sv[o + 1];
+        if (y >= 1.15f && y <= 1.54f) {
+            maxArmSpan = std::max(maxArmSpan, std::abs(sv[o]));
+        }
+    }
+    const bool isTPose = (maxArmSpan > 0.40f);
+
     for (int vi = 0; vi < vertCount; ++vi) {
         const int o = vi * 15;
         float lx = sv[o];
@@ -69,6 +79,23 @@ Java_com_phnompenh_drive_engine_NativeEngine_animateGlbPersonNative(
         float nx = sv[o + 3];
         float ny = sv[o + 4];
         float nz = sv[o + 5];
+
+        if (isTPose && ly >= 1.16f && ly <= 1.54f && std::abs(lx) > 0.16f) {
+            const float armSide = (lx >= 0.0f) ? 1.0f : -1.0f;
+            const float armW = std::min(1.0f, (std::abs(lx) - 0.16f) / 0.10f);
+            const float sx = armSide * 0.17f;
+            const float sy = 1.38f;
+            const float dx = lx - sx;
+            const float dy = ly - sy;
+            const float downAng = -1.32f * armSide * armW;
+            const float cd = std::cos(downAng), sd = std::sin(downAng);
+            lx = sx + dx * cd - dy * sd;
+            ly = sy + dx * sd + dy * cd;
+            const float rnx = nx * cd - ny * sd;
+            const float rny = nx * sd + ny * cd;
+            nx = rnx;
+            ny = rny;
+        }
 
         if (isDrive) {
             if (ly < 0.86f) {

@@ -179,7 +179,7 @@ object GlbLibraryBuilder {
                                 "artery", "arteries", "nerve", "nerves", "blood", "cell", "dna", "embryo", "fetus",
                                 "bust", "torso", "mannequin", "statue", "sculpture", "corpse",
                                 "mask", "helmet", "shoe", "shoes", "boot", "boots", "glove", "gloves", "hat",
-                                "chibi", "cartoon", "stylized", "lowpoly", "voxel", "blocky", "minecraft", "pixel",
+                                "chibi", "cartoon", "lowpoly", "voxel", "blocky", "minecraft", "pixel",
                                 "anime", "toy", "lego", "cute", "kid", "child", "baby", "robot", "cyborg",
                                 "zombie", "skeleton", "mummy", "ghost", "monster", "alien", "mascot", "plush",
                                 "dress", "gown", "skirt", "robe", "trench", "cape", "cloak", "bridal", "wedding"
@@ -218,8 +218,8 @@ object GlbLibraryBuilder {
                             (it.length == 4 && (it.startsWith("19") || it.endsWith("0s"))) ||
                             it in setOf(
                                 "mail", "postal", "post", "usps", "ups", "fedex", "gift", "present",
-                                "santa", "christmas", "icecream", "hotdog", "cartoon", "stylized",
-                                "lowpoly", "chibi", "retro", "classic", "vintage", "antique",
+                                "santa", "christmas", "icecream", "hotdog", "cartoon",
+                                "chibi", "retro", "classic", "vintage", "antique",
                                 "old", "rusty", "wreck", "1920", "1930", "1940", "1950", "1960", "1970", "1980",
                                 "cadillac", "belair", "eldorado", "chevy", "chevrolet", "buick", "pontiac",
                                 "oldsmobile", "packard", "studebaker", "hudson", "desoto", "plymouth",
@@ -619,6 +619,15 @@ fun emitAnimatedGlbPart(
         else -> 0f
     }
 
+    var maxArmSpan = 0f
+    for (vi in 0 until vCount) {
+        val y = sv[vi * 15 + 1]
+        if (y in 1.15f..1.54f) {
+            maxArmSpan = kotlin.math.max(maxArmSpan, kotlin.math.abs(sv[vi * 15]))
+        }
+    }
+    val isTPose = maxArmSpan > 0.40f
+
     for (vi in 0 until vCount) {
         val o = vi * 15
         var lx = sv[o]
@@ -636,6 +645,22 @@ fun emitAnimatedGlbPart(
         val metal = sv[o + 12]
         val ao = sv[o + 13]
         val emissive = sv[o + 14]
+
+        if (isTPose && ly in 1.16f..1.54f && kotlin.math.abs(lx) > 0.16f) {
+            val armSide = if (lx >= 0f) 1f else -1f
+            val armW = kotlin.math.min(1f, (kotlin.math.abs(lx) - 0.16f) / 0.10f)
+            val sx = armSide * 0.17f
+            val sy = 1.38f
+            val dx = lx - sx
+            val dy = ly - sy
+            val downAng = -1.32f * armSide * armW
+            val cd = kotlin.math.cos(downAng); val sd = kotlin.math.sin(downAng)
+            lx = sx + dx * cd - dy * sd
+            ly = sy + dx * sd + dy * cd
+            val rnx = nx * cd - ny * sd
+            val rny = nx * sd + ny * cd
+            nx = rnx; ny = rny
+        }
 
         if (isDrive) {
             // Seated driving pose: bend thighs forward (+Z) at hips, lower legs down at knees, arms forward (+Z)

@@ -753,8 +753,8 @@ class PhnomPenhRenderer(
         // Place hero slightly left on Norodom Blvd and Tuk-Tuk parked neatly on the right curb facing the Monument
         game.px = sx - rightX * 1.15f
         game.pz = sz - rightZ * 1.15f
-        game.carX = game.px + rightX * 2.65f + fwdX * 1.10f
-        game.carZ = game.pz + rightZ * 2.65f + fwdZ * 1.10f
+        game.carX = game.px + rightX * 2.15f + fwdX * 3.60f
+        game.carZ = game.pz + rightZ * 2.15f + fwdZ * 3.60f
         game.carHeading = lookMon
         game.camYaw = lookMon
         game.camX = game.px - fwdX * 3.85f + rightX * 0.48f
@@ -2296,17 +2296,23 @@ class PhnomPenhRenderer(
             if (dist > 160f) return
             val dynRot = M4.rotY(heading) * (M4.rotZ(bodyRoll) * M4.rotX(bodyPitch))
             if (!isWatercraft(vehModel)) {
-                val vg = pickGlbVehicle(vehModel, packVariant) ?: return
-                val fit = glbFit(vg, vehModel)
-                val baseY = game.map.roadSurfaceY(x, z) + bodyBob
-                val gm = M4.translate(x, baseY, z) * (dynRot * M4.scale(fit, fit, fit))
-                drawGlbModel(vg, gm, vp)
-                return
+                val vg = pickGlbVehicle(vehModel, packVariant)
+                if (vg != null) {
+                    val fit = glbFit(vg, vehModel)
+                    val baseY = game.map.roadSurfaceY(x, z) + bodyBob
+                    val gm = M4.translate(x, baseY, z) * (dynRot * M4.scale(fit, fit, fit))
+                    drawGlbModel(vg, gm, vp)
+                    return
+                }
             }
             val mIdx = if (arch in vehGpu.indices) arch else VehicleBodyArch.BOAT
             val va = vehLib.getByArch(mIdx)
             val lod = va.body.selectLOD(dist)
-            val vy = 0.02f + sin(timeSeconds * 2.3f) * 0.05f
+            val vy = if (isWatercraft(vehModel)) {
+                0.02f + sin(timeSeconds * 2.3f) * 0.05f
+            } else {
+                game.map.roadSurfaceY(x, z) + bodyBob
+            }
             val carMat = M4.translate(x, vy, z) * dynRot
             drawGpuMesh(vehGpu[mIdx].body[lod], carMat, vp)
         }

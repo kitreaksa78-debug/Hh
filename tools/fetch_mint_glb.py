@@ -84,11 +84,17 @@ VEHICLE_EXCLUDE = {
 }
 
 TREE_EXCLUDE = {
-    "dead", "bare", "dry", "winter", "snow", "ice", "autumn", "fall", "stump",
-    "log", "logs", "branch", "twig", "mushroom", "fungus", "rock", "stone",
-    "cactus", "crystal", "burnt", "charred", "spooky", "haunted", "pine",
-    "spruce", "fir", "cypress", "cedar",
+    "dead", "bare", "dry", "winter", "snow", "ice", "autumn", "fall", "fallen",
+    "stump", "trunk", "log", "wood", "pile", "stack", "plank", "branch", "twig",
+    "mushroom", "fungus", "rock", "stone", "cactus", "crystal", "burnt", "charred",
+    "spooky", "haunted", "pine", "spruce", "fir", "cypress", "cedar", "chop", "cut",
+    "bush", "shrub", "fern", "grass", "flower", "lily", "reed", "bamboo",
 }
+
+
+def has_bad_tree_sub(text):
+    tl = text.lower()
+    return any(bad in tl for bad in TREE_EXCLUDE)
 
 POLYHAVEN_EXCLUDE = {
     "interior", "food", "fruit", "vegetable", "pot", "vase", "cup", "mug",
@@ -96,6 +102,53 @@ POLYHAVEN_EXCLUDE = {
     "stump", "log", "indoor", "kitchen", "bathroom", "book", "shoe", "boot",
     "barrel", "crate", "pallet", "cardboard", "trash", "garbage",
 }
+
+
+def vehicle_priority_score(stem, cls):
+    """Rank modern sports cars / sedans / SUVs ahead of utility vehicles."""
+    tl = stem.lower()
+    score = 0
+    if cls == "sedan":
+        score += 100
+    elif cls == "suv":
+        score += 70
+    elif cls == "pickup":
+        score += 50
+    elif cls == "moto":
+        score += 40
+    for kw, pts in (
+        ("supercar", 90), ("sports", 80), ("sport", 75), ("coupe", 70),
+        ("sedan", 65), ("hatchback", 60), ("luxury", 55), ("race", 50),
+        ("suv", 45), ("taxi", 35), ("police", 30), ("pickup", 25),
+    ):
+        if kw in tl:
+            score += pts
+    for pen in ("ambulance", "firetruck", "fire", "garbage", "dump", "trash", "tractor", "forklift", "delivery", "debris", "cone", "wheel"):
+        if pen in tl:
+            score -= 80
+    return score
+
+
+def is_uncompressed_glb(data):
+    """Ensure GLB uses standard glTF 2.0 buffers without Draco or meshopt."""
+    if len(data) < 20 or data[:4] != b"glTF":
+        return False
+    j_len, j_type = struct.unpack_from("<II", data, 12)
+    if j_type != 0x4E4F534A or 20 + j_len > len(data):
+        return False
+    try:
+        doc = json.loads(data[20:20 + j_len].decode("utf-8"))
+    except Exception:
+        return False
+    reqs = set(doc.get("extensionsRequired") or [])
+    if reqs & {"KHR_draco_mesh_compression", "EXT_meshopt_compression"}:
+        return False
+    for m in doc.get("meshes") or []:
+        for prim in m.get("primitives") or []:
+            exts = prim.get("extensions") or {}
+            if "KHR_draco_mesh_compression" in exts or "EXT_meshopt_compression" in exts:
+                return False
+    return True
 
 
 def pack_polyhaven_1k_glb(asset_id):
@@ -190,7 +243,7 @@ def fetch_polyhaven_candidates():
             t = set(tokens(f"{aid} {name} {cats} {tags}"))
             if t & POLYHAVEN_EXCLUDE:
                 continue
-            if (t & {"tree", "palm", "shrub", "bush"}) and not (t & TREE_EXCLUDE):
+            if (t & {"tree", "palm"}) and not has_bad_tree_sub(f"{aid} {name} {cats} {tags}"):
                 trees.append((f"PolyHaven {name}", f"polyhaven://{aid}", {"source": "polyhaven", "aid": aid}))
             elif t & {"bench", "streetlight", "lamppost", "fountain", "planter"}:
                 props.append((f"PolyHaven {name}", f"polyhaven://{aid}", {"source": "polyhaven", "aid": aid}))
@@ -224,9 +277,10 @@ def main():
     ph_trees, ph_props = fetch_polyhaven_candidates()
     q_files = fetch_github_glb_tree("trebeljahr", "quaternius-showcase")
     k_files = fetch_github_glb_tree("KenneyNL", "Starter-Kit-City-Builder")
+    kc_files = fetch_github_glb_tree("CagriCatik", "RaceTrack")
 
     chosen_people = []
-    chosen_vehicles = []
+    vehicle_pool = []
     chosen_trees = list(ph_trees)
     chosen_props = list(ph_props)
     vehicle_classes = {}
@@ -248,11 +302,10 @@ def main():
                 seen_urls.add(url)
         elif any(k in pl for k in ("vehicle", "car", "transport", "city")) and not (t & VEHICLE_EXCLUDE):
             cls = vehicle_class(stem)
-            if cls in VEHICLE_CLASS_ORDER and len(chosen_vehicles) < 10:
-                chosen_vehicles.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
-                vehicle_classes[url] = cls
+            if cls in VEHICLE_CLASS_ORDER:
+                vehicle_pool.append((vehicle_priority_score(stem, cls), f"Quaternius {stem}", url, {"source": "quaternius"}, cls))
                 seen_urls.add(url)
-        elif any(k in pl for k in ("nature", "tree", "forest", "plant")) and not (t & TREE_EXCLUDE):
+        elif any(k in pl for k in ("nature", "tree", "forest", "plant")) and not has_bad_tree_sub(pl):
             if t & {"tree", "palm", "coconut", "oak"} and len(chosen_trees) < 16:
                 chosen_trees.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
                 seen_urls.add(url)
@@ -269,16 +322,35 @@ def main():
         if t & {"road", "pavement", "grass", "water", "building", "house", "shop", "tower", "skyscraper", "tile"}:
             continue
         cls = vehicle_class(stem)
-        if cls in VEHICLE_CLASS_ORDER and not (t & VEHICLE_EXCLUDE) and len(chosen_vehicles) < 14:
-            chosen_vehicles.append((f"Kenney {stem}", url, {"source": "kenney"}))
-            vehicle_classes[url] = cls
+        if cls in VEHICLE_CLASS_ORDER and not (t & VEHICLE_EXCLUDE):
+            vehicle_pool.append((vehicle_priority_score(stem, cls), f"Kenney {stem}", url, {"source": "kenney"}, cls))
             seen_urls.add(url)
-        elif (t & {"tree", "palm"}) and not (t & TREE_EXCLUDE) and len(chosen_trees) < 20:
+        elif (t & {"tree", "palm"}) and not has_bad_tree_sub(path) and len(chosen_trees) < 20:
             chosen_trees.append((f"Kenney {stem}", url, {"source": "kenney"}))
             seen_urls.add(url)
         elif "bench" in t and len(chosen_props) < 12:
             chosen_props.append((f"Kenney {stem}", url, {"source": "kenney"}))
             seen_urls.add(url)
+
+    # 3. Kenney CC0 Car Kit (modern sports cars, sedans, SUVs)
+    for path, url in sorted(kc_files, key=lambda x: x[0].lower()):
+        pl = path.lower()
+        if "kenney_car-kit" not in pl or url in seen_urls:
+            continue
+        stem = Path(path).stem
+        t = set(tokens(stem))
+        if t & VEHICLE_EXCLUDE or t & {"debris", "cone", "door", "spoiler"}:
+            continue
+        cls = vehicle_class(stem)
+        if cls in VEHICLE_CLASS_ORDER:
+            vehicle_pool.append((vehicle_priority_score(stem, cls) + 25, f"Kenney {stem}", url, {"source": "kenney"}, cls))
+            seen_urls.add(url)
+
+    vehicle_pool.sort(key=lambda x: (-x[0], x[1].lower()))
+    chosen_vehicles = []
+    for _score, name, url, raw, cls in vehicle_pool[:14]:
+        chosen_vehicles.append((name, url, raw))
+        vehicle_classes[url] = cls
 
     if not chosen_vehicles:
         raise SystemExit("ERROR: no CC0 vehicle GLBs found from Quaternius or Kenney")
@@ -303,8 +375,8 @@ def main():
                     return (group, i, name, url, raw, filename, None, "polyhaven 1k pack skipped")
             else:
                 data = get(url, timeout=60, attempts=3)
-            if len(data) < 20 or data[:4] != b"glTF":
-                return (group, i, name, url, raw, filename, None, f"invalid header {data[:4]!r}")
+            if not is_uncompressed_glb(data):
+                return (group, i, name, url, raw, filename, None, "invalid or Draco/meshopt compressed GLB")
             (OUT / filename).write_bytes(data)
             return (group, i, name, url, raw, filename, len(data), None)
         except Exception as ex:
