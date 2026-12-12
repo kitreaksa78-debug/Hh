@@ -1071,14 +1071,14 @@ object OsmLiveClient {
         radiusMeters: Int = 220
     ): LiveAreaResult {
         return try {
-            val ql = "[out:json][timeout:8];(" +
+            val ql = "[out:json][timeout:15];(" +
                 "way[\"building\"](around:$radiusMeters,$lat,$lon);" +
                 "node[\"name\"](around:$radiusMeters,$lat,$lon);" +
                 "way[\"name\"][\"amenity\"](around:$radiusMeters,$lat,$lon);" +
                 ");out body geom;"
             val encoded = URLEncoder.encode(ql, "UTF-8")
             val urlStr = "https://overpass-api.de/api/interpreter?data=$encoded"
-            val body = httpGetText(urlStr, 8000) ?: return LiveAreaResult(emptyList(), emptyList())
+            val body = httpGetText(urlStr, 15000) ?: return LiveAreaResult(emptyList(), emptyList())
             parseOverpassJson(body, map)
         } catch (_: Exception) {
             LiveAreaResult(emptyList(), emptyList())
@@ -1089,7 +1089,7 @@ object OsmLiveClient {
         return try {
             val root = JSONObject(jsonStr)
             val elements = root.optJSONArray("elements") ?: return LiveAreaResult(emptyList(), emptyList())
-            val footprints = ArrayList<LiveBuildingFootprint>(min(220, elements.length()))
+            val footprints = ArrayList<LiveBuildingFootprint>(min(2500, elements.length()))
             val places = ArrayList<PlaceEntry>(64)
             val xz = FloatArray(2)
             val seenPlaces = HashSet<String>()
@@ -1181,7 +1181,7 @@ object OsmLiveClient {
                     ?.toFloatOrNull()
                 val height = parsedHeight?.coerceIn(3.5f, 360f) ?: (levels * 3.4f + 0.6f)
 
-                if (bTag.isNotEmpty() && footprints.size < 220) {
+                if (bTag.isNotEmpty() && footprints.size < 2500) {
                     val kind = when {
                         shopTag.isNotEmpty() || bTag == "retail" || bTag == "commercial" -> BuildingKind.SHOP
                         bTag == "apartments" -> BuildingKind.APARTMENT

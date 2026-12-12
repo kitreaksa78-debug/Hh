@@ -20,6 +20,7 @@ import com.phnompenh.drive.engine.GlbLibraryBuilder
 import com.phnompenh.drive.engine.InputState
 import com.phnompenh.drive.engine.LandmarkLibrary
 import com.phnompenh.drive.engine.LiveBuildingFootprint
+import com.phnompenh.drive.engine.OsmLiveClient
 import com.phnompenh.drive.engine.M4
 import com.phnompenh.drive.engine.MapData
 import com.phnompenh.drive.engine.NativeEngine
@@ -469,6 +470,10 @@ class PhnomPenhRenderer(
     private var roadVerts = 0; private var waterVerts = 0; private var minimapVerts = 0; private var routeVerts = 0
     private var builtRouteRev = -1
     private var lastNavEmitNs = 0L
+    @Volatile private var osmStreaming = false
+    private var lastOsmFetchX = Float.NaN
+    private var lastOsmFetchZ = Float.NaN
+    private var lastOsmAttemptNs = 0L
     @Volatile private var cachedPlaces: List<PlaceEntry>? = null
 
     private val chunks = HashMap<Long, ChunkGpu>()
@@ -651,6 +656,36 @@ class PhnomPenhRenderer(
             }
             onComplete?.invoke(added)
         }
+    }
+
+    private fun maybeStreamLiveOsm() {
+        if (!ready || osmStreaming) return
+        val now = System.nanoTime()
+        if (now - lastOsmAttemptNs < 8_000_000_000L) return
+        val needFetch = lastOsmFetchX.isNaN() ||
+            hypot(game.px - lastOsmFetchX, game.pz - lastOsmFetchZ) > 260f
+        if (!needFetch) return
+
+        osmStreaming = true
+        lastOsmAttemptNs = now
+        val fx = game.px
+        val fz = game.pz
+        lastOsmFetchX = fx
+        lastOsmFetchZ = fz
+        val (lat, lon) = game.map.latLonFromWorld(fx, fz)
+        val t = Thread({
+            try {
+                val res = OsmLiveClient.fetchLiveBuildingsAround(lat, lon, game.map, radiusMeters = 420)
+                if (res.footprints.isNotEmpty()) {
+                    injectLiveBuildings(res.footprints, null)
+                }
+            } catch (_: Exception) {
+            } finally {
+                osmStreaming = false
+            }
+        }, "LiveOsmStream")
+        t.isDaemon = true
+        t.start()
     }
 
     private fun emitNavSnapshot(force: Boolean = false) {
@@ -1138,6 +1173,7 @@ class PhnomPenhRenderer(
         }
 
         emitNavSnapshot(force = false)
+        maybeStreamLiveOsm()
         val timeSeconds = ((nowNs - startNs) / 1e9).toFloat()
         drawScene(timeSeconds)
     }
