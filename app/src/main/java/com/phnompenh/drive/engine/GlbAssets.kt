@@ -316,7 +316,7 @@ object GlbLibraryBuilder {
                                     "lowpoly", "cartoon", "toon", "voxel",
                                     "cube", "block", "blocky", "icon", "symbol", "flat",
                                     "bamboo", "stalk", "cane", "reed", "banyan", "umbrella",
-                                    "blob", "sphere", "ball", "cloud"
+                                    "blob", "sphere", "ball", "cloud", "coconut", "acorn", "seed", "boulder", "pebble", "icosphere"
                                 )
                             }
                             if (badTree) {

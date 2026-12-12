@@ -81,6 +81,7 @@ VEHICLE_EXCLUDE = {
     "ufo", "hover", "scifi", "futuristic", "mech", "boat", "ship", "yacht",
     "plane", "airplane", "jet", "helicopter", "drone", "bicycle", "bmx",
     "wheel", "tire", "wagon", "cart", "carriage", "vintage", "1950", "1960",
+    "formula", "f1", "kart", "gokart", "racetrack", "buggy", "rover",
 }
 
 TREE_EXCLUDE = {
@@ -89,6 +90,7 @@ TREE_EXCLUDE = {
     "mushroom", "fungus", "rock", "stone", "cactus", "crystal", "burnt", "charred",
     "spooky", "haunted", "pine", "spruce", "fir", "cypress", "cedar", "chop", "cut",
     "bush", "shrub", "fern", "grass", "flower", "lily", "reed", "bamboo",
+    "coconut", "acorn", "seed", "boulder", "pebble", "icosphere", "sphere",
 }
 
 

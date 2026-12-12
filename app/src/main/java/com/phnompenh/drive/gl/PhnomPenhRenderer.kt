@@ -1291,6 +1291,7 @@ class PhnomPenhRenderer(
             GLES30.glUseProgram(hudProg)
             GLES30.glUniform4f(uHudClip, 0f, 0f, 0f, 0f)
             val ident = M4.identity()
+        GLES30.glUniform1f(uPbrUsePaint, 0f)
             GLES30.glUniformMatrix4fv(uHudMvp, 1, false, ident.m, 0)
 
             bgQuadBuf.clear()
@@ -1919,8 +1920,14 @@ class PhnomPenhRenderer(
                 if (p.isPolice && !p.downed) {
                     GLES30.glUniform1f(uPbrAlbedoMode, 0f)
                     GLES30.glUniform1f(uPbrUsePaint, 2f)
-                    GLES30.glUniform3f(uPbrPaint, 0.08f, 0.22f, 0.68f)
+                    // Tactical dark-navy police vest, cap, badge & pistol
+                    GLES30.glUniform3f(uPbrPaint, 0.07f, 0.10f, 0.18f)
+                    drawGpuMesh(unitBoxGpu, rootMat * M4.translate(0f, 1.15f, 0f) * M4.scale(0.38f, 0.44f, 0.27f), vp)
                     drawGpuMesh(unitBoxGpu, rootMat * M4.translate(0f, 1.72f, 0.02f) * M4.scale(0.24f, 0.10f, 0.26f), vp)
+                    GLES30.glUniform3f(uPbrPaint, 0.92f, 0.82f, 0.28f)
+                    drawGpuMesh(unitBoxGpu, rootMat * M4.translate(0.10f, 1.24f, 0.14f) * M4.scale(0.08f, 0.08f, 0.03f), vp)
+                    GLES30.glUniform3f(uPbrPaint, 0.12f, 0.12f, 0.14f)
+                    drawGpuMesh(unitBoxGpu, rootMat * M4.translate(0.22f, 1.16f, 0.30f) * M4.scale(0.06f, 0.10f, 0.30f), vp)
                     GLES30.glUniform1f(uPbrUsePaint, 0f)
                 }
             } else {
@@ -2367,6 +2374,11 @@ class PhnomPenhRenderer(
                 if (lg != null) {
                     val lm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
                     drawGlbModel(lg, lm, vp)
+                    GLES30.glUniform1f(uPbrAlbedoMode, 0f)
+                    GLES30.glUniform1f(uPbrUsePaint, 2f)
+                    GLES30.glUniform3f(uPbrPaint, 1.0f, 0.88f, 0.52f)
+                    drawGpuMesh(unitBoxGpu, lm * M4.translate(0f, 4.35f, 0f) * M4.scale(0.22f, 0.24f, 0.22f), vp)
+                    GLES30.glUniform1f(uPbrUsePaint, 0f)
                     continue
                 }
             }
@@ -2476,9 +2488,6 @@ class PhnomPenhRenderer(
         for (i in game.traffic.indices) {
             val c = game.traffic[i]
             val vv = getVehicleVariant(c.variant)
-            val cUsePaint = if (shouldPaintVehicle(c.model, c.variant)) 2f else 0f
-            GLES30.glUniform1f(uPbrUsePaint, cUsePaint)
-            GLES30.glUniform3f(uPbrPaint, vv.paintColor.x, vv.paintColor.y, vv.paintColor.z)
             val cSpin = (c.s * c.dir) / 0.35f
             val tdx = c.x - game.camX; val tdz = c.z - game.camZ
             val cPitch = if (tdx * tdx + tdz * tdz < 140f * 140f && !isWatercraft(c.model)) {
@@ -2486,18 +2495,34 @@ class PhnomPenhRenderer(
                 val tyB = game.map.roadSurfaceY(c.x - sin(c.heading) * 1.4f, c.z - cos(c.heading) * 1.4f)
                 clampf((tyB - tyA) / 2.8f, -0.35f, 0.35f)
             } else 0f
-            drawVehicle(vv.arch, c.variant, c.x, c.z, c.heading, 0f, cSpin, c.model, 0f, cPitch, 0f)
             if (c.isPolice) {
-                val flash = ((game.elapsed * 9f).toInt() % 2 == 0)
-                val pyS = game.map.roadSurfaceY(c.x, c.z) + 1.56f
-                val sMat = M4.translate(c.x, pyS, c.z) * M4.rotY(c.heading)
+                // Dedicated Black & White Police Cruiser (matches reference police sedan)
+                val distP = sqrt(tdx * tdx + tdz * tdz)
+                val lodP = vehLib.getByArch(VehicleBodyArch.SEDAN).body.selectLOD(distP)
+                val yP = game.map.roadSurfaceY(c.x, c.z)
+                val pMat = M4.translate(c.x, yP, c.z) * (M4.rotY(c.heading) * M4.rotX(cPitch))
                 GLES30.glUniform1f(uPbrAlbedoMode, 0f)
                 GLES30.glUniform1f(uPbrUsePaint, 2f)
-                GLES30.glUniform3f(uPbrPaint, if (flash) 1f else 0.12f, 0.15f, if (flash) 0.15f else 1f)
-                drawGpuMesh(unitBoxGpu, sMat * M4.translate(-0.24f, 0f, 0f) * M4.scale(0.36f, 0.12f, 0.22f), vp)
-                GLES30.glUniform3f(uPbrPaint, if (flash) 0.12f else 1f, 0.15f, if (flash) 1f else 0.15f)
-                drawGpuMesh(unitBoxGpu, sMat * M4.translate(0.24f, 0f, 0f) * M4.scale(0.36f, 0.12f, 0.22f), vp)
+                GLES30.glUniform3f(uPbrPaint, 0.08f, 0.09f, 0.12f)
+                drawGpuMesh(vehGpu[VehicleBodyArch.SEDAN].body[lodP], pMat, vp)
+                for (wm in vehLib.getByArch(VehicleBodyArch.SEDAN).wheels) {
+                    val wMat = pMat * (M4.translate(wm.offset) * M4.rotX(cSpin))
+                    drawGpuMesh(vehGpu[VehicleBodyArch.SEDAN].wheel[lodP], wMat, vp)
+                }
+                // Crisp white police doors & roof stripe + flashing red/blue lightbar
+                GLES30.glUniform3f(uPbrPaint, 0.94f, 0.95f, 0.97f)
+                drawGpuMesh(unitBoxGpu, pMat * M4.translate(0f, 0.72f, 0.05f) * M4.scale(1.88f, 0.42f, 1.55f), vp)
+                val flash = ((game.elapsed * 9f).toInt() % 2 == 0)
+                GLES30.glUniform3f(uPbrPaint, if (flash) 1f else 0.10f, 0.12f, if (flash) 0.12f else 1f)
+                drawGpuMesh(unitBoxGpu, pMat * M4.translate(-0.26f, 1.52f, -0.05f) * M4.scale(0.40f, 0.13f, 0.24f), vp)
+                GLES30.glUniform3f(uPbrPaint, if (flash) 0.10f else 1f, 0.12f, if (flash) 1f else 0.12f)
+                drawGpuMesh(unitBoxGpu, pMat * M4.translate(0.26f, 1.52f, -0.05f) * M4.scale(0.40f, 0.13f, 0.24f), vp)
                 GLES30.glUniform1f(uPbrUsePaint, 0f)
+            } else {
+                val cUsePaint = if (shouldPaintVehicle(c.model, c.variant)) 2f else 0f
+                GLES30.glUniform1f(uPbrUsePaint, cUsePaint)
+                GLES30.glUniform3f(uPbrPaint, vv.paintColor.x, vv.paintColor.y, vv.paintColor.z)
+                drawVehicle(vv.arch, c.variant, c.x, c.z, c.heading, 0f, cSpin, c.model, 0f, cPitch, 0f)
             }
         }
         if (game.tracers.isNotEmpty()) {
