@@ -2225,6 +2225,7 @@ internal object WorldGeometryBuilder {
                         }
                     }
                     addBox3(ox, oz, pw + 0.25f, pd + 0.25f, roofTopY + ph, roofTopY + ph + 0.18f, kRoofZinc, canCol)
+                }
 
                 // 3. Secondary rooftop details: elevated water tank on steel frame + AC chillers / solar
                 val secX = cxs - propOffX * 0.85f + (if (abs(propOffX) < 0.4f) min(1.5f, safeR) else 0f)
