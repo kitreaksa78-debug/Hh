@@ -153,6 +153,25 @@ def vehicle_priority_score(stem, cls):
     return score
 
 
+def has_rich_appearance(data):
+    """Return True if GLB has embedded textures or multiple distinct material colors."""
+    try:
+        j_len, j_type = struct.unpack_from("<II", data, 12)
+        doc = json.loads(data[20:20 + j_len].decode("utf-8"))
+        if doc.get("images"):
+            return True
+        mats = doc.get("materials") or []
+        cols = set()
+        for m in mats:
+            pbr = m.get("pbrMetallicRoughness") or {}
+            bc = pbr.get("baseColorFactor")
+            if bc:
+                cols.add(tuple(round(float(x), 2) for x in bc[:3]))
+        return len(cols) >= 2
+    except Exception:
+        return False
+
+
 def is_uncompressed_glb(data):
     """Ensure GLB uses standard glTF 2.0 buffers without Draco or meshopt."""
     if len(data) < 20 or data[:4] != b"glTF":
@@ -302,6 +321,8 @@ def main():
     q_files = fetch_github_glb_tree("trebeljahr", "quaternius-showcase")
     k_files = fetch_github_glb_tree("KenneyNL", "Starter-Kit-City-Builder")
     kc_files = fetch_github_glb_tree("CagriCatik", "RaceTrack")
+    ks_files = fetch_github_glb_tree("SublimeCT", "hole.io.webrtc")
+    kt_files = fetch_github_glb_tree("tdrose01", "city-builder")
 
     chosen_people = []
     vehicle_pool = []
@@ -338,7 +359,30 @@ def main():
             chosen_props.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
             seen_urls.add(url)
 
-    # 2. Kenney CC0 Starter-Kit-City-Builder (lightweight vehicles, trees, benches)
+    # 2. Kenney CC0 City Kit (Suburban + Commercial) & Car Kit from SublimeCT & tdrose01 FIRST
+    for src_tag, flist in (("SublimeCT", ks_files), ("CityBuilder", kt_files), ("RaceTrack", kc_files)):
+        for path, url in sorted(flist, key=lambda x: x[0].lower()):
+            pl = path.lower()
+            if url in seen_urls:
+                continue
+            stem = Path(path).stem
+            t = set(tokens(stem))
+            if "car-kit" in pl or "car_kit" in pl or "carkit" in pl:
+                if t & VEHICLE_EXCLUDE or t & {"debris", "cone", "door", "spoiler"}:
+                    continue
+                cls = vehicle_class(stem)
+                if cls in VEHICLE_CLASS_ORDER:
+                    vehicle_pool.append((vehicle_priority_score(stem, cls) + 25, f"Kenney {stem}", url, {"source": "kenney"}, cls))
+                    seen_urls.add(url)
+            elif any(k in pl for k in ("city-kit", "city_kit", "kenney-city", "suburban", "commercial")):
+                if t & {"road", "pavement", "grass", "water", "tile", "fence", "sign", "lamp", "light", "tree", "path", "driveway", "planter", "bench"}:
+                    continue
+                if ((t & BUILDING_INCLUDE) or "building" in stem.lower() or "house" in stem.lower()) and not (t & BUILDING_EXCLUDE):
+                    bcls = "house" if "suburban" in pl else classify_building(stem)
+                    building_pool.append((f"Kenney {stem}", url, bcls))
+                    seen_urls.add(url)
+
+    # 3. Kenney CC0 Starter-Kit-City-Builder (trees, benches, fallback buildings)
     for path, url in sorted(k_files, key=lambda x: x[0].lower()):
         if url in seen_urls:
             continue
@@ -357,29 +401,8 @@ def main():
         elif (t & {"tree", "palm"}) and not has_bad_tree_sub(path) and len(chosen_trees) < 20:
             chosen_trees.append((f"Kenney {stem}", url, {"source": "kenney"}))
             seen_urls.add(url)
-        elif "bench" in t and len(chosen_props) < 12:
+        elif (t & {"bench", "streetlight", "lamppost", "planter", "fountain", "hydrant"}) and len(chosen_props) < 14:
             chosen_props.append((f"Kenney {stem}", url, {"source": "kenney"}))
-            seen_urls.add(url)
-
-    # 3. Kenney CC0 City Kit buildings + Car Kit (modern sports cars, sedans, SUVs)
-    for path, url in sorted(kc_files, key=lambda x: x[0].lower()):
-        pl = path.lower()
-        if "kenney_city-kit" in pl and url not in seen_urls:
-            stem = Path(path).stem
-            t = set(tokens(stem))
-            if (t & BUILDING_INCLUDE) and not (t & BUILDING_EXCLUDE):
-                building_pool.append((f"Kenney {stem}", url, classify_building(stem)))
-                seen_urls.add(url)
-            continue
-        if "kenney_car-kit" not in pl or url in seen_urls:
-            continue
-        stem = Path(path).stem
-        t = set(tokens(stem))
-        if t & VEHICLE_EXCLUDE or t & {"debris", "cone", "door", "spoiler"}:
-            continue
-        cls = vehicle_class(stem)
-        if cls in VEHICLE_CLASS_ORDER:
-            vehicle_pool.append((vehicle_priority_score(stem, cls) + 25, f"Kenney {stem}", url, {"source": "kenney"}, cls))
             seen_urls.add(url)
 
     # Use only complete multi-part/wheeled vehicles (fallback to built-in 3D SportsCoupe if none)
@@ -425,7 +448,7 @@ def main():
     chosen_buildings = 0
     seen_bnames = set()
     for name, url, bcls in building_pool:
-        if chosen_buildings >= 18:
+        if chosen_buildings >= 24:
             break
         bkey = name.lower()
         if bkey in seen_bnames:
@@ -433,7 +456,7 @@ def main():
             break
         try:
             data = get(url, timeout=45, attempts=2)
-            if not is_uncompressed_glb(data) or len(data) > 6 * 1024 * 1024:
+            if not is_uncompressed_glb(data) or not has_rich_appearance(data) or len(data) > 6 * 1024 * 1024:
                 print(f"SKIP building (Draco/meshopt/oversized): {name}")
                 continue
             seen_bnames.add(bkey)

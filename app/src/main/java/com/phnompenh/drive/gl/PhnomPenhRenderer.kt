@@ -1699,7 +1699,8 @@ class PhnomPenhRenderer(
     }
 
     private fun pickGlbVehicle(vehModel: Int, variant: Int): GlbGpuModel? {
-        if (isWatercraft(vehModel) || vehModel == VehicleModel.MOTO || vehModel == VehicleModel.TUKTUK) return null
+        if (isWatercraft(vehModel) || vehModel == VehicleModel.TUKTUK) return null
+        if (vehModel == VehicleModel.MOTO) return pickGlb(glbVehicles[VehicleModel.MOTO], variant)
         if (vehModel in 0 until VehicleModel.COUNT) {
             val direct = pickGlb(glbVehicles[vehModel], variant)
             if (direct != null) return direct
@@ -2005,11 +2006,11 @@ class PhnomPenhRenderer(
                 val yaw = if (rot90) fit[2] + (Math.PI.toFloat() * 0.5f) else fit[2]
                 val boxW = if (rot90) pd else pw
                 val boxD = if (rot90) pw else pd
-                // Exact 1:1:1 uniform scale so GLB buildings never stretch or distort
-                val uniScale = min(ph, min(boxW / gw, boxD / gd))
-                val sx = gw * uniScale
-                val sy = uniScale
-                val sz = gd * uniScale
+                // Use exact old-system OSM building height (ph) while fitting footprint (pw x pd)
+                val footScale = min(boxW / gw, boxD / gd)
+                val sx = gw * footScale
+                val sy = ph
+                val sz = gd * footScale
                 glbBuildingPlacements.add(
                     GlbBuildingPlacement(mIdx, fit[0], fit[1], yaw, sx, sy, sz)
                 )
@@ -2264,12 +2265,24 @@ class PhnomPenhRenderer(
             GLES30.glUniform1f(uPbrUsePaint, -1f)
             var drawnBld = 0
             for (i in glbBuildingPlacements.indices) {
-                if (drawnBld >= 500) break
+                if (drawnBld >= 1200) break
                 val bp = glbBuildingPlacements[i]
                 val dx = bp.x - game.camX; val dz = bp.z - game.camZ
                 if (dx * dx + dz * dz > 300f * 300f) continue
                 val bm = M4.translate(bp.x, game.map.terrainY(bp.x, bp.z), bp.z) * (M4.rotY(bp.yaw) * M4.scale(bp.sx, bp.sy, bp.sz))
-                drawGlbModel(glbBuildings[bp.modelIdx], bm, vp)
+                val bg = glbBuildings[bp.modelIdx]
+                if (bg.parts.none { it.tex != 0 }) {
+                    val bPal = arrayOf(
+                        V3(0.92f, 0.86f, 0.74f), V3(0.84f, 0.88f, 0.92f), V3(0.90f, 0.78f, 0.68f),
+                        V3(0.82f, 0.86f, 0.78f), V3(0.88f, 0.84f, 0.88f), V3(0.76f, 0.82f, 0.86f)
+                    )
+                    val bc = bPal[i % bPal.size]
+                    GLES30.glUniform1f(uPbrUsePaint, 2f)
+                    GLES30.glUniform3f(uPbrPaint, bc.x, bc.y, bc.z)
+                } else {
+                    GLES30.glUniform1f(uPbrUsePaint, -1f)
+                }
+                drawGlbModel(bg, bm, vp)
                 drawnBld++
             }
             GLES30.glUniform1f(uPbrUsePaint, 0f)
@@ -2295,7 +2308,6 @@ class PhnomPenhRenderer(
                     drawGlbModel(tg, tm, vp)
                     continue
                 }
-                if (tg != null) continue
             }
             if (p.kind == PropKind.BENCH && glbBenches.isNotEmpty()) {
                 val bg = pickGlb(glbBenches, i)
@@ -2307,8 +2319,22 @@ class PhnomPenhRenderer(
                     continue
                 }
             }
-            // Use clean built-in street lamps and green shrubs (Mint lamp/park GLBs can have giant horizontal bars or cat-trees)
-            // Keep roadside shrubs clean; only use verified planter/fountain park props in parks (never giant cones/helicopters)
+            if (p.kind == PropKind.STREET_LAMP && glbLamps.isNotEmpty() && dist2 <= 145f * 145f) {
+                val lg = pickGlb(glbLamps, i)
+                if (lg != null) {
+                    val lm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                    drawGlbModel(lg, lm, vp)
+                    continue
+                }
+            }
+            if (p.kind == PropKind.SHRUB && glbParkProps.isNotEmpty() && dist2 <= 110f * 110f && (i % 3 == 0)) {
+                val pg = pickGlb(glbParkProps, i)
+                if (pg != null) {
+                    val pm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                    drawGlbModel(pg, pm, vp)
+                    continue
+                }
+            }
             val lod = envLib.getProp(p.kind).selectLOD(dist)
             val model = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
             if (p.kind == PropKind.TREE && foliageTex != 0) {
@@ -2379,7 +2405,7 @@ class PhnomPenhRenderer(
         val playerSpin = game.distanceDriven / 0.39f
         val pArch = vehLib.archForModel(game.model)
         fun shouldPaintVehicle(vehModel: Int, variant: Int): Boolean {
-            if (vehModel != VehicleModel.SEDAN && vehModel != VehicleModel.SUV && vehModel != VehicleModel.PICKUP) return false
+            if (vehModel != VehicleModel.SEDAN && vehModel != VehicleModel.SUV && vehModel != VehicleModel.PICKUP && vehModel != VehicleModel.MOTO) return false
             val vg = pickGlbVehicle(vehModel, variant) ?: return true
             if (vg.parts.any { it.tex != 0 }) return false
             val n = vg.name.lowercase()
