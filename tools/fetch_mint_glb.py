@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "app/src/main/assets/models/mint"
 OUT.mkdir(parents=True, exist_ok=True)
-UA = "Hh-Android-AssetBuilder/1.0 (+GitHub Actions)"
+UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 
 VEHICLE_CLASS_ORDER = ["sedan", "suv", "pickup", "tuktuk", "moto", "bus", "truck"]
 
@@ -38,6 +38,16 @@ def get(url, timeout=60, attempts=4):
             print(f"Attempt {attempt}/{attempts} failed: {url}: {exc}", file=sys.stderr)
             if attempt < attempts:
                 time.sleep(min(2 ** attempt, 15))
+    if shutil.which("curl"):
+        try:
+            res = subprocess.run(
+                ["curl", "-4", "-fsSL", "--max-time", str(timeout), "-A", UA, url],
+                capture_output=True, check=False
+            )
+            if res.returncode == 0 and res.stdout:
+                return res.stdout
+        except Exception:
+            pass
     raise RuntimeError(f"Download failed after {attempts} attempts: {url}: {last}")
 
 
@@ -497,23 +507,26 @@ def fetch_mint_cc0_candidates():
         except Exception as exc:
             print(f"Mint CC0 {default_cls} HTML skipped: {exc}", file=sys.stderr)
 
-    # C. Mint CC0 free human models page (direct .glb links)
-    try:
-        html = get("https://mint.gg/free-3d-human-models", timeout=35, attempts=2).decode("utf-8", errors="ignore")
-        for m in re.findall(r"https://[^\"'<>\s]+\.glb", html):
-            if m in seen:
-                continue
-            stem = Path(m.split("?")[0]).stem.replace("-", " ").replace("_", " ").title()
-            t = set(tokens(stem))
-            if t & PEOPLE_EXCLUDE:
-                continue
-            mint_people.append((f"Mint {stem}", m, {"source": "mint"}))
-            seen.add(m)
+    # C. Mint CC0 free human & character models pages (direct .glb links)
+    for h_url in ("https://mint.gg/free-3d-human-models", "https://mint.gg/free-3d-models/category/characters"):
+        try:
+            html = get(h_url, timeout=35, attempts=2).decode("utf-8", errors="ignore")
+            for m in re.findall(r"""https://[^"'<>\s]+\.glb""", html.replace("\\", "")):
+                if m in seen:
+                    continue
+                stem = Path(m.split("?")[0]).stem.replace("-", " ").replace("_", " ").title()
+                t = set(tokens(stem))
+                if t & PEOPLE_EXCLUDE:
+                    continue
+                mint_people.append((f"Mint {stem}", m, {"source": "mint"}))
+                seen.add(m)
+                if len(mint_people) >= 24:
+                    break
             if len(mint_people) >= 24:
                 break
-        print(f"Mint CC0 human models total people: {len(mint_people)}")
-    except Exception as exc:
-        print(f"Mint CC0 human models skipped: {exc}", file=sys.stderr)
+        except Exception as exc:
+            print(f"Mint CC0 human models ({h_url}) skipped: {exc}", file=sys.stderr)
+    print(f"Mint CC0 human models total people: {len(mint_people)}")
 
     return mint_vehicles, mint_people, mint_trees, mint_nature_props
 

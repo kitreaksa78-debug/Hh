@@ -267,6 +267,7 @@ jobs:
               checked = []
               for group in ("people", "vehicles", "trees", "props"):
                   records = manifest.get(group) or []
+                  print(f"Manifest {group}: {len(records)} models")
                   if len(records) < 3 and group == "vehicles":
                       raise SystemExit(f"ERROR: manifest only has {len(records)} GLB vehicles; expected >= 3 realistic Mint CC0 vehicles")
                   for rec in records:
