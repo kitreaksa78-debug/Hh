@@ -47,6 +47,11 @@ jobs:
           echo "Downloaded GLB assets:"
           ls -lh app/src/main/assets/models/mint/
 
+      - name: Build 1:1 OpenStreetMap Phnom Penh map (replaces old map.ppmap)
+        run: |
+          python3 tools/build_osm_map.py
+          ls -lh app/src/main/assets/map.ppmap
+
       - name: Run unit tests (GLB parser and asset builder)
         id: unit_tests
         continue-on-error: true

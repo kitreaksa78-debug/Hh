@@ -50,10 +50,10 @@ class Building(
     @JvmField var height: Float,
     @JvmField val firstPt: Int,
     @JvmField val ptCount: Int,
-    @JvmField val roofShape: String = "",
-    @JvmField val roofHeight: Float = -1f,
-    @JvmField val roofColorRgb: Int = -1,
-    @JvmField val wallColorRgb: Int = -1
+    @JvmField var roofShape: String = "",
+    @JvmField var roofHeight: Float = -1f,
+    @JvmField var roofColorRgb: Int = -1,
+    @JvmField var wallColorRgb: Int = -1
 )
 
 class WaterPoly(
@@ -923,6 +923,24 @@ class MapData {
 
     private var baseBuildingCount: Int = -1
     private val liveReplacedBuildings = HashSet<Int>()
+
+    fun loadOsmRoofs(jsonBytes: ByteArray?) {
+        if (jsonBytes == null || jsonBytes.isEmpty()) return
+        try {
+            val arr = org.json.JSONArray(String(jsonBytes, Charsets.UTF_8))
+            for (i in 0 until arr.length()) {
+                val rec = arr.optJSONArray(i) ?: continue
+                val bIdx = rec.optInt(0, -1)
+                if (bIdx !in buildings.indices) continue
+                val b = buildings[bIdx]
+                b.roofShape = rec.optString(1, "")
+                b.roofHeight = rec.optDouble(2, -1.0).toFloat()
+                b.roofColorRgb = rec.optInt(3, -1)
+                b.wallColorRgb = rec.optInt(4, -1)
+            }
+        } catch (_: Throwable) {
+        }
+    }
 
     fun mergeLiveBuildings(footprints: List<LiveBuildingFootprint>): Int {
         if (footprints.isEmpty()) return 0

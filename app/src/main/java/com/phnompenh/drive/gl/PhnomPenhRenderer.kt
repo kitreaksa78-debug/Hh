@@ -666,6 +666,36 @@ class PhnomPenhRenderer(
         }
     }
 
+    private fun applyBakedOsmProps(jsonBytes: ByteArray?) {
+        if (jsonBytes == null || jsonBytes.isEmpty()) return
+        try {
+            val arr = org.json.JSONArray(String(jsonBytes, Charsets.UTF_8))
+            if (arr.length() < 50) return
+            val it = propInstances.iterator()
+            while (it.hasNext()) {
+                val k = it.next().kind
+                if (k == PropKind.TREE || k == PropKind.PALM_TREE || k == PropKind.BUSH || k == PropKind.KHMER_STALL) {
+                    it.remove()
+                }
+            }
+            for (i in 0 until arr.length()) {
+                if (propInstances.size >= 22_000) break
+                val rec = arr.optJSONArray(i) ?: continue
+                val kindId = rec.optInt(0, -1)
+                val kind = PropKind.values().getOrNull(kindId) ?: continue
+                val wx = rec.optDouble(1, 0.0).toFloat()
+                val wz = rec.optDouble(2, 0.0).toFloat()
+                val yaw = rec.optDouble(3, 0.0).toFloat()
+                val sc = rec.optDouble(4, 1.0).toFloat()
+                if (!game.map.isOnRoad(wx, wz, 1.4f) && !game.map.inWater(wx, wz)) {
+                    val py = game.map.terrainY(wx, wz)
+                    propInstances.add(PropInstance(kind, com.phnompenh.drive.engine.V3(wx, py, wz), yaw, sc))
+                }
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
     private fun injectLiveStreetProps(props: List<LiveStreetProp>, centerX: Float, centerZ: Float, replaceRadiusM: Float) {
         if (props.isEmpty()) return
         game.postAction {
@@ -864,6 +894,7 @@ class PhnomPenhRenderer(
             onReadyChanged(false, "Map load failed: ${game.map.lastError}")
             return false
         }
+        game.map.loadOsmRoofs(readAssetOrNull("osm_roofs.json"))
         removeLandmarkOverlappingBuildings(game, game.map)
         val spawnRoad = FloatArray(3)
         val hasRoad = game.map.nearestRoadPoint(15f, 88f, 40f, spawnRoad)
@@ -2127,6 +2158,7 @@ class PhnomPenhRenderer(
         val powerLines = MeshData()
         val bridges = MeshData()
         envLib.populateFromMap(game.map, propInstances, powerLines, bridges)
+        applyBakedOsmProps(readAssetOrNull("osm_props.json"))
         uploadGpuMesh(powerLines, powerLinesGpu)
         uploadGpuMesh(bridges, bridgesGpu)
         val ubData = MeshData()
