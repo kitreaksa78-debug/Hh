@@ -502,11 +502,15 @@ object GlbLibraryBuilder {
             }
             var tint = 1f
             var glassOverride = false
-            if (!textured && mat.alphaMode == "BLEND" && mat.baseColor[3] < 0.95f) {
-                // Opaque pass only: show transparent materials (windows) as crisp reflective dark-blue glass.
+            val bcR = mat.baseColor[0]; val bcG = mat.baseColor[1]; val bcB = mat.baseColor[2]
+            val bcLum = bcR * 0.299f + bcG * 0.587f + bcB * 0.114f
+            val bcSat = max(bcR, max(bcG, bcB)) - min(bcR, min(bcG, bcB))
+            if (!textured && ((mat.alphaMode == "BLEND" && mat.baseColor[3] < 0.95f) ||
+                    (isVehicle && mat.roughness < 0.42f && bcLum in 0.03f..0.32f && bcSat < 0.16f && bcB >= bcR * 0.95f))) {
+                // Opaque pass only: show vehicle windows as deep glossy reflective tinted glass.
                 glassOverride = true
-                rough = 0.08f
-                metal = 0.42f
+                rough = 0.03f
+                metal = 0.28f
             }
             val emMax = max(mat.emissive[0], max(mat.emissive[1], mat.emissive[2]))
             val emissive = if (emMax > 0.02f) GlbConfig.EMISSIVE_STRENGTH else 0f
@@ -521,9 +525,9 @@ object GlbLibraryBuilder {
                 val nx = part.normals[i * 3]
                 val ny = part.normals[i * 3 + 1]
                 val nz = part.normals[i * 3 + 2]
-                var r = if (glassOverride) 0.14f else mat.baseColor[0] * tint
-                var g = if (glassOverride) 0.22f else mat.baseColor[1] * tint
-                var b = if (glassOverride) 0.30f else mat.baseColor[2] * tint
+                var r = if (glassOverride) 0.03f else mat.baseColor[0] * tint
+                var g = if (glassOverride) 0.05f else mat.baseColor[1] * tint
+                var b = if (glassOverride) 0.08f else mat.baseColor[2] * tint
                 if (col != null && !glassOverride) {
                     r *= col[i * 4]; g *= col[i * 4 + 1]; b *= col[i * 4 + 2]
                 }

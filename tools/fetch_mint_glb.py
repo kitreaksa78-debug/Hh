@@ -355,6 +355,91 @@ def pack_polyhaven_1k_glb(asset_id):
     return header + j_hdr + json_bytes + b_hdr + bytes(bin_buf)
 
 
+
+def fetch_mint_cc0_candidates():
+    """Query Mint CC0 open catalogs (GitHub catalog.json + mint.gg CSV/pages) for cars & characters."""
+    mint_vehicles = []
+    mint_people = []
+    seen = set()
+
+    # A. Mint CC0 GitHub catalog.json (mintdotgg/free-3d-models)
+    try:
+        raw = get("https://raw.githubusercontent.com/mintdotgg/free-3d-models/main/catalog.json", timeout=35, attempts=3)
+        data = json.loads(raw.decode("utf-8"))
+        items = data if isinstance(data, list) else (data.get("models") or data.get("items") or [])
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            url = it.get("glbUrl") or it.get("glb_url") or it.get("url") or ""
+            if not url or not str(url).lower().endswith(".glb") or url in seen:
+                continue
+            name = str(it.get("title") or it.get("name") or it.get("slug") or "Mint Model").strip()
+            cat = str(it.get("category") or it.get("categorySlug") or "").lower()
+            size_b = int(it.get("bytes") or it.get("size") or 0)
+            if size_b > 5 * 1024 * 1024:
+                continue
+            t = set(tokens(f"{name} {cat}"))
+            if ("car" in cat or "vehicle" in cat or vehicle_class(name) in VEHICLE_CLASS_ORDER) and not (t & VEHICLE_EXCLUDE):
+                cls = vehicle_class(name)
+                if cls not in VEHICLE_CLASS_ORDER:
+                    cls = "sedan"
+                mint_vehicles.append((vehicle_priority_score(name, cls) + 220, f"Mint {name}", url, {"source": "mint"}, cls))
+                seen.add(url)
+            elif ("character" in cat or "human" in cat or "people" in cat or "person" in cat) and not (t & PEOPLE_EXCLUDE):
+                mint_people.append((f"Mint {name}", url, {"source": "mint"}))
+                seen.add(url)
+        print(f"Mint CC0 GitHub catalog: {len(mint_vehicles)} vehicles, {len(mint_people)} people")
+    except Exception as exc:
+        print(f"Mint CC0 GitHub catalog skipped: {exc}", file=sys.stderr)
+
+    # B. Mint CC0 public vehicles.csv (mint.gg/free-3d-models/category/cars/vehicles.csv)
+    try:
+        import csv, io
+        csv_text = get("https://mint.gg/free-3d-models/category/cars/vehicles.csv", timeout=35, attempts=2).decode("utf-8", errors="ignore")
+        reader = csv.DictReader(io.StringIO(csv_text))
+        for row in reader:
+            url = (row.get("glbUrl") or row.get("glb_url") or row.get("url") or row.get("download_url") or "").strip()
+            if not url or ".glb" not in url.lower() or url in seen:
+                continue
+            name = (row.get("title") or row.get("name") or row.get("model") or Path(url).stem).strip()
+            try:
+                size_b = int(float(row.get("bytes") or row.get("size") or 0))
+            except Exception:
+                size_b = 0
+            if size_b > 4 * 1024 * 1024:
+                continue
+            t = set(tokens(name))
+            if t & VEHICLE_EXCLUDE:
+                continue
+            cls = vehicle_class(name)
+            if cls not in VEHICLE_CLASS_ORDER:
+                cls = "sedan"
+            mint_vehicles.append((vehicle_priority_score(name, cls) + 200, f"Mint {name}", url, {"source": "mint"}, cls))
+            seen.add(url)
+        print(f"Mint CC0 vehicles.csv total vehicles: {len(mint_vehicles)}")
+    except Exception as exc:
+        print(f"Mint CC0 vehicles.csv skipped: {exc}", file=sys.stderr)
+
+    # C. Mint CC0 free human models page (direct .glb links)
+    try:
+        html = get("https://mint.gg/free-3d-human-models", timeout=35, attempts=2).decode("utf-8", errors="ignore")
+        for m in re.findall(r"https://[^\"'<>\\s]+\\.glb", html):
+            if m in seen:
+                continue
+            stem = Path(m.split("?")[0]).stem.replace("-", " ").replace("_", " ").title()
+            t = set(tokens(stem))
+            if t & PEOPLE_EXCLUDE:
+                continue
+            mint_people.append((f"Mint {stem}", m, {"source": "mint"}))
+            seen.add(m)
+            if len(mint_people) >= 24:
+                break
+        print(f"Mint CC0 human models total people: {len(mint_people)}")
+    except Exception as exc:
+        print(f"Mint CC0 human models skipped: {exc}", file=sys.stderr)
+
+    return mint_vehicles, mint_people
+
 def fetch_polyhaven_candidates():
     """Query Poly Haven models API for outdoor trees & street props."""
     trees, props = [], []
@@ -398,6 +483,7 @@ def fetch_github_glb_tree(owner, repo):
 
 
 def main():
+    mint_vehicles, mint_people = fetch_mint_cc0_candidates()
     ph_trees, ph_props = fetch_polyhaven_candidates()
     q_files = fetch_github_glb_tree("trebeljahr", "quaternius-showcase")
     qn_files = fetch_github_glb_tree("SharpWizard", "ironvale")
@@ -407,13 +493,13 @@ def main():
     ks_files = fetch_github_glb_tree("SublimeCT", "hole.io.webrtc")
     kt_files = fetch_github_glb_tree("tdrose01", "city-builder")
 
-    chosen_people = []
-    vehicle_pool = []
+    chosen_people = list(mint_people[:20])
+    vehicle_pool = list(mint_vehicles)
     building_pool = []
     chosen_trees = list(ph_trees)
     chosen_props = list(ph_props)
     vehicle_classes = {}
-    seen_urls = {r[1] for r in chosen_trees + chosen_props}
+    seen_urls = {r[1] for r in chosen_trees + chosen_props} | {r[1] for r in chosen_people} | {r[2] for r in vehicle_pool}
 
     # 1. Quaternius CC0 models (people, vehicles, trees, benches)
     for path, url in sorted(q_files, key=lambda x: x[0].lower()):
@@ -505,7 +591,7 @@ def main():
     vehicle_pool.sort(key=lambda x: (-x[0], x[1].lower()))
 
     manifest = {
-        "source": "Poly Haven (1K PBR), Quaternius & Kenney CC0",
+        "source": "Mint CC0, Poly Haven (1K PBR), Quaternius & Kenney CC0",
         "license": "CC0 1.0 Universal",
         "people": [], "vehicles": [], "trees": [], "buildings": [], "props": []
     }

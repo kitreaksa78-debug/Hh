@@ -45,7 +45,7 @@ object Materials {
     fun darkTrim() = PbrMat(V3(0.10f, 0.11f, 0.12f), 0.58f, 0.08f, 0.92f, 0f)
     fun tireRubber() = PbrMat(V3(0.08f, 0.08f, 0.09f), 0.86f, 0f, 0.82f, 0f)
     fun alloyRim() = PbrMat(V3(0.72f, 0.74f, 0.78f), 0.22f, 0.88f, 0.95f, 0f)
-    fun glass() = PbrMat(V3(0.16f, 0.24f, 0.30f), 0.06f, 0.15f, 1f, 0f)
+    fun glass() = PbrMat(V3(0.03f, 0.05f, 0.08f), 0.025f, 0.22f, 1f, 0f)
     fun interiorSeat() = PbrMat(V3(0.18f, 0.16f, 0.15f), 0.75f, 0f, 0.70f, 0f)
     fun headlight() = PbrMat(V3(1f, 0.96f, 0.84f), 0.08f, 0.10f, 1f, 2.2f)
     fun brakeLight() = PbrMat(V3(0.95f, 0.10f, 0.08f), 0.12f, 0.10f, 1f, 1.8f)

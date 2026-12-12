@@ -100,18 +100,35 @@ void main() {
   } else {
     vec4 t = texture(uTex, vUV);
     if (t.a < uAlphaTest) discard;
-    vec3 wallCol = t.rgb * vTint;
-    vec3 glassCol = t.rgb * mix(vec3(1.0), vTint, 0.18);
+    vec3 wallCol = mix(t.rgb * vTint, vTint * 0.94 + vec3(0.06), 0.22);
+    vec3 glassCol = mix(vec3(0.05, 0.08, 0.13), t.rgb * mix(vec3(1.0), vTint, 0.12), 0.42);
     winMask = t.a;
-    c = mix(wallCol, glassCol, smoothstep(0.20, 0.72, winMask));
+    float frameEdge = smoothstep(0.14, 0.24, winMask) * (1.0 - smoothstep(0.28, 0.42, winMask));
+    c = mix(wallCol, glassCol, smoothstep(0.24, 0.74, winMask));
+    c = mix(c, mix(vec3(0.92, 0.94, 0.97), vTint * 1.10, 0.25), frameEdge * 0.72);
   }
 
   if (!isRoadSurface && vUV.x >= 0.0) {
     vec2 detailCoord = (abs(N.y) > 0.60) ? vWorld.xz * 0.28 : vec2(vWorld.x + vWorld.z, vWorld.y) * 0.30;
     vec3 surf = texture(uSurfTex, detailCoord + vUV * 1.8).rgb;
     vec3 macroSurf = texture(uSurfTex, vWorld.xz * 0.042 + vec2(vWorld.y * 0.06)).rgb;
-    wallRough = mix(0.38, 0.88, surf.r) * (1.0 - winMask * 0.78);
-    c *= mix(0.85, 1.09, surf.g) * mix(vec3(0.91), vec3(1.09), macroSurf);
+    wallRough = mix(0.32, 0.72, surf.r) * (1.0 - winMask * 0.85);
+    c *= mix(0.96, 1.04, surf.g) * mix(vec3(0.97), vec3(1.04), macroSurf);
+
+    // Architectural floor trim bands, under-ledge AO, and vertical pilasters on building walls
+    if (abs(N.y) <= 0.60 && vWorld.y > 0.35) {
+      float fy = fract(vWorld.y / 3.4);
+      float slabBand = max(1.0 - smoothstep(0.05, 0.10, fy), smoothstep(0.91, 0.96, fy));
+      float underLedgeAO = mix(0.84, 1.0, smoothstep(0.74, 0.91, fy));
+      float colU = abs(fract((vWorld.x + vWorld.z) / 5.2) - 0.5);
+      float pilaster = 1.0 - smoothstep(0.43, 0.465, colU);
+      float pilasterShadow = smoothstep(0.39, 0.43, colU) * (1.0 - pilaster);
+      vec3 trimCol = mix(vec3(0.91, 0.93, 0.96), vTint * 1.12, 0.22);
+      float wallOnly = 1.0 - smoothstep(0.22, 0.45, winMask);
+      c = mix(c, trimCol, slabBand * 0.72 * wallOnly);
+      c = mix(c, trimCol, pilaster * 0.48 * wallOnly);
+      c *= mix(1.0, underLedgeAO, wallOnly) * (1.0 - pilasterShadow * 0.10 * wallOnly);
+    }
   }
 
   if (isRoadSurface) {
@@ -122,7 +139,8 @@ void main() {
   } else if (vUV.x >= 0.0) {
     vec2 bNormUV = (abs(N.y) > 0.60) ? vWorld.xz * 0.42 : vec2(vWorld.x + vWorld.z, vWorld.y) * 0.38;
     vec3 wNm = texture(uAsphaltNorm, bNormUV).xyz * 2.0 - 1.0;
-    N = normalize(N + vec3(wNm.x * 0.18, wNm.y * 0.12, wNm.x * 0.18) * wallRough);
+    float normStrength = (abs(N.y) > 0.60) ? 0.14 : 0.035;
+    N = normalize(N + vec3(wNm.x * normStrength, wNm.y * normStrength * 0.7, wNm.x * normStrength) * wallRough);
   }
 
   float NdotL = max(dot(N, L), 0.0);
@@ -624,6 +642,19 @@ void main() {
   if (uUsePaint > 0.5 && uUsePaint < 1.5 && metal > 0.10 && metal < 0.46 && rough < 0.22) {
     albedo = uPaint;
   }
+  bool isVeh = (uUsePaint > 0.15 && uUsePaint < 0.45) || (uUsePaint > 1.5);
+  float aLum = dot(albedo, vec3(0.299, 0.587, 0.114));
+  float aSat = max(albedo.r, max(albedo.g, albedo.b)) - min(albedo.r, min(albedo.g, albedo.b));
+  bool isCarGlass = isVeh && (
+      (uAlbedoMode < 2.5 && rough < 0.14 && metal < 0.60 && aLum < 0.34) ||
+      (uAlbedoMode >= 2.5 && rough < 0.42 && metal < 0.65 && aSat < 0.18 && aLum > 0.025 && aLum < 0.34 && (abs(N.y) > 0.12 || aLum > 0.06))
+  );
+  if (isCarGlass) {
+    albedo = mix(albedo, vec3(0.015, 0.028, 0.048), 0.85);
+    rough = 0.025;
+    metal = 0.25;
+  }
+
   vec3 F0 = mix(vec3(0.04), albedo, metal);
   vec3 F = F0 + (1.0 - F0) * pow(1.0 - VdotH, 5.0);
   float D = D_GGX(NdotH, rough);
@@ -643,14 +674,17 @@ void main() {
   float cloudRefl = smoothstep(0.12, 0.65, R.y) * (0.5 + 0.5 * sin(R.x * 5.0 + R.z * 3.5));
   vec3 env = mix(gndCol, skyCol, smoothstep(-0.12, 0.60, R.y));
   env = mix(env, horCol, clamp(horBand * 0.62 + cloudRefl * 0.20 * (1.0 - uNight), 0.0, 1.0));
-  env += uDayColor * pow(max(dot(R, L), 0.0), 84.0) * (1.0 - rough) * 1.15 * shadow;
-  bool isCarPaint = (rough < 0.25 && ((metal > 0.10 && metal < 0.48) || (uAlbedoMode > 3.5 && metal < 0.85)));
-  float clearcoat = isCarPaint ? (0.04 + 0.42 * pow(1.0 - NdotV, 5.0)) : 0.0;
-  float coatSpec = isCarPaint ? (D_GGX(NdotH, 0.045) * 0.34 * NdotL * shadow) : 0.0;
+  env += uDayColor * pow(max(dot(R, L), 0.0), isCarGlass ? 140.0 : 84.0) * (1.0 - rough) * (isCarGlass ? 2.25 : 1.15) * shadow;
+  bool isCarPaint = !isCarGlass && (rough < 0.25 && ((metal > 0.10 && metal < 0.48) || (uAlbedoMode > 3.5 && metal < 0.85)));
+  float glassFresnel = isCarGlass ? (0.24 + 0.76 * pow(1.0 - NdotV, 2.8)) : 0.0;
+  float clearcoat = isCarPaint ? (0.06 + 0.52 * pow(1.0 - NdotV, 4.5)) : 0.0;
+  float coatSpec = isCarGlass ? (D_GGX(NdotH, 0.022) * 0.92 * NdotL * shadow)
+                 : (isCarPaint ? (D_GGX(NdotH, 0.040) * 0.42 * NdotL * shadow) : 0.0);
   float wallContact = (abs(N.y) < 0.45 && vWorld.y > 0.02) ? mix(0.68, 1.0, smoothstep(0.0, 1.8, vWorld.y)) : 1.0;
   float aoFinal = ao * wallContact;
+  vec3 envWeight = isCarGlass ? vec3(glassFresnel * 1.15) : (F * (1.0 - rough * 0.78) + vec3(clearcoat * 0.62));
   vec3 amb = (kD * albedo * mix(gndCol, skyCol, clamp(N.y * 0.5 + 0.5, 0.0, 1.0)) * 0.76
-              + env * (F * (1.0 - rough * 0.78) + vec3(clearcoat * 0.58))) * aoFinal + uDayColor * coatSpec;
+              + env * envWeight) * aoFinal + uDayColor * coatSpec;
 
   vec3 col = amb + Lo * 1.08 + albedo * emissive * (0.35 + 0.85 * uNight);
   if (uUsePaint < -0.5 && abs(N.y) < 0.45 && vWorld.y > 0.9) {

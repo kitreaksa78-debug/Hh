@@ -2458,7 +2458,7 @@ class PhnomPenhRenderer(
             val vg = pickGlbVehicle(vehModel, variant)
             return vg == null
         }
-        val pUsePaint = if (shouldPaintVehicle(game.model, game.playerVariant)) 2f else 0f
+        val pUsePaint = if (shouldPaintVehicle(game.model, game.playerVariant)) 2f else 0.25f
         val pColor = if (game.playerVariant > 0) getVehicleVariant(game.playerVariant).paintColor else V3(0.72f, 0.10f, 0.12f)
         GLES30.glUniform1f(uPbrUsePaint, pUsePaint)
         GLES30.glUniform3f(uPbrPaint, pColor.x, pColor.y, pColor.z)
@@ -2519,7 +2519,7 @@ class PhnomPenhRenderer(
                 drawGpuMesh(unitBoxGpu, pMat * M4.translate(0.26f, 1.52f, -0.05f) * M4.scale(0.40f, 0.13f, 0.24f), vp)
                 GLES30.glUniform1f(uPbrUsePaint, 0f)
             } else {
-                val cUsePaint = if (shouldPaintVehicle(c.model, c.variant)) 2f else 0f
+                val cUsePaint = if (shouldPaintVehicle(c.model, c.variant)) 2f else 0.25f
                 GLES30.glUniform1f(uPbrUsePaint, cUsePaint)
                 GLES30.glUniform3f(uPbrPaint, vv.paintColor.x, vv.paintColor.y, vv.paintColor.z)
                 drawVehicle(vv.arch, c.variant, c.x, c.z, c.heading, 0f, cSpin, c.model, 0f, cPitch, 0f)
