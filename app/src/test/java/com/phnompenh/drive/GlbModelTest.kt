@@ -14,24 +14,29 @@ import java.nio.ByteOrder
 
 class GlbModelTest {
 
-    private val triangleJson = """
-        {"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],
-         "nodes":[{"mesh":0,"translation":[1,0,0]}],
-         "meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1,"material":0}]}],
-         "materials":[{"pbrMetallicRoughness":{"baseColorFactor":[1,0,0,1],"metallicFactor":0,"roughnessFactor":0.5}}],
-         "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},
-                      {"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}],
-         "bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":6}],
-         "buffers":[{"byteLength":44}]}
-    """.trimIndent()
-
-    /** One triangle (0,0,0) (1,0,0) (0,1,0), node translated by +1 on X. */
-    private fun triangleGlb(): ByteArray {
-        val bin = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+    /** One or more triangles (0,0,0) (1,0,0) (0,1,0), node translated by +1 on X. */
+    private fun triangleGlb(triCount: Int = 1): ByteArray {
+        val idxCount = triCount * 3
+        val idxBytes = idxCount * 2
+        val idxPadded = ((idxBytes + 3) / 4) * 4
+        val totalBin = 36 + idxPadded
+        val json = """
+            {"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],
+             "nodes":[{"mesh":0,"translation":[1,0,0]}],
+             "meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1,"material":0}]}],
+             "materials":[{"pbrMetallicRoughness":{"baseColorFactor":[1,0,0,1],"metallicFactor":0,"roughnessFactor":0.5}}],
+             "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},
+                          {"bufferView":1,"componentType":5123,"count":$idxCount,"type":"SCALAR"}],
+             "bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":$idxBytes}],
+             "buffers":[{"byteLength":$totalBin}]}
+        """.trimIndent()
+        val bin = ByteBuffer.allocate(totalBin).order(ByteOrder.LITTLE_ENDIAN)
         val pos = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f)
         for (f in pos) bin.putFloat(f)
-        bin.putShort(0); bin.putShort(1); bin.putShort(2); bin.putShort(0)
-        return buildGlb(triangleJson, bin.array())
+        repeat(triCount) {
+            bin.putShort(0); bin.putShort(1); bin.putShort(2)
+        }
+        return buildGlb(json, bin.array())
     }
 
     private fun buildGlb(json: String, bin: ByteArray): ByteArray {
@@ -70,7 +75,7 @@ class GlbModelTest {
 
     @Test
     fun scalesVehicleToSimulatedLengthAndGroundsIt() {
-        val glb = triangleGlb()
+        val glb = triangleGlb(triCount = 1500)
         val manifest = """{"vehicles":[{"file":"models/mint/vehicle_01.glb","name":"Red Sedan","class":"sedan"}],
             "people":[{"file":"models/mint/person_01.glb","name":"Walker"}], "trees":[]}"""
         val lib = GlbLibraryBuilder.build(manifest) { glb }
