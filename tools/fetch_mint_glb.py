@@ -528,6 +528,29 @@ def fetch_mint_cc0_candidates():
             print(f"Mint CC0 human models ({h_url}) skipped: {exc}", file=sys.stderr)
     print(f"Mint CC0 human models total people: {len(mint_people)}")
 
+    # D. Mint CC0 trees & plants/flowers pages (ensure diverse broadleaf trees + park grass/shrubs)
+    for t_url, is_tree_page in (
+        ("https://mint.gg/free-3d-models/category/trees", True),
+        ("https://mint.gg/free-3d-models/category/plants-and-flowers", False),
+    ):
+        try:
+            html_t = get(t_url, timeout=35, attempts=2).decode("utf-8", errors="ignore")
+            for m in re.findall(r"""https://[^"'<>\s]+\.glb""", html_t.replace("\\", "")):
+                if m in seen:
+                    continue
+                stem = Path(m.split("?")[0]).stem.replace("-", " ").replace("_", " ").title()
+                if has_bad_tree_sub(stem):
+                    continue
+                if is_tree_page:
+                    mint_trees.append((f"Mint {stem}", m, {"source": "mint"}))
+                else:
+                    sl = stem.lower()
+                    p_cls = "shrub" if any(k in sl for k in ("bush", "shrub")) else ("flower" if any(k in sl for k in ("flower", "rose", "lotus", "lily")) else "grass")
+                    mint_nature_props.append((f"Mint {stem}", m, {"source": "mint", "class": p_cls}))
+                seen.add(m)
+        except Exception as exc:
+            print(f"Mint CC0 {t_url} skipped: {exc}", file=sys.stderr)
+
     return mint_vehicles, mint_people, mint_trees, mint_nature_props
 
 def fetch_polyhaven_candidates():
@@ -586,7 +609,10 @@ def main():
     chosen_people = list(mint_people[:20])
     vehicle_pool = list(mint_vehicles)
     building_pool = []
-    chosen_trees = list((ph_trees + mint_trees)[:16])
+    all_tree_cands = mint_trees + ph_trees
+    non_palm_trees = [r for r in all_tree_cands if "palm" not in r[0].lower() and "island" not in r[0].lower()]
+    palm_trees = [r for r in all_tree_cands if "palm" in r[0].lower() or "island" in r[0].lower()]
+    chosen_trees = list((non_palm_trees[:14] + palm_trees[:4])[:18])
     chosen_nature = list(mint_nature_props[:12])
     chosen_props = list(ph_props[:14])
     vehicle_classes = {}

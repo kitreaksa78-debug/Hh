@@ -224,16 +224,21 @@ class OsmMapBuilder:
                 self.props_out.append([11, round(wx, 2), round(wz, 2), 0.0, 1.0])
             return
         if (leis in ("park", "garden") or lu in ("grass", "meadow", "village_green", "forest", "orchard") or nat == "wood") and len(pts) >= 3:
+            cx = sum(p[0] for p in pts) / len(pts)
+            cz = sum(p[1] for p in pts) / len(pts)
             for pi, (wx, wz) in enumerate(pts[:-1]):
                 if lu in ("forest", "orchard") or nat == "wood":
                     if pi % 2 == 0:
                         self.props_out.append([0, round(wx, 2), round(wz, 2), float(pi % 6), 1.0])
-                elif pi % 3 == 0:
-                    self.props_out.append([0, round(wx, 2), round(wz, 2), float(pi % 6), 1.0])
-                elif pi % 3 == 1:
-                    self.props_out.append([11, round(wx, 2), round(wz, 2), float(pi % 6), 1.0])
-                elif pi % 6 == 2 and leis in ("park", "garden"):
-                    self.props_out.append([7, round(wx, 2), round(wz, 2), 0.0, 1.0])
+                else:
+                    # Grass tufts & shrubs inside the park/garden + shade trees & benches
+                    self.props_out.append([10, round((wx + cx) * 0.5, 2), round((wz + cz) * 0.5, 2), float(pi % 6), 1.0])
+                    if pi % 3 == 0:
+                        self.props_out.append([0, round(wx, 2), round(wz, 2), float(pi % 6), 1.0])
+                    elif pi % 3 == 1:
+                        self.props_out.append([11, round(wx, 2), round(wz, 2), float(pi % 6), 1.0])
+                    elif pi % 6 == 2 and leis in ("park", "garden"):
+                        self.props_out.append([7, round(wx, 2), round(wz, 2), 0.0, 1.0])
             return
         if amen == "parking" and len(pts) >= 3:
             for pi, (wx, wz) in enumerate(pts[:-1]):

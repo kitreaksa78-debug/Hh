@@ -2528,7 +2528,7 @@ class PhnomPenhRenderer(
             GLES30.glUniform1f(uPbrWindAmp, windAmp)
             if (p.kind == PropKind.TREE || p.kind == PropKind.PALM_TREE) {
                 val tg = if (p.kind == PropKind.TREE) {
-                    pickGlb(glbTrees, i) ?: pickGlb(glbPalms, i)
+                    pickGlb(glbTrees, i)
                 } else {
                     pickGlb(glbPalms, i) ?: pickGlb(glbTrees, i)
                 }
