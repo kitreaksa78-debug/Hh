@@ -134,7 +134,7 @@ void main() {
       } else if (abs(N.y) <= 0.60) {
         // Building walls: choose Plaster (0,0), Brick (0.5,0), or Concrete (0,0.5)
         float wallOnlyMat = 1.0 - smoothstep(0.20, 0.45, winMask);
-        float matPick = fract(sin(dot(floor(vTint * 19.0), vec2(12.9898, 78.233))) * 43758.5453);
+        float matPick = fract(sin(dot(floor(vTint * 19.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
         qOff = (matPick < 0.48) ? vec2(0.0, 0.0) : ((matPick < 0.78) ? vec2(0.5, 0.0) : vec2(0.0, 0.5));
         pbrCoord = vec2(vWorld.x + vWorld.z, vWorld.y) * 0.28;
         pbrBlend = 0.64 * wallOnlyMat;
