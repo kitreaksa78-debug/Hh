@@ -651,7 +651,7 @@ class PhnomPenhRenderer(
         game.postAction {
             val beforeSz = game.map.buildings.size
             val added = game.map.mergeLiveBuildings(footprints)
-            if (added > 0 || footprints.isNotEmpty()) {
+            if (added > 0) {
                 cachedPlaces = null
                 val ids = IntArray(1)
                 for (entry in chunks.values) {
@@ -801,13 +801,11 @@ class PhnomPenhRenderer(
     }
 
     private fun maybeStreamLiveOsm() {
-        // 1:1 map, buildings, roofs, and street props are baked at APK build time (zero runtime download)
-        return
         if (!ready || osmStreaming) return
         val now = System.nanoTime()
-        if (now - lastOsmAttemptNs < 8_000_000_000L) return
+        if (now - lastOsmAttemptNs < 12_000_000_000L) return
         val needFetch = lastOsmFetchX.isNaN() ||
-            hypot(game.px - lastOsmFetchX, game.pz - lastOsmFetchZ) > 200f
+            hypot(game.px - lastOsmFetchX, game.pz - lastOsmFetchZ) > 300f
         if (!needFetch) return
 
         osmStreaming = true
