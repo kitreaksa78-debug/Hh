@@ -4,7 +4,19 @@
       "file": "models/custom/opel_astra_gtc_2012.glb",
       "name": "OPEL Astra GTC 2012",
       "class": "sedan",
-      "bytes": 13462592
+      "bytes": 13462584
+    },
+    {
+      "file": "models/custom/honda_dream_125_textured.glb",
+      "name": "Honda Dream 125",
+      "class": "moto",
+      "bytes": 7406080
+    },
+    {
+      "file": "models/custom/khmer_police_suv_white_textured.glb",
+      "name": "Khmer Police SUV",
+      "class": "police_suv",
+      "bytes": 10002432
     }
   ],
   "people": [
@@ -12,7 +24,13 @@
       "file": "models/custom/gta_v_claude.glb",
       "name": "GTA V Claude",
       "class": "person",
-      "bytes": 963856
+      "bytes": 963312
+    },
+    {
+      "file": "models/custom/khmer_police_male_textured.glb",
+      "name": "Khmer Police Officer",
+      "class": "police_person",
+      "bytes": 4866048
     }
   ]
 }

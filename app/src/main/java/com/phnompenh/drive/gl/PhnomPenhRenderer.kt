@@ -589,6 +589,8 @@ class PhnomPenhRenderer(
     private val glbVehicles = Array(VehicleModel.COUNT) { ArrayList<GlbGpuModel>() }
     private var glbVehicleTotal = 0
     private var glbPoliceCar: GlbGpuModel? = null
+    private val glbPolicePeople = ArrayList<GlbGpuModel>()
+    private val glbPolicePeopleSrc = ArrayList<GlbBuiltModel>()
 
     private val vehGpu = ArrayList<VehicleGpuLODs>()
     private val propGpu = Array(PropKind.COUNT) { Array(MeshLODLevel.LOD_COUNT) { GpuMesh() } }
@@ -1094,7 +1096,7 @@ class PhnomPenhRenderer(
         envPopulated = false
         propInstances.clear()
         vehGpu.clear()
-        glbPeople.clear(); glbPeopleSrc.clear(); glbTrees.clear(); glbPalms.clear(); glbBenches.clear(); glbLamps.clear(); glbParkProps.clear(); glbShrubs.clear(); glbGrass.clear(); glbFlowers.clear(); glbRocks.clear(); glbFences.clear(); glbStalls.clear(); glbSigns.clear(); glbTrafficLights.clear(); glbBoats.clear(); glbModWalls.clear(); glbModWindows.clear(); glbModRoofs.clear(); glbModDoors.clear(); glbModDetails.clear()
+        glbPeople.clear(); glbPeopleSrc.clear(); glbPolicePeople.clear(); glbPolicePeopleSrc.clear(); glbPoliceCar = null; glbTrees.clear(); glbPalms.clear(); glbBenches.clear(); glbLamps.clear(); glbParkProps.clear(); glbShrubs.clear(); glbGrass.clear(); glbFlowers.clear(); glbRocks.clear(); glbFences.clear(); glbStalls.clear(); glbSigns.clear(); glbTrafficLights.clear(); glbBoats.clear(); glbModWalls.clear(); glbModWindows.clear(); glbModRoofs.clear(); glbModDoors.clear(); glbModDetails.clear()
         glbBuildings.clear(); glbHouseIds.clear(); glbShopIds.clear(); glbTowerIds.clear(); glbBuildingPlacements.clear()
         for (l in glbVehicles) l.clear()
         glbVehicleTotal = 0
@@ -1478,8 +1480,8 @@ class PhnomPenhRenderer(
             // Classify style using OSM height/kind + Sentinel-2 satellite built-up/greenery
             val satVeg = if (sentVegGrid != null) sampleSentinelVeg(cx, cz) else 0.25f
             val satBuilt = if (sentBuiltGrid != null) sampleSentinelBuilt(cx, cz) else 0.45f
-            val isTower = b.height >= 15.5f || (b.kind == com.phnompenh.drive.engine.BuildingKind.COMMERCIAL && satBuilt >= 0.48f && b.height >= 10f)
-            val isShophouse = !isTower && (b.height >= 6.8f || b.kind == com.phnompenh.drive.engine.BuildingKind.APARTMENT || b.kind == com.phnompenh.drive.engine.BuildingKind.COMMERCIAL)
+            val isTower = b.height >= 15.5f || (b.kind == com.phnompenh.drive.engine.BuildingKind.HOTEL && satBuilt >= 0.48f && b.height >= 10f)
+            val isShophouse = !isTower && (b.height >= 6.8f || b.kind == com.phnompenh.drive.engine.BuildingKind.APARTMENT || b.kind == com.phnompenh.drive.engine.BuildingKind.SHOP)
             val isVilla = !isTower && !isShophouse
 
             val floors = kotlin.math.round(b.height / 3.2f).toInt().coerceIn(1, 10)
@@ -1538,8 +1540,8 @@ class PhnomPenhRenderer(
                     for (by in 0 until bays) {
                         if (drawnParts >= maxParts) break
                         val t = (by + 0.5f) / bays
-                        val px = lerpf(ax, bx, t) + nx * 0.14f
-                        val pz = lerpf(az, bz, t) + nz * 0.14f
+                        val px = (ax + (bx - ax) * t) + nx * 0.14f
+                        val pz = (az + (bz - az) * t) + nz * 0.14f
                         val isDoorBay = (fl == 0 && isFront && by == bays / 2)
                         val isWinBay = !isDoorBay && ((fl > 0 && ((by + fl) % 2 == 0 || isTower)) || (fl == 0 && bays >= 2 && by != 0))
                         val model = when {
@@ -2311,7 +2313,7 @@ class PhnomPenhRenderer(
                 if (plantsKitManifest != null && (m.kind == GlbKind.TREE || m.kind == GlbKind.SHRUB || m.kind == GlbKind.GRASS || m.kind == GlbKind.FLOWER)) {
                     return@stream
                 }
-                if (customManifest != null && (m.kind == GlbKind.PERSON || m.kind == VehicleModel.SEDAN)) {
+                if (customManifest != null && (m.kind == GlbKind.PERSON || m.kind == VehicleModel.SEDAN || m.kind == VehicleModel.MOTO)) {
                     return@stream
                 }
                 val gpu = uploadGlbModel(m)
@@ -2376,6 +2378,7 @@ class PhnomPenhRenderer(
             glbPeople.clear()
             glbPeopleSrc.clear()
             glbVehicles[VehicleModel.SEDAN].clear()
+            glbVehicles[VehicleModel.MOTO].clear()
             glbBuildings.clear()
             glbHouseIds.clear()
             glbShopIds.clear()
@@ -2387,6 +2390,13 @@ class PhnomPenhRenderer(
                         m.kind == GlbKind.PERSON -> {
                             glbPeople.add(gpu)
                             glbPeopleSrc.add(GlbBuiltModel(m.kind, m.file, m.name, m.parts, emptyList(), m.width, m.height, m.length))
+                        }
+                        m.kind == GlbKind.POLICE_PERSON -> {
+                            glbPolicePeople.add(gpu)
+                            glbPolicePeopleSrc.add(GlbBuiltModel(m.kind, m.file, m.name, m.parts, emptyList(), m.width, m.height, m.length))
+                        }
+                        m.kind == GlbKind.POLICE_SUV -> {
+                            glbPoliceCar = gpu
                         }
                         GlbKind.isBuilding(m.kind) -> {
                             val bIdx = glbBuildings.size
@@ -2721,9 +2731,12 @@ class PhnomPenhRenderer(
             val dx = p.x - game.camX; val dz = p.z - game.camZ
             val d2 = dx * dx + dz * dz
             if (d2 > 260f * 260f) continue
-            val idx = ((p.variant % glbPeople.size) + glbPeople.size) % glbPeople.size
-            val gpu = glbPeople[idx]
-            val src = glbPeopleSrc.getOrNull(idx)
+            val usePoliceGlb = p.isPolice && glbPolicePeople.isNotEmpty()
+            val pList = if (usePoliceGlb) glbPolicePeople else glbPeople
+            val pSrcList = if (usePoliceGlb) glbPolicePeopleSrc else glbPeopleSrc
+            val idx = ((p.variant % pList.size) + pList.size) % pList.size
+            val gpu = pList[idx]
+            val src = pSrcList.getOrNull(idx)
             rendered++
             val gy = game.map.roadSurfaceY(p.x, p.z)
             if (src != null && d2 < 32f * 32f && animPeds < 10) {
@@ -2735,7 +2748,7 @@ class PhnomPenhRenderer(
                     M4.translate(p.x, gy, p.z) * M4.rotY(p.heading)
                 }
                 drawAnimatedGlbPerson(src, gpu, rootMat, st, p.phase, vp)
-                if (p.isPolice && !p.downed) {
+                if (p.isPolice && !p.downed && glbPolicePeople.isEmpty()) {
                     GLES30.glUniform1f(uPbrAlbedoMode, 0f)
                     GLES30.glUniform1f(uPbrUsePaint, 2f)
                     // Tactical dark-navy police vest, cap, badge & pistol

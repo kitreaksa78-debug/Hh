@@ -794,7 +794,10 @@ class Game {
                 for (c in traffic) {
                     if (!c.isPolice && !isWatercraft(c.model)) {
                         c.isPolice = true
-                        c.model = VehicleModel.SEDAN
+                        c.model = VehicleModel.SUV
+                        if (hypot(c.x - px, c.z - pz) > 125f) {
+                            relocateTraffic(c, 45f, 105f)
+                        }
                         copCarCount++
                         if (copCarCount >= targetCopCars) break
                     }
@@ -911,15 +914,21 @@ class Game {
                 val dxP = px - c.x
                 val dzP = pz - c.z
                 val dP = hypot(dxP, dzP)
-                if (dP > 360f) {
-                    relocateTraffic(c, 55f, 140f)
+                if (dP > 260f) {
+                    relocateTraffic(c, 45f, 105f)
                 } else if (dP > 6.5f) {
-                    val chaseSpd = 12.5f + wantedStars * 2.2f
+                    val chaseSpd = 13.5f + wantedStars * 2.2f
                     val desiredYaw = atan2(dxP, dzP)
                     c.heading += angleDelta(c.heading, desiredYaw) * clampf(dt * 4.5f, 0f, 1f)
                     val step = min(chaseSpd * dt, dP - 4.5f)
-                    val nx = c.x + sin(c.heading) * step
-                    val nz = c.z + cos(c.heading) * step
+                    var nx = c.x + sin(c.heading) * step
+                    var nz = c.z + cos(c.heading) * step
+                    map.grid.query(nx, nz, 4.5f) { bIdx ->
+                        if (pushCircleOutOfPolygon(map, map.buildings[bIdx], nx, nz, 1.85f, pushTmp)) {
+                            nx += pushTmp[0]
+                            nz += pushTmp[1]
+                        }
+                    }
                     if (!map.inWater(nx, nz)) {
                         c.x = nx
                         c.z = nz
@@ -927,6 +936,35 @@ class Game {
                     c.wobble += dt
                     continue
                 } else {
+                    // Police SUV arrived: deploy an officer beside the car if none is nearby yet
+                    var nearCop = false
+                    for (p in peds) {
+                        if (p.isPolice && !p.downed) {
+                            val pdx = p.x - px
+                            val pdz = p.z - pz
+                            if (pdx * pdx + pdz * pdz < 14f * 14f) {
+                                nearCop = true
+                                break
+                            }
+                        }
+                    }
+                    if (!nearCop) {
+                        for (p in peds) {
+                            if (!p.isPolice && !p.downed) {
+                                val pdx = p.x - px
+                                val pdz = p.z - pz
+                                if (pdx * pdx + pdz * pdz > 24f * 24f) {
+                                    p.isPolice = true
+                                    p.hp = 120f
+                                    p.running = true
+                                    p.x = c.x + cos(c.heading) * 1.9f
+                                    p.z = c.z - sin(c.heading) * 1.9f
+                                    p.heading = atan2(px - p.x, pz - p.z)
+                                    break
+                                }
+                            }
+                        }
+                    }
                     c.wobble += dt
                     continue
                 }
@@ -1125,8 +1163,18 @@ class Game {
                     p.heading = chaseYaw
                     p.running = true
                     val spd = 5.4f + wantedStars * 0.35f
-                    p.x += sin(chaseYaw) * spd * dt
-                    p.z += cos(chaseYaw) * spd * dt
+                    var nx = p.x + sin(chaseYaw) * spd * dt
+                    var nz = p.z + cos(chaseYaw) * spd * dt
+                    map.grid.query(nx, nz, 3f) { bIdx ->
+                        if (pushCircleOutOfPolygon(map, map.buildings[bIdx], nx, nz, 0.55f, pushTmp)) {
+                            nx += pushTmp[0]
+                            nz += pushTmp[1]
+                        }
+                    }
+                    if (!map.inWater(nx, nz)) {
+                        p.x = nx
+                        p.z = nz
+                    }
                     p.phase += dt * 13f
                 }
                 continue

@@ -29,6 +29,8 @@ object GlbKind {
     const val MOD_ROOF = 122
     const val MOD_DOOR = 123
     const val MOD_DETAIL = 124
+    const val POLICE_SUV = 125
+    const val POLICE_PERSON = 126
     fun isBuilding(k: Int): Boolean = k in BUILDING..SHOP
     fun isProp(k: Int): Boolean = k in BENCH..STALL
     fun isModular(k: Int): Boolean = k in MOD_WALL..MOD_DETAIL
@@ -55,7 +57,7 @@ object GlbConfig {
 
     fun maxTextureDimFor(kind: Int): Int = when {
         GlbKind.isBuilding(kind) -> MAX_TEXTURE_DIM_BUILDING
-        kind in 0 until VehicleModel.COUNT -> MAX_TEXTURE_DIM_VEHICLE
+        kind in 0 until VehicleModel.COUNT || kind == GlbKind.POLICE_SUV -> MAX_TEXTURE_DIM_VEHICLE
         else -> MAX_TEXTURE_DIM
     }
 
@@ -287,8 +289,8 @@ object GlbLibraryBuilder {
                         }
                     }
                     val kind: Int = when (group) {
-                        "people" -> GlbKind.PERSON
-                        "vehicles" -> classifyVehicle(classHint, name)
+                        "people" -> if ((classHint ?: "").contains("police", ignoreCase = true)) GlbKind.POLICE_PERSON else GlbKind.PERSON
+                        "vehicles" -> if ((classHint ?: "").equals("police_suv", ignoreCase = true)) GlbKind.POLICE_SUV else classifyVehicle(classHint, name)
                         "buildings" -> {
                             val bt = tokens((classHint ?: "") + " " + name)
                             when {
@@ -426,7 +428,7 @@ object GlbLibraryBuilder {
     private class PartKey(val imageIndex: Int, val cutout: Boolean, val normalImageIndex: Int, val mrImageIndex: Int, val aoImageIndex: Int, val emissiveImageIndex: Int, val normalScale: Float)
 
     private fun convert(glb: GlbModel, kind: Int, file: String, name: String): GlbBuiltModel? {
-        val isVehicle = kind in 0 until VehicleModel.COUNT
+        val isVehicle = (kind in 0 until VehicleModel.COUNT) || kind == GlbKind.POLICE_SUV
         val bmin = glb.boundsMin
         val bmax = glb.boundsMax
         val dx = bmax[0] - bmin[0]
@@ -487,10 +489,11 @@ object GlbLibraryBuilder {
             isVehicle -> {
                 val ext = bz1 - bz0
                 if (ext < 1e-5f) return null
-                vehicleDims(kind).length / ext
+                val dimKind = if (kind == GlbKind.POLICE_SUV) VehicleModel.SUV else kind
+                vehicleDims(dimKind).length / ext
             }
             isBld -> 1f / dy
-            kind == GlbKind.PERSON -> GlbConfig.PERSON_HEIGHT / dy
+            kind == GlbKind.PERSON || kind == GlbKind.POLICE_PERSON -> GlbConfig.PERSON_HEIGHT / dy
             kind == GlbKind.PALM -> GlbConfig.PALM_HEIGHT / dy
             kind == GlbKind.BENCH -> 0.90f / dy
             kind == GlbKind.LAMP -> {
