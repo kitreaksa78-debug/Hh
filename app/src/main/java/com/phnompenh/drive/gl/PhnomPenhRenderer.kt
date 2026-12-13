@@ -573,7 +573,8 @@ class PhnomPenhRenderer(
     private val glbModRoofs = ArrayList<GlbGpuModel>()
     private val glbModDoors = ArrayList<GlbGpuModel>()
     private val glbModDetails = ArrayList<GlbGpuModel>()
-    private val seenModBlds = HashSet<Int>(128)
+    private class ModPiece(val model: GlbGpuModel, val mat: M4, val isDetail: Boolean)
+    private val chunkModBuildings = HashMap<Long, List<ModPiece>>(512)
     private val vehDynTmp = FloatArray(3)
     private class GlbBuildingPlacement(
         val modelIdx: Int,
@@ -1096,7 +1097,7 @@ class PhnomPenhRenderer(
         envPopulated = false
         propInstances.clear()
         vehGpu.clear()
-        glbPeople.clear(); glbPeopleSrc.clear(); glbPolicePeople.clear(); glbPolicePeopleSrc.clear(); glbPoliceCar = null; glbTrees.clear(); glbPalms.clear(); glbBenches.clear(); glbLamps.clear(); glbParkProps.clear(); glbShrubs.clear(); glbGrass.clear(); glbFlowers.clear(); glbRocks.clear(); glbFences.clear(); glbStalls.clear(); glbSigns.clear(); glbTrafficLights.clear(); glbBoats.clear(); glbModWalls.clear(); glbModWindows.clear(); glbModRoofs.clear(); glbModDoors.clear(); glbModDetails.clear()
+        glbPeople.clear(); glbPeopleSrc.clear(); glbPolicePeople.clear(); glbPolicePeopleSrc.clear(); glbPoliceCar = null; glbTrees.clear(); glbPalms.clear(); glbBenches.clear(); glbLamps.clear(); glbParkProps.clear(); glbShrubs.clear(); glbGrass.clear(); glbFlowers.clear(); glbRocks.clear(); glbFences.clear(); glbStalls.clear(); glbSigns.clear(); glbTrafficLights.clear(); glbBoats.clear(); glbModWalls.clear(); glbModWindows.clear(); glbModRoofs.clear(); glbModDoors.clear(); glbModDetails.clear(); chunkModBuildings.clear()
         glbBuildings.clear(); glbHouseIds.clear(); glbShopIds.clear(); glbTowerIds.clear(); glbBuildingPlacements.clear()
         for (l in glbVehicles) l.clear()
         glbVehicleTotal = 0
@@ -1411,30 +1412,15 @@ class PhnomPenhRenderer(
      * Assembles 3D modular building parts (walls, windows, doors/shopfronts, balconies, and Khmer/modern roofs)
      * directly onto real OSM building footprints & heights, guided by Sentinel-2 satellite built-up/greenery data.
      */
-    private fun drawModularBuildings(vp: M4, camFx: Float, camFz: Float) {
-        if (glbModWalls.isEmpty() || glbModWindows.isEmpty() || glbModRoofs.isEmpty() || glbModDoors.isEmpty()) return
-        val map = game.map
-        val maxDist = when (graphicsSettings.viewDistance) {
-            0 -> 110f
-            1 -> 145f
-            else -> 180f
+    private fun buildChunkModularBuildings(map: MapData, cxCell: Int, czCell: Int): List<ModPiece> {
+        if (glbModWalls.isEmpty() || glbModWindows.isEmpty() || glbModRoofs.isEmpty() || glbModDoors.isEmpty()) {
+            return emptyList()
         }
-        val maxDist2 = maxDist * maxDist
-        seenModBlds.clear()
-        var drawnParts = 0
-        val maxParts = when (graphicsSettings.viewDistance) {
-            0 -> 900
-            1 -> 1400
-            else -> 2000
-        }
-        GLES30.glUniform1f(uPbrWindAmp, 0f)
-        GLES30.glUniform1f(uPbrUsePaint, 0f)
-
-        map.grid.query(game.camX, game.camZ, maxDist) { bi ->
-            if (drawnParts >= maxParts || !seenModBlds.add(bi)) return@query
+        val pieces = ArrayList<ModPiece>(64)
+        map.grid.forEachInCell(cxCell, czCell) { bi ->
             val b = map.buildings[bi]
             val n = b.ptCount
-            if (n < 3) return@query
+            if (n < 3) return@forEachInCell
 
             var cx = 0f; var cz = 0f
             var minX = Float.POSITIVE_INFINITY; var maxX = Float.NEGATIVE_INFINITY
@@ -1447,16 +1433,12 @@ class PhnomPenhRenderer(
                 if (z < minZ) minZ = z; if (z > maxZ) maxZ = z
             }
             cx /= n; cz /= n
-            val dxC = cx - game.camX; val dzC = cz - game.camZ
-            val dist2 = dxC * dxC + dzC * dzC
-            if (dist2 > maxDist2) return@query
-            if (dist2 > 36f * 36f && (dxC * camFx + dzC * camFz) < -24f) return@query
+            if (map.isOnRoad(cx, cz, 0.8f)) return@forEachInCell
 
             val spanX = maxX - minX
             val spanZ = maxZ - minZ
-            if (spanX < 3.4f || spanZ < 3.4f) return@query
+            if (spanX < 3.2f || spanZ < 3.2f) return@forEachInCell
 
-            // Compute signed area to get outward edge normals consistently
             var area2 = 0f
             var longestLen = 0f
             var longestIdx = 0
@@ -1474,7 +1456,7 @@ class PhnomPenhRenderer(
                     fAx = ax; fAz = az; fBx = bx; fBz = bz
                 }
             }
-            if (kotlin.math.abs(area2) < 12f) return@query
+            if (kotlin.math.abs(area2) < 10f) return@forEachInCell
             val ccw = area2 > 0f
             val fEx = fBx - fAx; val fEz = fBz - fAz
             val fLen = max(1e-4f, longestLen)
@@ -1495,7 +1477,6 @@ class PhnomPenhRenderer(
             val uSpan = max(3.4f, uMax - uMin)
             val vSpan = max(3.4f, vMax - vMin)
 
-            // Classify style using OSM height/kind + Sentinel-2 satellite built-up/greenery
             val satVeg = if (sentVegGrid != null) sampleSentinelVeg(cx, cz) else 0.25f
             val satBuilt = if (sentBuiltGrid != null) sampleSentinelBuilt(cx, cz) else 0.45f
             val isTower = b.height >= 15.5f || (b.kind == com.phnompenh.drive.engine.BuildingKind.HOTEL && satBuilt >= 0.48f && b.height >= 10f)
@@ -1529,9 +1510,7 @@ class PhnomPenhRenderer(
                 else -> intArrayOf(0, 1, 5, 6)[((h ushr 12) and 0x7FFF) % 4]
             } % glbModRoofs.size
 
-            // Assemble 3D walls, windows, shopfront/villa doors, and balconies on visible building edges
             for (k in 0 until n) {
-                if (drawnParts >= maxParts) break
                 val i0 = b.firstPt + k
                 val i1 = b.firstPt + ((k + 1) % n)
                 val ax = map.buildPtsX[i0]; val az = map.buildPtsZ[i0]
@@ -1540,23 +1519,16 @@ class PhnomPenhRenderer(
                 val edgeLen = hypot(ex, ez)
                 if (edgeLen < 2.2f) continue
 
-                val mx = (ax + bx) * 0.5f
-                val mz = (az + bz) * 0.5f
                 val nx = if (ccw) ez / edgeLen else -ez / edgeLen
                 val nz = if (ccw) -ex / edgeLen else ex / edgeLen
-                // Backface cull: skip walls facing completely away from the camera
-                if ((game.camX - mx) * nx + (game.camZ - mz) * nz < -1.5f) continue
-
                 val yaw = kotlin.math.atan2(nx, nz)
-                val bays = if (dist2 > 80f * 80f) 1 else kotlin.math.round(edgeLen / 4.2f).toInt().coerceIn(1, 6)
-                val bayScaleX = edgeLen / (bays * 4.0f)
+                val bays = kotlin.math.round(edgeLen / 4.2f).toInt().coerceIn(1, 6)
+                val bayScaleX = (edgeLen / (bays * 4.0f)) * 1.02f
                 val isFront = (k == longestIdx)
 
                 for (fl in 0 until floors) {
-                    if (drawnParts >= maxParts) break
                     val fy = baseTy + fl * 3.2f * floorScaleY
                     for (by in 0 until bays) {
-                        if (drawnParts >= maxParts) break
                         val t = (by + 0.5f) / bays
                         val px = ax + (bx - ax) * t
                         val pz = az + (bz - az) * t
@@ -1568,39 +1540,65 @@ class PhnomPenhRenderer(
                             else -> glbModWalls[wallStyle]
                         }
                         val mm = M4.translate(V3(px, fy, pz)) * (M4.rotY(yaw) * M4.scale(bayScaleX, floorScaleY, 1f))
-                        drawGlbModel(model, mm, vp)
-                        drawnParts++
+                        pieces.add(ModPiece(model, mm, false))
 
-                        // Add projecting balcony on shophouse/apartment front window bays (upper floors)
-                        if (isShophouse && fl > 0 && isFront && isWinBay && glbModDetails.isNotEmpty() && dist2 < 52f * 52f) {
+                        if (isShophouse && fl > 0 && isFront && isWinBay && glbModDetails.isNotEmpty()) {
                             val balcIdx = intArrayOf(0, 4, 8)[fl % 3] % glbModDetails.size
                             val bxPos = px + nx * 0.65f
                             val bzPos = pz + nz * 0.65f
                             val bm = M4.translate(V3(bxPos, fy, bzPos)) * (M4.rotY(yaw) * M4.scale(bayScaleX * 0.92f, 1f, 0.9f))
-                            drawGlbModel(glbModDetails[balcIdx], bm, vp)
-                            drawnParts++
+                            pieces.add(ModPiece(glbModDetails[balcIdx], bm, true))
                         }
                     }
                 }
             }
 
-            // Assemble 3D Modular Roof aligned flush with the building footprint
-            if (drawnParts < maxParts) {
-                val roofModel = glbModRoofs[roofStyle]
-                val rx = (uSpan / 4.0f).coerceIn(0.85f, 8.0f)
-                val rz = (vSpan / 4.0f).coerceIn(0.85f, 8.0f)
-                val ry = if (isVilla) 1.15f else 0.9f
-                val rOffU = (uMin + uMax) * 0.5f
-                val rOffV = (vMin + vMax) * 0.5f
-                val roofX = cx + ux * rOffU + frontNx * rOffV
-                val roofZ = cz + uz * rOffU + frontNz * rOffV
-                val rm = M4.translate(V3(roofX, baseTy + b.height - 0.04f, roofZ)) * (M4.rotY(frontYaw) * M4.scale(rx, ry, rz))
-                drawGlbModel(roofModel, rm, vp)
-                drawnParts++
+            val roofModel = glbModRoofs[roofStyle]
+            val rx = (uSpan / 4.0f).coerceIn(0.85f, 8.0f)
+            val rz = (vSpan / 4.0f).coerceIn(0.85f, 8.0f)
+            val ry = if (isVilla) 1.15f else 0.9f
+            val rOffU = (uMin + uMax) * 0.5f
+            val rOffV = (vMin + vMax) * 0.5f
+            val roofX = cx + ux * rOffU + frontNx * rOffV
+            val roofZ = cz + uz * rOffU + frontNz * rOffV
+            val rm = M4.translate(V3(roofX, baseTy + b.height - 0.04f, roofZ)) * (M4.rotY(frontYaw) * M4.scale(rx, ry, rz))
+            pieces.add(ModPiece(roofModel, rm, false))
+        }
+        return pieces
+    }
+
+    private fun drawModularBuildings(vp: M4, camFx: Float, camFz: Float) {
+        if (chunkModBuildings.isEmpty()) return
+        val map = game.map
+        if (map.grid.empty) return
+        val cell = map.grid.cellSize
+        val viewDist = effectiveViewDistance()
+        map.grid.cellRange(game.camX, game.camZ, viewDist, cellRangeTmp)
+        val x0 = cellRangeTmp[0]; val z0 = cellRangeTmp[1]
+        val x1 = cellRangeTmp[2]; val z1 = cellRangeTmp[3]
+        if (x1 < x0 || z1 < z0) return
+
+        GLES30.glUniform1f(uPbrWindAmp, 0f)
+        GLES30.glUniform1f(uPbrUsePaint, 0f)
+        for (cz in z0..z1) {
+            for (cx in x0..x1) {
+                val wx = map.grid.originX + (cx + 0.5f) * cell
+                val wz = map.grid.originZ + (cz + 0.5f) * cell
+                val dx = wx - game.camX; val dz = wz - game.camZ
+                val dist = hypot(dx, dz)
+                if (dist > viewDist) continue
+                if (dist > cell * 2.0f && (dx * camFx + dz * camFz) < -cell * 2.2f) continue
+                val key = (cx.toLong() shl 32) or (cz.toLong() and 0xFFFFFFFFL)
+                val pieces = chunkModBuildings[key] ?: continue
+                val skipDetails = dist > 62f
+                for (pi in pieces.indices) {
+                    val p = pieces[pi]
+                    if (skipDetails && p.isDetail) continue
+                    drawGlbModel(p.model, p.mat, vp)
+                }
             }
         }
     }
-
     private fun drawDynamicPubgGrass(vp: M4, camFx: Float, camFz: Float) {
         drawModularBuildings(vp, camFx, camFz)
         val gfx = graphicsSettings
@@ -2268,6 +2266,9 @@ class PhnomPenhRenderer(
                     if (builtThisFrame >= 2) continue
                     c = WorldGeometryBuilder.buildChunk(map, cx, cz, upload, glbBuildings.isNotEmpty() || glbModWalls.isNotEmpty())
                     chunks[key] = c
+                    if (glbModWalls.isNotEmpty()) {
+                        chunkModBuildings[key] = buildChunkModularBuildings(map, cx, cz)
+                    }
                     builtThisFrame++
                 }
                 c.lastSeen = frame
@@ -2294,6 +2295,7 @@ class PhnomPenhRenderer(
                         delIds[0] = entry.value.vbo
                         GLES30.glDeleteBuffers(1, delIds, 0)
                     }
+                    chunkModBuildings.remove(entry.key)
                     iter.remove()
                 }
             }
