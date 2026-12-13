@@ -60,9 +60,9 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 private const val FOG_DENSITY = 0.00055f
-private const val VIEW_DISTANCE = 600.0f
+private const val VIEW_DISTANCE = 450.0f
 private const val VERTEX_PBR_BYTES = 60
-private const val GLB_TREE_DRAW_DISTANCE = 600f
+private const val GLB_TREE_DRAW_DISTANCE = 320f
 
 private class GpuMesh(
     var vbo: Int = 0,
@@ -1766,10 +1766,11 @@ class PhnomPenhRenderer(
                 val key = (cx.toLong() shl 32) or (cz.toLong() and 0xFFFFFFFFL)
                 var c = chunks[key]
                 if (c == null) {
-                    if (dist > 130f && builtThisFrame >= 4) continue
+                    if (builtThisFrame >= 1 && dist > 65f) continue
+                    if (builtThisFrame >= 2) continue
                     c = WorldGeometryBuilder.buildChunk(map, cx, cz, upload, false)
                     chunks[key] = c
-                    if (dist > 130f) builtThisFrame++
+                    builtThisFrame++
                 }
                 c.lastSeen = frame
                 if (c.vbo == 0 || c.vertices <= 0) continue
@@ -1785,7 +1786,7 @@ class PhnomPenhRenderer(
             }
         }
 
-        if (chunks.size > 320) {
+        if (chunks.size > 420) {
             val delIds = IntArray(1)
             val iter = chunks.entries.iterator()
             while (iter.hasNext()) {
@@ -1827,8 +1828,12 @@ class PhnomPenhRenderer(
             return
         }
         var uploadedCount = 0
+        val plantsKitManifest = readAssetOrNull("models/plants_kit/manifest.json")
         val log = GlbLibraryBuilder.stream(String(manifest, Charsets.UTF_8), { path -> readAssetOrNull(path) }) { m ->
             try {
+                if (plantsKitManifest != null && (m.kind == GlbKind.TREE || m.kind == GlbKind.SHRUB || m.kind == GlbKind.GRASS || m.kind == GlbKind.FLOWER)) {
+                    return@stream
+                }
                 val gpu = uploadGlbModel(m)
                 when {
                     m.kind == GlbKind.PERSON -> {
@@ -1866,7 +1871,6 @@ class PhnomPenhRenderer(
                 Log.w(TAG, "GLB upload skipped for ${m.file}: ${t.javaClass.simpleName}: ${t.message}")
             }
         }
-        val plantsKitManifest = readAssetOrNull("models/plants_kit/manifest.json")
         if (plantsKitManifest != null) {
             glbTrees.clear()
             glbShrubs.clear()
@@ -2565,13 +2569,15 @@ class PhnomPenhRenderer(
             }
             GLES30.glUniform1f(uPbrUsePaint, 0f)
         }
+        val camFx = sin(game.camYaw); val camFz = cos(game.camYaw)
         for (i in propInstances.indices) {
             val p = propInstances[i]
             val dx = p.pos.x - game.camX; val dz = p.pos.z - game.camZ
             val dist2 = dx * dx + dz * dz
-            if (p.kind == PropKind.GRASS_TUFT && dist2 > 280f * 280f) continue
-            if (p.kind == PropKind.SHRUB && dist2 > 400f * 400f) continue
-            if (dist2 > 600f * 600f) continue
+            if (dist2 > 340f * 340f) continue
+            if (dist2 > 32f * 32f && (dx * camFx + dz * camFz) < -18f) continue
+            if (p.kind == PropKind.GRASS_TUFT && dist2 > 95f * 95f) continue
+            if (p.kind == PropKind.SHRUB && dist2 > 170f * 170f) continue
             val dist = sqrt(dist2)
             val windAmp = when (p.kind) {
                 PropKind.TREE, PropKind.PALM_TREE -> if (dist2 < 120f * 120f) 0.075f else 0f
