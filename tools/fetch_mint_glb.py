@@ -429,7 +429,7 @@ def fetch_mint_cc0_candidates():
         data = json.loads(raw.decode("utf-8"))
         def _walk_cat(obj, pcat=""):
             if isinstance(obj, dict):
-                u = obj.get("glbUrl") or obj.get("glb_url") or obj.get("downloadUrl") or obj.get("url") or ""
+                u = obj.get("glbUrl") or obj.get("glb_url") or obj.get("downloadUrl") or obj.get("modelUrl") or obj.get("glb") or obj.get("url") or ""
                 if isinstance(u, str) and ".glb" in u.lower():
                     yield obj, pcat
                 c_hint = obj.get("category") or obj.get("categorySlug") or obj.get("title") or obj.get("name") or pcat
@@ -440,15 +440,18 @@ def fetch_mint_cc0_candidates():
                 for el in obj:
                     yield from _walk_cat(el, pcat)
         for it, pcat in _walk_cat(data):
-            url = str(it.get("glbUrl") or it.get("glb_url") or it.get("downloadUrl") or it.get("url") or "").strip()
+            url = str(it.get("glbUrl") or it.get("glb_url") or it.get("downloadUrl") or it.get("modelUrl") or it.get("glb") or it.get("url") or "").strip()
             if url.startswith("/"):
                 url = "https://mint.gg" + url
             if not url.startswith("http") or ".glb" not in url.lower() or url in seen:
                 continue
             name = str(it.get("title") or it.get("name") or it.get("slug") or Path(url.split("?")[0]).stem).strip()
             cat = f"{it.get('category') or it.get('categorySlug') or ''} {pcat}".lower()
-            size_b = int(it.get("bytes") or it.get("size") or 0)
-            if size_b > 5 * 1024 * 1024:
+            try:
+                size_b = int(float(it.get("bytes") or it.get("size") or 0))
+            except Exception:
+                size_b = 0
+            if size_b > 6 * 1024 * 1024:
                 continue
             t = set(tokens(f"{name} {cat}"))
             if ("car" in cat or "vehicle" in cat or vehicle_class(name) in VEHICLE_CLASS_ORDER) and not (t & VEHICLE_EXCLUDE):
@@ -505,8 +508,8 @@ def fetch_mint_cc0_candidates():
         print(f"Mint CC0 vehicles.csv skipped: {exc}", file=sys.stderr)
 
     for page_url, default_cls in (
-        ("https://mint.gg/free-3d-models/category/realistic-cars", "sedan"),
         ("https://mint.gg/free-3d-models/category/cars", "sedan"),
+        ("https://mint.gg/free-3d-models/category/cars-and-road-vehicles", "sedan"),
         ("https://mint.gg/free-3d-models/collection/motorcycles", "moto"),
     ):
         try:
@@ -626,6 +629,7 @@ def main():
     kc_files = fetch_github_glb_tree("CagriCatik", "RaceTrack")
     ks_files = fetch_github_glb_tree("SublimeCT", "hole.io.webrtc")
     kt_files = fetch_github_glb_tree("tdrose01", "city-builder")
+    sh_files = fetch_github_glb_tree("Touhid-HZ", "shooter-asset-library")
 
     chosen_people = list(mint_people[:20])
     vehicle_pool = list(mint_vehicles)
@@ -658,7 +662,7 @@ def main():
         stem = Path(path).stem
         t = set(tokens(stem + " " + pack))
 
-        if ("men" in pack or "women" in pack or "character" in pack or "people" in pack) and not (t & PEOPLE_EXCLUDE):
+        if ("men" in pack or "women" in pack or "character" in pl or "human" in pl or "people" in pl or "citizen" in pl) and not (t & PEOPLE_EXCLUDE):
             if len(chosen_people) < 20:
                 chosen_people.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
                 seen_urls.add(url)
@@ -730,6 +734,23 @@ def main():
         elif False:
             chosen_props.append((f"Kenney {stem}", url, {"source": "kenney"}))
             seen_urls.add(url)
+
+    # 3b. Touhid-HZ/shooter-asset-library CC0 characters & vehicles (fallback/supplement)
+    for path, url in sorted(sh_files, key=lambda x: x[0].lower()):
+        if url in seen_urls:
+            continue
+        pl = path.lower()
+        stem = Path(path).stem
+        t = set(tokens(stem + " " + pl))
+        if any(k in pl for k in ("character", "human", "people", "person", "civilian", "citizen", "pedestrian", "npc")) and not (t & PEOPLE_EXCLUDE):
+            if len(chosen_people) < 20:
+                chosen_people.append((f"CC0 {stem}", url, {"source": "shooter-cc0"}))
+                seen_urls.add(url)
+        elif any(k in pl for k in ("vehicle", "car", "sedan", "suv", "truck", "pickup", "bus", "moto", "taxi", "police")) and not (t & VEHICLE_EXCLUDE):
+            cls = vehicle_class(stem)
+            if cls in VEHICLE_CLASS_ORDER:
+                vehicle_pool.append((vehicle_priority_score(stem, cls) + 80, f"CC0 {stem}", url, {"source": "shooter-cc0"}, cls))
+                seen_urls.add(url)
 
     # Use only complete multi-part/wheeled vehicles (fallback to built-in 3D SportsCoupe if none)
 

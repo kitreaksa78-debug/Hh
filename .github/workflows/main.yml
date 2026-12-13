@@ -268,8 +268,10 @@ jobs:
               for group in ("people", "vehicles", "trees", "props"):
                   records = manifest.get(group) or []
                   print(f"Manifest {group}: {len(records)} models")
-                  if len(records) < 3 and group == "vehicles":
-                      raise SystemExit(f"ERROR: manifest only has {len(records)} GLB vehicles; expected >= 3 realistic Mint CC0 vehicles")
+                  if group == "vehicles" and len(records) < 6:
+                      raise SystemExit(f"ERROR: manifest only has {len(records)} GLB vehicles; expected >= 6 CC0 vehicles")
+                  if group == "people" and len(records) < 10:
+                      raise SystemExit(f"ERROR: manifest only has {len(records)} GLB people; expected >= 10 CC0 characters")
                   for rec in records:
                       rel = rec.get("file")
                       if not isinstance(rel, str) or not rel:
@@ -288,6 +290,13 @@ jobs:
               for item in checked:
                   print(" -", item)
               print(f"SUCCESS: {len(checked)} GLBs and manifest packaged.")
+              import os
+              summary_file = os.environ.get("GITHUB_STEP_SUMMARY")
+              if summary_file:
+                  with open(summary_file, "a", encoding="utf-8") as sf:
+                      sf.write(f"### Packaged GLB Assets ({len(checked)} total)\n")
+                      for grp in ("people", "vehicles", "trees", "props"):
+                          sf.write(f"- **{grp}**: {len(manifest.get(grp) or [])}\n")
           PY
           ls -lh "$APK"
 
