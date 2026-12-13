@@ -1415,17 +1415,17 @@ class PhnomPenhRenderer(
         if (glbModWalls.isEmpty() || glbModWindows.isEmpty() || glbModRoofs.isEmpty() || glbModDoors.isEmpty()) return
         val map = game.map
         val maxDist = when (graphicsSettings.viewDistance) {
-            0 -> 58f
-            1 -> 74f
-            else -> 92f
+            0 -> 110f
+            1 -> 145f
+            else -> 180f
         }
         val maxDist2 = maxDist * maxDist
         seenModBlds.clear()
         var drawnParts = 0
         val maxParts = when (graphicsSettings.viewDistance) {
-            0 -> 220
-            1 -> 340
-            else -> 460
+            0 -> 900
+            1 -> 1400
+            else -> 2000
         }
         GLES30.glUniform1f(uPbrWindAmp, 0f)
         GLES30.glUniform1f(uPbrUsePaint, 0f)
@@ -1460,7 +1460,7 @@ class PhnomPenhRenderer(
             var area2 = 0f
             var longestLen = 0f
             var longestIdx = 0
-            var frontAngle = 0f
+            var fAx = 0f; var fAz = 0f; var fBx = 0f; var fBz = 0f
             for (k in 0 until n) {
                 val i0 = b.firstPt + k
                 val i1 = b.firstPt + ((k + 1) % n)
@@ -1471,11 +1471,29 @@ class PhnomPenhRenderer(
                 if (el > longestLen) {
                     longestLen = el
                     longestIdx = k
-                    frontAngle = kotlin.math.atan2(bx - ax, bz - az)
+                    fAx = ax; fAz = az; fBx = bx; fBz = bz
                 }
             }
             if (kotlin.math.abs(area2) < 12f) return@query
             val ccw = area2 > 0f
+            val fEx = fBx - fAx; val fEz = fBz - fAz
+            val fLen = max(1e-4f, longestLen)
+            val frontNx = if (ccw) fEz / fLen else -fEz / fLen
+            val frontNz = if (ccw) -fEx / fLen else fEx / fLen
+            val frontYaw = kotlin.math.atan2(frontNx, frontNz)
+            val ux = frontNz; val uz = -frontNx
+            var uMin = Float.POSITIVE_INFINITY; var uMax = Float.NEGATIVE_INFINITY
+            var vMin = Float.POSITIVE_INFINITY; var vMax = Float.NEGATIVE_INFINITY
+            for (k in 0 until n) {
+                val x = map.buildPtsX[b.firstPt + k] - cx
+                val z = map.buildPtsZ[b.firstPt + k] - cz
+                val u = x * ux + z * uz
+                val v = x * frontNx + z * frontNz
+                if (u < uMin) uMin = u; if (u > uMax) uMax = u
+                if (v < vMin) vMin = v; if (v > vMax) vMax = v
+            }
+            val uSpan = max(3.4f, uMax - uMin)
+            val vSpan = max(3.4f, vMax - vMin)
 
             // Classify style using OSM height/kind + Sentinel-2 satellite built-up/greenery
             val satVeg = if (sentVegGrid != null) sampleSentinelVeg(cx, cz) else 0.25f
@@ -1530,7 +1548,7 @@ class PhnomPenhRenderer(
                 if ((game.camX - mx) * nx + (game.camZ - mz) * nz < -1.5f) continue
 
                 val yaw = kotlin.math.atan2(nx, nz)
-                val bays = kotlin.math.round(edgeLen / 4.0f).toInt().coerceIn(1, 7)
+                val bays = if (dist2 > 80f * 80f) 1 else kotlin.math.round(edgeLen / 4.2f).toInt().coerceIn(1, 6)
                 val bayScaleX = edgeLen / (bays * 4.0f)
                 val isFront = (k == longestIdx)
 
@@ -1540,8 +1558,8 @@ class PhnomPenhRenderer(
                     for (by in 0 until bays) {
                         if (drawnParts >= maxParts) break
                         val t = (by + 0.5f) / bays
-                        val px = (ax + (bx - ax) * t) + nx * 0.14f
-                        val pz = (az + (bz - az) * t) + nz * 0.14f
+                        val px = ax + (bx - ax) * t
+                        val pz = az + (bz - az) * t
                         val isDoorBay = (fl == 0 && isFront && by == bays / 2)
                         val isWinBay = !isDoorBay && ((fl > 0 && ((by + fl) % 2 == 0 || isTower)) || (fl == 0 && bays >= 2 && by != 0))
                         val model = when {
@@ -1566,13 +1584,17 @@ class PhnomPenhRenderer(
                 }
             }
 
-            // Assemble 3D Modular Roof on top of the building footprint (Khmer gable/pavilion for houses, flat/skylight for towers)
-            if (drawnParts < maxParts && (isVilla || (isShophouse && satVeg > 0.25f) || dist2 < 65f * 65f)) {
+            // Assemble 3D Modular Roof aligned flush with the building footprint
+            if (drawnParts < maxParts) {
                 val roofModel = glbModRoofs[roofStyle]
-                val rx = (spanX / 4.0f).coerceIn(0.8f, 6.0f)
-                val rz = (spanZ / 4.0f).coerceIn(0.8f, 6.0f)
+                val rx = (uSpan / 4.0f).coerceIn(0.85f, 8.0f)
+                val rz = (vSpan / 4.0f).coerceIn(0.85f, 8.0f)
                 val ry = if (isVilla) 1.15f else 0.9f
-                val rm = M4.translate(V3(cx, baseTy + b.height - 0.04f, cz)) * (M4.rotY(frontAngle) * M4.scale(rx, ry, rz))
+                val rOffU = (uMin + uMax) * 0.5f
+                val rOffV = (vMin + vMax) * 0.5f
+                val roofX = cx + ux * rOffU + frontNx * rOffV
+                val roofZ = cz + uz * rOffU + frontNz * rOffV
+                val rm = M4.translate(V3(roofX, baseTy + b.height - 0.04f, roofZ)) * (M4.rotY(frontYaw) * M4.scale(rx, ry, rz))
                 drawGlbModel(roofModel, rm, vp)
                 drawnParts++
             }
@@ -2244,7 +2266,7 @@ class PhnomPenhRenderer(
                 if (c == null) {
                     if (builtThisFrame >= 1 && dist > 65f) continue
                     if (builtThisFrame >= 2) continue
-                    c = WorldGeometryBuilder.buildChunk(map, cx, cz, upload, glbBuildings.isNotEmpty())
+                    c = WorldGeometryBuilder.buildChunk(map, cx, cz, upload, glbBuildings.isNotEmpty() || glbModWalls.isNotEmpty())
                     chunks[key] = c
                     builtThisFrame++
                 }
