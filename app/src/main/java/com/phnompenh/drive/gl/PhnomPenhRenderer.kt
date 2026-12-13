@@ -1861,6 +1861,29 @@ class PhnomPenhRenderer(
                 Log.w(TAG, "GLB upload skipped for ${m.file}: ${t.javaClass.simpleName}: ${t.message}")
             }
         }
+        val plantsKitManifest = readAssetOrNull("models/plants_kit/manifest.json")
+        if (plantsKitManifest != null) {
+            glbTrees.clear()
+            glbShrubs.clear()
+            glbGrass.clear()
+            glbFlowers.clear()
+            val pkLog = GlbLibraryBuilder.stream(String(plantsKitManifest, Charsets.UTF_8), { path -> readAssetOrNull(path) }) { m ->
+                try {
+                    val gpu = uploadGlbModel(m)
+                    when (m.kind) {
+                        GlbKind.TREE -> glbTrees.add(gpu)
+                        GlbKind.SHRUB -> glbShrubs.add(gpu)
+                        GlbKind.GRASS -> glbGrass.add(gpu)
+                        GlbKind.FLOWER -> glbFlowers.add(gpu)
+                    }
+                    uploadedCount++
+                    if (uploadedCount % 15 == 0) GLES30.glFlush()
+                } catch (t: Throwable) {
+                    Log.w(TAG, "PlantsKit GLB upload skipped for ${m.file}: ${t.message}")
+                }
+            }
+            for (line in pkLog) Log.i(TAG, "PlantsKit GLB: $line")
+        }
         val roadKitManifest = readAssetOrNull("models/road_kit/manifest.json")
         if (roadKitManifest != null) {
             val rkLog = GlbLibraryBuilder.stream(String(roadKitManifest, Charsets.UTF_8), { path -> readAssetOrNull(path) }) { m ->
