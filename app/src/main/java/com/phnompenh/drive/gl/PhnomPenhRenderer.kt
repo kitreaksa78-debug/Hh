@@ -39,6 +39,7 @@ import com.phnompenh.drive.engine.VehicleBodyArch
 import com.phnompenh.drive.engine.VehicleMeshLibrary
 import com.phnompenh.drive.engine.VehicleModel
 import com.phnompenh.drive.engine.clampf
+import com.phnompenh.drive.engine.cross
 import com.phnompenh.drive.engine.generateProceduralPbrMaps
 import com.phnompenh.drive.engine.getVehicleVariant
 import com.phnompenh.drive.engine.normalize
