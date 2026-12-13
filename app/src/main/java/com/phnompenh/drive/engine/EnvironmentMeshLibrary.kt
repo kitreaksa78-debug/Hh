@@ -477,7 +477,7 @@ class EnvironmentMeshLibrary {
         buildAirplaneLODs(airplane)
     }
 
-    private fun insideAnyBuilding(map: MapData, x: Float, z: Float, radius: Float, tmp: FloatArray): Boolean {
+    internal fun isInsideBuilding(map: MapData, x: Float, z: Float, radius: Float, tmp: FloatArray): Boolean {
         var hit = false
         map.grid.query(x, z, radius) { bi ->
             if (!hit && pushCircleOutOfPolygon(map, map.buildings[bi], x, z, radius, tmp)) {
@@ -486,6 +486,9 @@ class EnvironmentMeshLibrary {
         }
         return hit
     }
+
+    private fun insideAnyBuilding(map: MapData, x: Float, z: Float, radius: Float, tmp: FloatArray): Boolean =
+        isInsideBuilding(map, x, z, radius, tmp)
 
     private companion object {
         // Whole-city power lines used to be ~7.7M vertices (24 per wire box) in ONE MeshData, which
@@ -1032,4 +1035,92 @@ class EnvironmentMeshLibrary {
         outPowerLines.computeBounds()
         outBridges.computeBounds()
     }
+
+    /**
+     * Automatically places 3D trees, palms, and undergrowth shrubs wherever ESA Sentinel-2 (10 m)
+     * NDVI vegetation data indicates real greenery, while strictly avoiding roads, water, beaches,
+     * and building footprints.
+     */
+    fun populateSentinelVegetation(
+        map: MapData,
+        outProps: ArrayList<PropInstance>,
+        minX: Float,
+        maxX: Float,
+        minZ: Float,
+        maxZ: Float,
+        sampleVeg: (Float, Float) -> Float,
+        sampleBuilt: (Float, Float) -> Float
+    ) {
+        if (maxX <= minX || maxZ <= minZ) return
+        val tmp = FloatArray(2)
+        // Spatial hash of existing trees (7.5 m cells) so we don't double-place on OSM/park trees
+        val cellSize = 7.5f
+        val occupied = HashSet<Long>(outProps.size + 4096)
+        fun cellKey(x: Float, z: Float): Long {
+            val cx = kotlin.math.floor(x / cellSize).toLong()
+            val cz = kotlin.math.floor(z / cellSize).toLong()
+            return (cx shl 32) xor (cz and 0xFFFFFFFFL)
+        }
+        for (p in outProps) {
+            if (p.kind == PropKind.TREE || p.kind == PropKind.PALM_TREE) {
+                occupied.add(cellKey(p.pos.x, p.pos.z))
+            }
+        }
+
+        val x0 = max(-3000f, minX + 12f)
+        val x1 = min(3000f, maxX - 12f)
+        val z0 = max(-3000f, minZ + 12f)
+        val z1 = min(3000f, maxZ - 12f)
+        val step = 11.0f
+        var gx = x0
+        while (gx <= x1) {
+            var gz = z0
+            while (gz <= z1) {
+                val ix = kotlin.math.floor(gx / step).toInt()
+                val iz = kotlin.math.floor(gz / step).toInt()
+                var h = ix * 374761393 + iz * 668265263
+                h = (h xor (h ushr 13)) * 1274126177
+                val r0 = ((h ushr 0) and 0xFFFF) / 65535f
+                val r1 = ((h ushr 16) and 0xFFFF) / 65535f
+                val h2 = ((h xor 0x5bd1e995) * 0x27d4eb2d)
+                val r2 = ((h2 ushr 0) and 0xFFFF) / 65535f
+                val r3 = ((h2 ushr 16) and 0xFFFF) / 65535f
+
+                val wx = gx + (r0 - 0.5f) * 7.6f
+                val wz = gz + (r1 - 0.5f) * 7.6f
+                val veg = sampleVeg(wx, wz)
+                if (veg >= 0.34f) {
+                    val built = sampleBuilt(wx, wz)
+                    val prob = ((veg - 0.34f) / 0.44f).coerceIn(0.18f, 0.88f)
+                    if (built < 0.28f && r2 <= prob) {
+                        val key = cellKey(wx, wz)
+                        if (!occupied.contains(key) &&
+                            hypot(wx, wz) > 32f &&
+                            map.coastSignedDist(wx, wz) < -4.0f &&
+                            !map.inWater(wx, wz) &&
+                            !map.isOnRoad(wx, wz, 2.2f) &&
+                            !isInsideBuilding(map, wx, wz, 2.4f, tmp)
+                        ) {
+                            occupied.add(key)
+                            val ty = map.terrainY(wx, wz)
+                            val isPalm = (h and 3) == 0
+                            val kind = if (isPalm) PropKind.PALM_TREE else PropKind.TREE
+                            val scale = (0.85f + r3 * 0.48f) * (0.90f + veg * 0.22f)
+                            outProps.add(PropInstance(kind, V3(wx, ty, wz), r0 * TWO_PI_F, scale))
+                            if (veg >= 0.48f && r3 > 0.62f) {
+                                val sx = wx + (r1 - 0.5f) * 3.2f
+                                val sz = wz + (r0 - 0.5f) * 3.2f
+                                if (!map.isOnRoad(sx, sz, 1.4f) && !map.inWater(sx, sz) && !isInsideBuilding(map, sx, sz, 1.2f, tmp)) {
+                                    outProps.add(PropInstance(PropKind.SHRUB, V3(sx, map.terrainY(sx, sz), sz), r1 * TWO_PI_F, 0.85f + r2 * 0.45f))
+                                }
+                            }
+                        }
+                    }
+                }
+                gz += step
+            }
+            gx += step
+        }
+    }
+
 }

@@ -33,7 +33,7 @@ private val kLandmarkSpecs = listOf(
     // Core Heritage Axis (100% Google Maps verified coordinates)
     LandmarkSpec(11.55638, 104.92821, 0f, ::buildIndependenceMonument, 24f, 24f, true),
     LandmarkSpec(11.55635, 104.93010, 0f, ::buildSihanoukMemorial, 12f, 12f, true),
-    LandmarkSpec(11.55575, 104.92732, 0.08f, ::buildWatTemple, 16f, 22f, false),      // Wat Langka
+    LandmarkSpec(11.55538, 104.92672, 0.08f, ::buildWatTemple, 16f, 22f, false),      // Wat Langka
     LandmarkSpec(11.55935, 104.93244, 0.12f, ::buildWatTemple, 18f, 24f, false),      // Wat Botum
     LandmarkSpec(11.56332, 104.93118, 0.15f, ::buildRoyalPalace, 24f, 27f, false),    // Royal Palace
     LandmarkSpec(11.56546, 104.92929, 0.12f, ::buildNationalMuseum, 25f, 19f, false), // National Museum
@@ -1340,6 +1340,34 @@ class LandmarkLibrary {
                     }
                 }
                 if (!placed) continue
+            } else if (s.clearHalfX > 0f && s.clearHalfZ > 0f && !s.clearCircular && grp.name != "WatPhnom") {
+                fun footprintHitsRoad(cx: Float, cz: Float): Boolean {
+                    if (game.map.isOnRoad(cx, cz, 2.0f) || game.map.inWater(cx, cz)) return true
+                    val hx = s.clearHalfX * 0.72f
+                    val hz = s.clearHalfZ * 0.72f
+                    val cosY = kotlin.math.cos(s.yaw)
+                    val sinY = kotlin.math.sin(s.yaw)
+                    for (sx in floatArrayOf(-hx, hx)) {
+                        for (sz in floatArrayOf(-hz, hz)) {
+                            val px = cx + sx * cosY + sz * sinY
+                            val pz = cz - sx * sinY + sz * cosY
+                            if (game.map.isOnRoad(px, pz, 1.2f) || game.map.inWater(px, pz)) return true
+                        }
+                    }
+                    return false
+                }
+                if (footprintHitsRoad(wx, wz)) {
+                    outerBld@ for (rad in floatArrayOf(5f, 10f, 16f, 22f, 30f, 40f)) {
+                        for (a in 0 until 16) {
+                            val ang = a * 0.3926991f
+                            val tx = wx + kotlin.math.cos(ang) * rad
+                            val tz = wz + kotlin.math.sin(ang) * rad
+                            if (!footprintHitsRoad(tx, tz)) {
+                                wx = tx; wz = tz; break@outerBld
+                            }
+                        }
+                    }
+                }
             }
             instances.add(LandmarkInstance(grp, V3(wx, 0f, wz), s.yaw, s.lat, s.lon, s.clearHalfX, s.clearHalfZ, s.clearCircular))
         }

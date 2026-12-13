@@ -495,6 +495,15 @@ class PhnomPenhRenderer(
     private var uGroundSentTex = -1; private var uGroundSentRect = -1; private var uGroundHasSent = -1
     private var sentTex = 0
     private var sentRect = floatArrayOf(0f, 0f, 0f, 0f)   // minX, minZ, 1/width, 1/height of the Sentinel-2 texture (world metres)
+    private var sentVegGrid: ByteArray? = null
+    private var sentBuiltGrid: ByteArray? = null
+    private var sentGridW = 0
+    private var sentGridH = 0
+    private var sentMinX = 0f
+    private var sentMaxX = 0f
+    private var sentMinZ = 0f
+    private var sentMaxZ = 0f
+    private val grassTmp = FloatArray(2)
 
     private var uWaterMvp = -1; private var uWaterCam = -1; private var uWaterTime = -1
     private var uWaterFog = -1; private var uWaterFogColor = -1; private var uWaterPlayer = -1
@@ -942,6 +951,8 @@ class PhnomPenhRenderer(
     /** Optional ESA Sentinel-2 land-cover texture baked by tools/fetch_sentinel2.py; absent file = procedural ground only. */
     private fun loadSentinelLandCover() {
         sentTex = 0
+        sentVegGrid = null
+        sentBuiltGrid = null
         try {
             val meta = readAssetOrNull("tex/sentinel_landcover.json") ?: return
             val m = com.phnompenh.drive.engine.MiniJson.parse(String(meta, Charsets.UTF_8)) as? Map<*, *> ?: return
@@ -950,18 +961,69 @@ class PhnomPenhRenderer(
             val minZ = (m["minZ"] as? Number)?.toFloat() ?: return
             val maxZ = (m["maxZ"] as? Number)?.toFloat() ?: return
             if (maxX <= minX || maxZ <= minZ) return
-            val tex = loadTextureAsset("tex/sentinel_landcover.png", false)
+            val pngBytes = readAssetOrNull("tex/sentinel_landcover.png") ?: return
+            val tex = TextureLoader.loadTextureFromBytes(pngBytes, false)
             if (tex == 0) {
                 Log.w(TAG, "Sentinel-2: tex/sentinel_landcover.png could not be decoded, using procedural ground")
                 return
             }
             sentTex = tex
             sentRect = floatArrayOf(minX, minZ, 1f / (maxX - minX), 1f / (maxZ - minZ))
-            Log.i(TAG, "Sentinel-2 land cover loaded: x $minX..$maxX, z $minZ..$maxZ")
+            sentMinX = minX; sentMaxX = maxX; sentMinZ = minZ; sentMaxZ = maxZ
+
+            val opts = android.graphics.BitmapFactory.Options().apply {
+                inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+            }
+            val bmp = android.graphics.BitmapFactory.decodeByteArray(pngBytes, 0, pngBytes.size, opts)
+            if (bmp != null) {
+                val w = bmp.width
+                val h = bmp.height
+                val px = IntArray(w * h)
+                bmp.getPixels(px, 0, w, 0, 0, w, h)
+                bmp.recycle()
+                val veg = ByteArray(w * h)
+                val built = ByteArray(w * h)
+                for (i in px.indices) {
+                    val c = px[i]
+                    veg[i] = ((c ushr 16) and 0xFF).toByte()
+                    built[i] = ((c ushr 8) and 0xFF).toByte()
+                }
+                sentGridW = w
+                sentGridH = h
+                sentVegGrid = veg
+                sentBuiltGrid = built
+            }
+            Log.i(TAG, "Sentinel-2 land cover loaded: x $minX..$maxX, z $minZ..$maxZ, grid=${sentGridW}x${sentGridH}")
         } catch (t: Throwable) {
             sentTex = 0
+            sentVegGrid = null
+            sentBuiltGrid = null
             Log.w(TAG, "Sentinel-2 land cover skipped: ${t.javaClass.simpleName}: ${t.message}")
         }
+    }
+
+    private fun sampleSentinelVeg(x: Float, z: Float): Float {
+        val veg = sentVegGrid ?: return -1f
+        val w = sentGridW; val h = sentGridH
+        if (w <= 0 || h <= 0) return -1f
+        val u = (x - sentRect[0]) * sentRect[2]
+        val v = (z - sentRect[1]) * sentRect[3]
+        if (u < 0f || u > 1f || v < 0f || v > 1f) return 0f
+        val ix = min(w - 1, max(0, (u * w).toInt()))
+        val iz = min(h - 1, max(0, (v * h).toInt()))
+        return (veg[iz * w + ix].toInt() and 0xFF) / 255f
+    }
+
+    private fun sampleSentinelBuilt(x: Float, z: Float): Float {
+        val built = sentBuiltGrid ?: return 0f
+        val w = sentGridW; val h = sentGridH
+        if (w <= 0 || h <= 0) return 0f
+        val u = (x - sentRect[0]) * sentRect[2]
+        val v = (z - sentRect[1]) * sentRect[3]
+        if (u < 0f || u > 1f || v < 0f || v > 1f) return 0f
+        val ix = min(w - 1, max(0, (u * w).toInt()))
+        val iz = min(h - 1, max(0, (v * h).toInt()))
+        return (built[iz * w + ix].toInt() and 0xFF) / 255f
     }
 
     private fun loadTextureAsset(path: String, repeat: Boolean = false): Int {
@@ -1330,6 +1392,89 @@ class PhnomPenhRenderer(
         inputController.viewWidth = width
         inputController.viewHeight = height
         GLES30.glViewport(0, 0, width, height)
+    }
+
+    /**
+     * PUBG-style dense ground grass around the camera: deterministic world-grid patches using
+     * yard_grass.glb / grass GLBs, placed directly on real vegetated / off-road ground (never on
+     * asphalt, water, beaches, or inside buildings), with smooth distance fade and wind sway.
+     */
+    private fun drawDynamicPubgGrass(vp: M4, camFx: Float, camFz: Float) {
+        val gfx = graphicsSettings
+        val step = when (gfx.grassDensity) {
+            0 -> 5.2f
+            1 -> 3.8f
+            else -> 2.9f
+        }
+        val maxDist = when (gfx.grassDensity) {
+            0 -> 34f
+            1 -> 44f
+            else -> 54f
+        }
+        val maxDist2 = maxDist * maxDist
+        val hasGlb = glbGrass.isNotEmpty()
+        val lodGroup = if (!hasGlb) envLib.getProp(PropKind.GRASS_TUFT) else null
+
+        val minCx = kotlin.math.floor((game.camX - maxDist) / step).toInt()
+        val maxCx = kotlin.math.floor((game.camX + maxDist) / step).toInt()
+        val minCz = kotlin.math.floor((game.camZ - maxDist) / step).toInt()
+        val maxCz = kotlin.math.floor((game.camZ + maxDist) / step).toInt()
+
+        GLES30.glUniform1f(uPbrWindAmp, 0.055f)
+        val hasSent = sentVegGrid != null
+        for (cz in minCz..maxCz) {
+            for (cx in minCx..maxCx) {
+                var h = cx * 374761393 + cz * 668265263
+                h = (h xor (h ushr 13)) * 1274126177
+                val r0 = ((h ushr 0) and 0xFFFF) / 65535f
+                val r1 = ((h ushr 16) and 0xFFFF) / 65535f
+                val h2 = (h xor 0x5bd1e995) * 0x27d4eb2d
+                val r2 = ((h2 ushr 0) and 0xFFFF) / 65535f
+                val r3 = ((h2 ushr 16) and 0xFFFF) / 65535f
+
+                val gx = (cx + 0.15f + r0 * 0.70f) * step
+                val gz = (cz + 0.15f + r1 * 0.70f) * step
+                val dx = gx - game.camX
+                val dz = gz - game.camZ
+                val dist2 = dx * dx + dz * dz
+                if (dist2 > maxDist2) continue
+                if (dist2 > 16f && (dx * camFx + dz * camFz) < -2.5f) continue
+
+                if (game.map.coastSignedDist(gx, gz) >= -3.5f) continue
+                if (game.map.inWater(gx, gz)) continue
+                if (game.map.isOnRoad(gx, gz, 1.45f)) continue
+                if (envLib.isInsideBuilding(game.map, gx, gz, 1.1f, grassTmp)) continue
+
+                var vegBoost = 0.45f
+                if (hasSent) {
+                    val veg = sampleSentinelVeg(gx, gz)
+                    val built = sampleSentinelBuilt(gx, gz)
+                    if (veg < 0.18f && !(built < 0.42f && r2 > 0.34f)) continue
+                    vegBoost = max(0.35f, veg)
+                } else if (r2 < 0.22f) {
+                    continue
+                }
+
+                val dist = sqrt(dist2)
+                val fade = ((maxDist - dist) / 12f).coerceIn(0.15f, 1f)
+                val gy = game.map.terrainY(gx, gz)
+                val baseScale = (0.72f + r3 * 0.86f) * (0.85f + vegBoost * 0.35f) * fade
+                val yaw = r0 * 6.283185f
+                val gm = M4.translate(V3(gx, gy, gz)) * (M4.rotY(yaw) * M4.scale(baseScale, baseScale, baseScale))
+                if (hasGlb) {
+                    val gg = glbGrass[((h ushr 4) and 0x7FFFFFFF) % glbGrass.size]
+                    drawGlbModel(gg, gm, vp)
+                } else if (lodGroup != null) {
+                    val lodIdx = if (dist2 < 18f * 18f) 0 else if (dist2 < 34f * 34f) 1 else 2
+                    val gpu = propGpu[PropKind.GRASS_TUFT][lodIdx]
+                    if (gpu.indexCount > 0) {
+                        GLES30.glUniform1f(uPbrAlbedoMode, 0f)
+                        GLES30.glUniform1f(uPbrUsePaint, 0f)
+                        drawGpuMesh(gpu, gm, vp)
+                    }
+                }
+            }
+        }
     }
 
     override fun onDrawFrame(gl: GL10?) {
@@ -2484,6 +2629,14 @@ class PhnomPenhRenderer(
         val bridges = MeshData()
         envLib.populateFromMap(game.map, propInstances, powerLines, bridges)
         applyBakedOsmProps(readAssetOrNull("osm_props.json"))
+        if (sentVegGrid != null) {
+            val beforeProps = propInstances.size
+            envLib.populateSentinelVegetation(
+                game.map, propInstances, sentMinX, sentMaxX, sentMinZ, sentMaxZ,
+                ::sampleSentinelVeg, ::sampleSentinelBuilt
+            )
+            Log.i(TAG, "Sentinel-2 auto-placed ${propInstances.size - beforeProps} real vegetation trees/shrubs")
+        }
         envLib.buildPowerLinesFromProps(propInstances, powerLines, game.map)
         uploadGpuMesh(powerLines, powerLinesGpu)
         uploadGpuMesh(bridges, bridgesGpu)
@@ -2781,10 +2934,7 @@ class PhnomPenhRenderer(
         val grassMaxDist2 = grassMaxDist * grassMaxDist
         for (i in propInstances.indices) {
             val p = propInstances[i]
-            if (p.kind == PropKind.GRASS_TUFT) {
-                if (gfx.grassDensity == 0 && (i % 3 != 0)) continue
-                if (gfx.grassDensity == 1 && (i % 2 != 0)) continue
-            }
+            if (p.kind == PropKind.GRASS_TUFT) continue
             val dx = p.pos.x - game.camX; val dz = p.pos.z - game.camZ
             val dist2 = dx * dx + dz * dz
             if (dist2 > propMaxDist2) continue
@@ -2940,6 +3090,7 @@ class PhnomPenhRenderer(
                 GLES30.glUniform1f(uPbrAlbedoMode, 0f)
             }
         }
+        drawDynamicPubgGrass(vp, camFx, camFz)
         GLES30.glUniform1f(uPbrWindAmp, 0f)
         GLES30.glUniform1f(uPbrAlbedoMode, 0f)
 

@@ -523,35 +523,27 @@ void main() {
   vec3 col = mix(hor, top, pow(elev, 0.55));
 
   if (uHasSkyTex > 0.5) {
-    // Full equirectangular skybox (upper hemisphere + a few degrees below the horizon, 4096x1152).
-    // u = 0.5 - yaw/2pi, v = 0.5 - pitch/pi rescaled to the cropped height (0.5625 of the full sphere).
+    // 360 equirectangular skybox from free_-_skybox_rooftops_futuristic_city.glb (4096x1152 upper dome)
     float yaw = atan(ray.z, ray.x + 1e-6);
-    float uA = 0.5 - yaw / 6.2831853;           // wraps once, at yaw = +-pi
-    float uB = fract(uA + 0.5) - 0.5;           // wraps at the opposite side (yaw = 0)
+    float uSky = fract(0.5 - yaw / 6.2831853);
     float vv = clamp((0.5 - asin(clamp(ray.y, -0.15, 1.0)) / 3.14159265) / 0.5625, 0.002, 0.998);
-    vec2 pA = vec2(uA, vv);
-    vec2 pB = vec2(uB, vv);
-    vec2 dxA = dFdx(pA); vec2 dyA = dFdy(pA);
-    vec2 dxB = dFdx(pB); vec2 dyB = dFdy(pB);
-    // pick the u without a wrap jump so mip selection stays smooth (no seam line)
-    bool useA = (abs(dxA.x) + abs(dyA.x)) <= (abs(dxB.x) + abs(dyB.x));
-    vec3 pano = textureGrad(uSkyTex, useA ? pA : pB, useA ? dxA : dxB, useA ? dyA : dyB).rgb;
+    vec3 pano = textureLod(uSkyTex, vec2(uSky, vv), 0.0).rgb;
     vec3 panoLin = pow(max(pano, vec3(0.001)), vec3(2.2));
     col = mix(panoLin, panoLin * vec3(0.10, 0.14, 0.28), uNight * 0.92);
   }
 
-  // Aerial haze: blend the lowest sky into the scene fog so the horizon has no hard line against the ground
-  float haze = 1.0 - smoothstep(0.0, 0.14, ray.y);
-  col = mix(col, uFogColor, haze * 0.85);
+  // Aerial haze: blend only the lowest horizon band into scene fog
+  float haze = 1.0 - smoothstep(0.0, 0.07, ray.y);
+  col = mix(col, uFogColor, haze * 0.65);
 
   // Soft drifting cumulus layer (plane-projected, two fbm layers + a sun-offset sample for lit edges)
-  vec2 cuv = ray.xz / max(0.10, ray.y + 0.08);
-  vec2 wind = vec2(uTime * 0.020, uTime * 0.007);
-  float base = fbm(cuv * 0.30 + wind);
-  float det = fbm(cuv * 0.95 + wind * 1.7 + vec2(base * 0.8));
+  vec2 cuv = ray.xz / max(0.08, ray.y + 0.06);
+  vec2 wind = vec2(uTime * 0.022, uTime * 0.008);
+  float base = fbm(cuv * 0.28 + wind);
+  float det = fbm(cuv * 0.92 + wind * 1.7 + vec2(base * 0.8));
   float shape = base * 0.70 + det * 0.30;
-  float cloudDensity = smoothstep(0.50, 0.70, shape);
-  cloudDensity *= smoothstep(0.03, 0.24, ray.y);
+  float cloudDensity = smoothstep(0.41, 0.65, shape);
+  cloudDensity *= smoothstep(0.015, 0.14, ray.y);
 
   float sunAlign = max(dot(ray, sunN), 0.0);
   float shapeSun = fbm(cuv * 0.30 + wind + sunN.xz * 0.06) * 0.70 + det * 0.30;
