@@ -1941,8 +1941,8 @@ internal object WorldGeometryBuilder {
                     val ez0 = wz0 + rnz * eaveDist - uez * eaveDist
                     val ex1 = wx1 + rnx * eaveDist + uex * eaveDist
                     val ez1 = wz1 + rnz * eaveDist + uez * eaveDist
-                    faceC(ex0, ez0, ex1, ez1, eaveY - 0.14f, eaveY, rnx, rnz, 0f, kTrim, light * 0.88f, trimCol)
                     val rLt = (0.76f + 0.24f * max(0.18f, rnx * SUN_DIR.x + rnz * SUN_DIR.z + 0.35f * SUN_DIR.y)) * shadeBase
+                    faceC(ex0, ez0, ex1, ez1, eaveY - 0.14f, eaveY, rnx, rnz, 0f, kTrim, rLt * 0.88f, trimCol)
                     val rr = rLt * finalRoofCol.x; val rg = rLt * finalRoofCol.y; val rb = rLt * finalRoofCol.z
 
                     val rx0: Float; val rz0: Float; val rx1: Float; val rz1: Float
