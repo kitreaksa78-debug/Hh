@@ -3,73 +3,37 @@
     {
       "file": "models/plants_kit/tree-01-1.glb",
       "name": "PlantsKit Tree-01-1",
-      "bytes": 1563104,
+      "bytes": 504936,
       "class": "tree"
     },
     {
       "file": "models/plants_kit/tree-01-2.glb",
       "name": "PlantsKit Tree-01-2",
-      "bytes": 1563716,
-      "class": "tree"
-    },
-    {
-      "file": "models/plants_kit/tree-01-3.glb",
-      "name": "PlantsKit Tree-01-3",
-      "bytes": 1552700,
-      "class": "tree"
-    },
-    {
-      "file": "models/plants_kit/tree-01-4.glb",
-      "name": "PlantsKit Tree-01-4",
-      "bytes": 1551072,
+      "bytes": 505544,
       "class": "tree"
     },
     {
       "file": "models/plants_kit/tree-02-1.glb",
       "name": "PlantsKit Tree-02-1",
-      "bytes": 1932148,
+      "bytes": 616252,
       "class": "tree"
     },
     {
       "file": "models/plants_kit/tree-02-2.glb",
       "name": "PlantsKit Tree-02-2",
-      "bytes": 1932564,
-      "class": "tree"
-    },
-    {
-      "file": "models/plants_kit/tree-02-3.glb",
-      "name": "PlantsKit Tree-02-3",
-      "bytes": 1921968,
-      "class": "tree"
-    },
-    {
-      "file": "models/plants_kit/tree-02-4.glb",
-      "name": "PlantsKit Tree-02-4",
-      "bytes": 1920276,
+      "bytes": 616668,
       "class": "tree"
     },
     {
       "file": "models/plants_kit/tree-03-1.glb",
       "name": "PlantsKit Tree-03-1",
-      "bytes": 1888584,
+      "bytes": 603152,
       "class": "tree"
     },
     {
       "file": "models/plants_kit/tree-03-2.glb",
       "name": "PlantsKit Tree-03-2",
-      "bytes": 1889096,
-      "class": "tree"
-    },
-    {
-      "file": "models/plants_kit/tree-03-3.glb",
-      "name": "PlantsKit Tree-03-3",
-      "bytes": 1878368,
-      "class": "tree"
-    },
-    {
-      "file": "models/plants_kit/tree-03-4.glb",
-      "name": "PlantsKit Tree-03-4",
-      "bytes": 1876684,
+      "bytes": 603664,
       "class": "tree"
     }
   ],
@@ -77,109 +41,61 @@
     {
       "file": "models/plants_kit/hedge-01.glb",
       "name": "PlantsKit Hedge-01",
-      "bytes": 1802772,
+      "bytes": 600776,
       "class": "shrub"
     },
     {
       "file": "models/plants_kit/bush-01.glb",
       "name": "PlantsKit Bush-01",
-      "bytes": 1305348,
+      "bytes": 435832,
       "class": "shrub"
     },
     {
       "file": "models/plants_kit/bush-02.glb",
       "name": "PlantsKit Bush-02",
-      "bytes": 1305684,
-      "class": "shrub"
-    },
-    {
-      "file": "models/plants_kit/bush-03.glb",
-      "name": "PlantsKit Bush-03",
-      "bytes": 2830164,
+      "bytes": 436168,
       "class": "shrub"
     },
     {
       "file": "models/plants_kit/bush-04.glb",
       "name": "PlantsKit Bush-04",
-      "bytes": 1946892,
-      "class": "shrub"
-    },
-    {
-      "file": "models/plants_kit/bush-05.glb",
-      "name": "PlantsKit Bush-05",
-      "bytes": 1560088,
+      "bytes": 637948,
       "class": "shrub"
     },
     {
       "file": "models/plants_kit/clover-01.glb",
       "name": "PlantsKit Clover-01",
-      "bytes": 1281256,
-      "class": "grass"
-    },
-    {
-      "file": "models/plants_kit/clover-02.glb",
-      "name": "PlantsKit Clover-02",
-      "bytes": 668404,
+      "bytes": 301472,
       "class": "grass"
     },
     {
       "file": "models/plants_kit/clover-03.glb",
       "name": "PlantsKit Clover-03",
-      "bytes": 884192,
-      "class": "grass"
-    },
-    {
-      "file": "models/plants_kit/clover-04.glb",
-      "name": "PlantsKit Clover-04",
-      "bytes": 972804,
-      "class": "grass"
-    },
-    {
-      "file": "models/plants_kit/clover-05.glb",
-      "name": "PlantsKit Clover-05",
-      "bytes": 1129816,
+      "bytes": 144192,
       "class": "grass"
     },
     {
       "file": "models/plants_kit/grass-01.glb",
       "name": "PlantsKit Grass-01",
-      "bytes": 1834776,
+      "bytes": 201276,
       "class": "grass"
     },
     {
       "file": "models/plants_kit/grass-02.glb",
       "name": "PlantsKit Grass-02",
-      "bytes": 1834776,
-      "class": "grass"
-    },
-    {
-      "file": "models/plants_kit/grass-03.glb",
-      "name": "PlantsKit Grass-03",
-      "bytes": 1834772,
+      "bytes": 201268,
       "class": "grass"
     },
     {
       "file": "models/plants_kit/flowers-02.glb",
       "name": "PlantsKit Flowers-02",
-      "bytes": 3630788,
-      "class": "flower"
-    },
-    {
-      "file": "models/plants_kit/flowers-04.glb",
-      "name": "PlantsKit Flowers-04",
-      "bytes": 3630564,
+      "bytes": 862784,
       "class": "flower"
     },
     {
       "file": "models/plants_kit/flowers-01.glb",
       "name": "PlantsKit Flowers-01",
-      "bytes": 783360,
-      "class": "flower"
-    },
-    {
-      "file": "models/plants_kit/flowers-03.glb",
-      "name": "PlantsKit Flowers-03",
-      "bytes": 900988,
+      "bytes": 94336,
       "class": "flower"
     }
   ]

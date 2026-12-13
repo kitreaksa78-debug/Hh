@@ -27,6 +27,7 @@ uniform sampler2D uShadowTex;
 uniform sampler2D uAsphaltTex;
 uniform sampler2D uAsphaltNorm;
 uniform sampler2D uSurfTex;
+uniform sampler2D uBuildingPbrTex;
 uniform vec3 uCam; uniform vec3 uFogColor; uniform float uFog;
 uniform float uAlphaTest;
 uniform vec3 uDayColor;
@@ -114,6 +115,39 @@ void main() {
     vec3 macroSurf = texture(uSurfTex, vWorld.xz * 0.042 + vec2(vWorld.y * 0.06)).rgb;
     wallRough = mix(0.32, 0.72, surf.r) * (1.0 - winMask * 0.85);
     c *= mix(0.96, 1.04, surf.g) * mix(vec3(0.97), vec3(1.04), macroSurf);
+
+    // Real CC0 PBR Building Material Atlas (Plaster, Brick, Concrete, Roof Tiles)
+    if (vWorld.y > 0.35) {
+      vec2 qOff = vec2(0.0, 0.0);
+      float pbrBlend = 0.0;
+      vec2 pbrCoord = detailCoord;
+      if (abs(N.y) > 0.22 && abs(N.y) < 0.96 && vWorld.y > 2.4) {
+        // Sloped / pitched Khmer roofs -> Roof Tiles quadrant (0.5, 0.5)
+        qOff = vec2(0.5, 0.5);
+        pbrCoord = vWorld.xz * 0.34;
+        pbrBlend = 0.74;
+      } else if (abs(N.y) >= 0.96 && vWorld.y > 2.4) {
+        // Flat rooftop concrete slab -> Concrete quadrant (0.0, 0.5)
+        qOff = vec2(0.0, 0.5);
+        pbrCoord = vWorld.xz * 0.24;
+        pbrBlend = 0.66;
+      } else if (abs(N.y) <= 0.60) {
+        // Building walls: choose Plaster (0,0), Brick (0.5,0), or Concrete (0,0.5)
+        float wallOnlyMat = 1.0 - smoothstep(0.20, 0.45, winMask);
+        float matPick = fract(sin(dot(floor(vTint * 19.0), vec2(12.9898, 78.233))) * 43758.5453);
+        qOff = (matPick < 0.48) ? vec2(0.0, 0.0) : ((matPick < 0.78) ? vec2(0.5, 0.0) : vec2(0.0, 0.5));
+        pbrCoord = vec2(vWorld.x + vWorld.z, vWorld.y) * 0.28;
+        pbrBlend = 0.64 * wallOnlyMat;
+      }
+      if (pbrBlend > 0.01) {
+        vec2 qUV = qOff + 0.015 + fract(pbrCoord) * 0.47;
+        vec3 pbrTexCol = texture(uBuildingPbrTex, qUV).rgb;
+        float pbrLum = dot(pbrTexCol, vec3(0.299, 0.587, 0.114));
+        vec3 pbrMod = pbrTexCol * mix(1.12, 1.32, clamp(1.0 - pbrLum, 0.0, 1.0));
+        c = mix(c, c * pbrMod, pbrBlend);
+        wallRough = mix(wallRough, clamp(1.15 - pbrLum * 0.75, 0.28, 0.92), pbrBlend);
+      }
+    }
 
     // Architectural floor trim bands, under-ledge AO, and vertical pilasters on building walls
     if (abs(N.y) <= 0.60 && vWorld.y > 0.35) {

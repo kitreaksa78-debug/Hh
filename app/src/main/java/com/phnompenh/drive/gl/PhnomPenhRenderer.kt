@@ -440,7 +440,7 @@ class PhnomPenhRenderer(
     private var uTexFog = -1; private var uTexFogColor = -1; private var uTexAlpha = -1
     private var uTexDay = -1; private var uTexNight = -1; private var uTexLightVP = -1
     private var uTexShadowTex = -1; private var uTexAsphalt = -1; private var uTexAsphaltNorm = -1
-    private var uTexSurfTex = -1
+    private var uTexSurfTex = -1; private var uTexBuildingPbr = -1
 
     private var uGroundMvp = -1; private var uGroundCam = -1; private var uGroundFog = -1
     private var uGroundFogColor = -1; private var uGroundGrass = -1
@@ -1044,6 +1044,7 @@ class PhnomPenhRenderer(
         uTexAsphalt = GLES30.glGetUniformLocation(texProg, "uAsphaltTex")
         uTexAsphaltNorm = GLES30.glGetUniformLocation(texProg, "uAsphaltNorm")
         uTexSurfTex = GLES30.glGetUniformLocation(texProg, "uSurfTex")
+        uTexBuildingPbr = GLES30.glGetUniformLocation(texProg, "uBuildingPbrTex")
 
         uGroundMvp = GLES30.glGetUniformLocation(groundProg, "uMVP")
         uGroundGrass = GLES30.glGetUniformLocation(groundProg, "uGrassTex")
@@ -1101,6 +1102,7 @@ class PhnomPenhRenderer(
         monumentTex = loadTextureAsset("tex/monument_stone_albedo.png", true)
         cambodianFlagTex = loadTextureAsset("tex/cambodian_flag.png", true)
         glassFacadeTex = loadTextureAsset("tex/glass_facade_albedo.png", true)
+        buildingPbrTex = loadTextureAsset("tex/pbr_building_atlas.png", true)
         val bufs = IntArray(6)
         GLES30.glGenBuffers(6, bufs, 0)
         groundVbo = bufs[0]
@@ -1456,6 +1458,9 @@ class PhnomPenhRenderer(
         GLES30.glActiveTexture(GLES30.GL_TEXTURE5)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, pbrSurfTex)
         GLES30.glUniform1i(uTexSurfTex, 5)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE6)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (buildingPbrTex != 0) buildingPbrTex else pbrSurfTex)
+        GLES30.glUniform1i(uTexBuildingPbr, 6)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
 
         GLES30.glUniform1f(uTexAlpha, 0f)

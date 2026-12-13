@@ -53,7 +53,9 @@ class Building(
     @JvmField var roofShape: String = "",
     @JvmField var roofHeight: Float = -1f,
     @JvmField var roofColorRgb: Int = -1,
-    @JvmField var wallColorRgb: Int = -1
+    @JvmField var wallColorRgb: Int = -1,
+    @JvmField var wallMat: String = "",
+    @JvmField var roofMat: String = ""
 )
 
 class WaterPoly(
@@ -982,6 +984,8 @@ class MapData {
                 b.roofHeight = rec.optDouble(2, -1.0).toFloat()
                 b.roofColorRgb = rec.optInt(3, -1)
                 b.wallColorRgb = rec.optInt(4, -1)
+                b.wallMat = rec.optString(5, "")
+                b.roofMat = rec.optString(6, "")
             }
         } catch (_: Throwable) {
         }

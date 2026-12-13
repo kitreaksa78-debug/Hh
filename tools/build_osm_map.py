@@ -382,8 +382,25 @@ class OsmMapBuilder:
                 r_h = -1.0
             r_col = parse_color(tags.get("roof:colour"))
             w_col = parse_color(tags.get("building:colour"))
-            if r_shape or r_h > 0 or r_col >= 0 or w_col >= 0:
-                self.roofs_meta.append([b_idx, r_shape, round(r_h, 2), r_col, w_col])
+            w_mat_raw = str(tags.get("building:material") or "").strip().lower()
+            r_mat_raw = str(tags.get("roof:material") or "").strip().lower()
+            w_mat = (
+                "glass" if "glass" in w_mat_raw else
+                "brick" if "brick" in w_mat_raw else
+                "concrete" if ("concrete" in w_mat_raw or "cement" in w_mat_raw) else
+                "plaster" if ("plaster" in w_mat_raw or "stucco" in w_mat_raw) else
+                "wood" if "wood" in w_mat_raw else
+                "metal" if "metal" in w_mat_raw else
+                "stone" if "stone" in w_mat_raw else ""
+            )
+            r_mat = (
+                "tile" if "tile" in r_mat_raw else
+                "metal" if ("metal" in r_mat_raw or "zinc" in r_mat_raw or "tin" in r_mat_raw) else
+                "concrete" if "concrete" in r_mat_raw else
+                "slate" if "slate" in r_mat_raw else ""
+            )
+            if r_shape or r_h > 0 or r_col >= 0 or w_col >= 0 or w_mat or r_mat:
+                self.roofs_meta.append([b_idx, r_shape, round(r_h, 2), r_col, w_col, w_mat, r_mat])
 
     def write_outputs(self):
         print(

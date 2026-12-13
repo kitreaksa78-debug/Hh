@@ -1362,6 +1362,7 @@ internal object WorldGeometryBuilder {
             val isIndustrial = b.kind == BuildingKind.INDUSTRIAL
             val archStyle = ((bh ushr 3) % 6L).toInt()
             val tile = when {
+                b.wallMat == "glass" -> if (isHighRise || (bh and 1L) == 0L) 2 else 6
                 isTemple -> 5
                 isIndustrial -> 7
                 isHighRise -> when (((bh ushr 2) % 3L).toInt()) {
@@ -1507,6 +1508,12 @@ internal object WorldGeometryBuilder {
             val finalRoofCol = if (b.roofColorRgb >= 0) {
                 V3(((b.roofColorRgb ushr 16) and 0xFF) / 255f, ((b.roofColorRgb ushr 8) and 0xFF) / 255f, (b.roofColorRgb and 0xFF) / 255f)
             } else roofCol
+            val effectivePitchedRoofTile = when (b.roofMat) {
+                "tile", "slate" -> kRoofTile
+                "metal" -> kRoofZinc
+                "concrete" -> if (osmPitchedRoof) effectivePitchedRoofTile else kRoofFlat
+                else -> effectivePitchedRoofTile
+            }
             val goldCol = V3(1.0f, 0.84f, 0.28f)
 
             fun faceC(
@@ -1891,7 +1898,7 @@ internal object WorldGeometryBuilder {
             }
 
             if (hasPitchedRoof) {
-                tileUV(pitchedRoofTile)
+                tileUV(effectivePitchedRoofTile)
                 val ru0 = uvTmp[0]; val rv0 = uvTmp[1]; val ru1 = uvTmp[2]; val rv1 = uvTmp[3]
                 val spanX = max(1f, maxBx - minBx)
                 val spanZ = max(1f, maxBz - minBz)
