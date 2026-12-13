@@ -24,8 +24,14 @@ object GlbKind {
     const val SIGN = 116
     const val TRAFFIC_LIGHT = 117
     const val STALL = 118
+    const val MOD_WALL = 120
+    const val MOD_WINDOW = 121
+    const val MOD_ROOF = 122
+    const val MOD_DOOR = 123
+    const val MOD_DETAIL = 124
     fun isBuilding(k: Int): Boolean = k in BUILDING..SHOP
     fun isProp(k: Int): Boolean = k in BENCH..STALL
+    fun isModular(k: Int): Boolean = k in MOD_WALL..MOD_DETAIL
 }
 
 /**
@@ -315,6 +321,11 @@ object GlbLibraryBuilder {
                                 pt.contains("bench") -> GlbKind.BENCH
                                 pt.any { it in setOf("bush", "shrub") } -> GlbKind.SHRUB
                                 pt.any { it in setOf("flower", "petal") } -> GlbKind.FLOWER
+                                pt.contains("modular") && pt.contains("wall") -> GlbKind.MOD_WALL
+                                pt.contains("modular") && pt.contains("window") -> GlbKind.MOD_WINDOW
+                                pt.contains("modular") && pt.contains("roof") -> GlbKind.MOD_ROOF
+                                pt.contains("modular") && pt.contains("door") -> GlbKind.MOD_DOOR
+                                pt.contains("modular") && pt.contains("detail") -> GlbKind.MOD_DETAIL
                                 pt.any { it in setOf("stall", "kiosk", "mart", "market", "booth", "shop", "store", "stand", "minimart") } -> GlbKind.STALL
                                 pt.any { it in setOf("fence", "railing", "gate", "wall", "barrier", "guardrail") } -> GlbKind.FENCE
                                 pt.any { it in setOf("rock", "stone", "boulder", "pebble") } -> GlbKind.ROCK
@@ -470,7 +481,9 @@ object GlbLibraryBuilder {
         val bz0 = min(cz0, cz1); val bz1 = max(cz0, cz1)
 
         val isBld = GlbKind.isBuilding(kind)
+        val isModular = GlbKind.isModular(kind)
         val scale: Float = when {
+            isModular -> 1.0f
             isVehicle -> {
                 val ext = bz1 - bz0
                 if (ext < 1e-5f) return null
@@ -499,15 +512,15 @@ object GlbLibraryBuilder {
         val scaleY = scale
         val scaleZ = if (isBld) 1f / max(1e-4f, bz1 - bz0) else scale
 
-        var ox = -(bx0 + bx1) * 0.5f
-        var oz = -(bz0 + bz1) * 0.5f
+        var ox = if (isModular) 0f else -(bx0 + bx1) * 0.5f
+        var oz = if (isModular) 0f else -(bz0 + bz1) * 0.5f
         val isPlant = kind == GlbKind.TREE || kind == GlbKind.PALM
         if (isPlant && bx0 <= 0f && bx1 >= 0f && bz0 <= 0f && bz1 >= 0f) {
             // Plant models normally have the trunk on the origin; keep it there.
             ox = 0f
             oz = 0f
         }
-        val oy = -bmin[1]
+        val oy = if (isModular) 0f else -bmin[1]
 
         val groups = LinkedHashMap<String, MeshData>()
         val keys = HashMap<String, PartKey>()

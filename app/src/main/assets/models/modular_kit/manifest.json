@@ -1,0 +1,304 @@
+{
+  "props": [
+    {
+      "file": "models/modular_kit/wall_01.glb",
+      "name": "Wall 01",
+      "class": "modular_wall",
+      "bytes": 67020
+    },
+    {
+      "file": "models/modular_kit/wall_02.glb",
+      "name": "Wall 02",
+      "class": "modular_wall",
+      "bytes": 71960
+    },
+    {
+      "file": "models/modular_kit/wall_03.glb",
+      "name": "Wall 03",
+      "class": "modular_wall",
+      "bytes": 132552
+    },
+    {
+      "file": "models/modular_kit/wall_04.glb",
+      "name": "Wall 04",
+      "class": "modular_wall",
+      "bytes": 78928
+    },
+    {
+      "file": "models/modular_kit/wall_05.glb",
+      "name": "Wall 05",
+      "class": "modular_wall",
+      "bytes": 74408
+    },
+    {
+      "file": "models/modular_kit/wall_06.glb",
+      "name": "Wall 06",
+      "class": "modular_wall",
+      "bytes": 92236
+    },
+    {
+      "file": "models/modular_kit/wall_07.glb",
+      "name": "Wall 07",
+      "class": "modular_wall",
+      "bytes": 108032
+    },
+    {
+      "file": "models/modular_kit/wall_08.glb",
+      "name": "Wall 08",
+      "class": "modular_wall",
+      "bytes": 168428
+    },
+    {
+      "file": "models/modular_kit/wall_09.glb",
+      "name": "Wall 09",
+      "class": "modular_wall",
+      "bytes": 175872
+    },
+    {
+      "file": "models/modular_kit/wall_10.glb",
+      "name": "Wall 10",
+      "class": "modular_wall",
+      "bytes": 67676
+    },
+    {
+      "file": "models/modular_kit/glass_window_01.glb",
+      "name": "Glass Window 01",
+      "class": "modular_window",
+      "bytes": 7524
+    },
+    {
+      "file": "models/modular_kit/glass_window_02.glb",
+      "name": "Glass Window 02",
+      "class": "modular_window",
+      "bytes": 6560
+    },
+    {
+      "file": "models/modular_kit/glass_window_03.glb",
+      "name": "Glass Window 03",
+      "class": "modular_window",
+      "bytes": 6572
+    },
+    {
+      "file": "models/modular_kit/glass_window_04.glb",
+      "name": "Glass Window 04",
+      "class": "modular_window",
+      "bytes": 70700
+    },
+    {
+      "file": "models/modular_kit/glass_window_05.glb",
+      "name": "Glass Window 05",
+      "class": "modular_window",
+      "bytes": 173068
+    },
+    {
+      "file": "models/modular_kit/glass_window_06.glb",
+      "name": "Glass Window 06",
+      "class": "modular_window",
+      "bytes": 9348
+    },
+    {
+      "file": "models/modular_kit/glass_window_07.glb",
+      "name": "Glass Window 07",
+      "class": "modular_window",
+      "bytes": 6556
+    },
+    {
+      "file": "models/modular_kit/glass_window_08.glb",
+      "name": "Glass Window 08",
+      "class": "modular_window",
+      "bytes": 6568
+    },
+    {
+      "file": "models/modular_kit/glass_window_09.glb",
+      "name": "Glass Window 09",
+      "class": "modular_window",
+      "bytes": 70696
+    },
+    {
+      "file": "models/modular_kit/glass_window_10.glb",
+      "name": "Glass Window 10",
+      "class": "modular_window",
+      "bytes": 173064
+    },
+    {
+      "file": "models/modular_kit/roof_01.glb",
+      "name": "Roof 01",
+      "class": "modular_roof",
+      "bytes": 122336
+    },
+    {
+      "file": "models/modular_kit/roof_02.glb",
+      "name": "Roof 02",
+      "class": "modular_roof",
+      "bytes": 9800
+    },
+    {
+      "file": "models/modular_kit/roof_03.glb",
+      "name": "Roof 03",
+      "class": "modular_roof",
+      "bytes": 6524
+    },
+    {
+      "file": "models/modular_kit/roof_04.glb",
+      "name": "Roof 04",
+      "class": "modular_roof",
+      "bytes": 72268
+    },
+    {
+      "file": "models/modular_kit/roof_05.glb",
+      "name": "Roof 05",
+      "class": "modular_roof",
+      "bytes": 6620
+    },
+    {
+      "file": "models/modular_kit/roof_06.glb",
+      "name": "Roof 06",
+      "class": "modular_roof",
+      "bytes": 118424
+    },
+    {
+      "file": "models/modular_kit/roof_07.glb",
+      "name": "Roof 07",
+      "class": "modular_roof",
+      "bytes": 8876
+    },
+    {
+      "file": "models/modular_kit/roof_08.glb",
+      "name": "Roof 08",
+      "class": "modular_roof",
+      "bytes": 6560
+    },
+    {
+      "file": "models/modular_kit/roof_09.glb",
+      "name": "Roof 09",
+      "class": "modular_roof",
+      "bytes": 72272
+    },
+    {
+      "file": "models/modular_kit/roof_10.glb",
+      "name": "Roof 10",
+      "class": "modular_roof",
+      "bytes": 5584
+    },
+    {
+      "file": "models/modular_kit/door_01.glb",
+      "name": "Door 01",
+      "class": "modular_door",
+      "bytes": 8372
+    },
+    {
+      "file": "models/modular_kit/door_02.glb",
+      "name": "Door 02",
+      "class": "modular_door",
+      "bytes": 174884
+    },
+    {
+      "file": "models/modular_kit/door_03.glb",
+      "name": "Door 03",
+      "class": "modular_door",
+      "bytes": 73500
+    },
+    {
+      "file": "models/modular_kit/door_04.glb",
+      "name": "Door 04",
+      "class": "modular_door",
+      "bytes": 74656
+    },
+    {
+      "file": "models/modular_kit/door_05.glb",
+      "name": "Door 05",
+      "class": "modular_door",
+      "bytes": 5668
+    },
+    {
+      "file": "models/modular_kit/door_06.glb",
+      "name": "Door 06",
+      "class": "modular_door",
+      "bytes": 8340
+    },
+    {
+      "file": "models/modular_kit/door_07.glb",
+      "name": "Door 07",
+      "class": "modular_door",
+      "bytes": 174892
+    },
+    {
+      "file": "models/modular_kit/door_08.glb",
+      "name": "Door 08",
+      "class": "modular_door",
+      "bytes": 73500
+    },
+    {
+      "file": "models/modular_kit/door_09.glb",
+      "name": "Door 09",
+      "class": "modular_door",
+      "bytes": 74656
+    },
+    {
+      "file": "models/modular_kit/door_10.glb",
+      "name": "Door 10",
+      "class": "modular_door",
+      "bytes": 5632
+    },
+    {
+      "file": "models/modular_kit/detail_01.glb",
+      "name": "Detail 01",
+      "class": "modular_detail",
+      "bytes": 66716
+    },
+    {
+      "file": "models/modular_kit/detail_02.glb",
+      "name": "Detail 02",
+      "class": "modular_detail",
+      "bytes": 3876
+    },
+    {
+      "file": "models/modular_kit/detail_03.glb",
+      "name": "Detail 03",
+      "class": "modular_detail",
+      "bytes": 74408
+    },
+    {
+      "file": "models/modular_kit/detail_04.glb",
+      "name": "Detail 04",
+      "class": "modular_detail",
+      "bytes": 102660
+    },
+    {
+      "file": "models/modular_kit/detail_05.glb",
+      "name": "Detail 05",
+      "class": "modular_detail",
+      "bytes": 93104
+    },
+    {
+      "file": "models/modular_kit/detail_06.glb",
+      "name": "Detail 06",
+      "class": "modular_detail",
+      "bytes": 65896
+    },
+    {
+      "file": "models/modular_kit/detail_07.glb",
+      "name": "Detail 07",
+      "class": "modular_detail",
+      "bytes": 12080
+    },
+    {
+      "file": "models/modular_kit/detail_08.glb",
+      "name": "Detail 08",
+      "class": "modular_detail",
+      "bytes": 68032
+    },
+    {
+      "file": "models/modular_kit/detail_09.glb",
+      "name": "Detail 09",
+      "class": "modular_detail",
+      "bytes": 103416
+    },
+    {
+      "file": "models/modular_kit/detail_10.glb",
+      "name": "Detail 10",
+      "class": "modular_detail",
+      "bytes": 93140
+    }
+  ]
+}

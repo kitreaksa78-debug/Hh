@@ -568,6 +568,12 @@ class PhnomPenhRenderer(
     private val glbSigns = ArrayList<GlbGpuModel>()
     private val glbTrafficLights = ArrayList<GlbGpuModel>()
     private val glbBoats = ArrayList<GlbGpuModel>()
+    private val glbModWalls = ArrayList<GlbGpuModel>()
+    private val glbModWindows = ArrayList<GlbGpuModel>()
+    private val glbModRoofs = ArrayList<GlbGpuModel>()
+    private val glbModDoors = ArrayList<GlbGpuModel>()
+    private val glbModDetails = ArrayList<GlbGpuModel>()
+    private val seenModBlds = HashSet<Int>(128)
     private val vehDynTmp = FloatArray(3)
     private class GlbBuildingPlacement(
         val modelIdx: Int,
@@ -1088,7 +1094,7 @@ class PhnomPenhRenderer(
         envPopulated = false
         propInstances.clear()
         vehGpu.clear()
-        glbPeople.clear(); glbPeopleSrc.clear(); glbTrees.clear(); glbPalms.clear(); glbBenches.clear(); glbLamps.clear(); glbParkProps.clear(); glbShrubs.clear(); glbGrass.clear(); glbFlowers.clear(); glbRocks.clear(); glbFences.clear(); glbStalls.clear(); glbSigns.clear(); glbTrafficLights.clear(); glbBoats.clear()
+        glbPeople.clear(); glbPeopleSrc.clear(); glbTrees.clear(); glbPalms.clear(); glbBenches.clear(); glbLamps.clear(); glbParkProps.clear(); glbShrubs.clear(); glbGrass.clear(); glbFlowers.clear(); glbRocks.clear(); glbFences.clear(); glbStalls.clear(); glbSigns.clear(); glbTrafficLights.clear(); glbBoats.clear(); glbModWalls.clear(); glbModWindows.clear(); glbModRoofs.clear(); glbModDoors.clear(); glbModDetails.clear()
         glbBuildings.clear(); glbHouseIds.clear(); glbShopIds.clear(); glbTowerIds.clear(); glbBuildingPlacements.clear()
         for (l in glbVehicles) l.clear()
         glbVehicleTotal = 0
@@ -1399,7 +1405,180 @@ class PhnomPenhRenderer(
      * yard_grass.glb / grass GLBs, placed directly on real vegetated / off-road ground (never on
      * asphalt, water, beaches, or inside buildings), with smooth distance fade and wind sway.
      */
+    /**
+     * Assembles 3D modular building parts (walls, windows, doors/shopfronts, balconies, and Khmer/modern roofs)
+     * directly onto real OSM building footprints & heights, guided by Sentinel-2 satellite built-up/greenery data.
+     */
+    private fun drawModularBuildings(vp: M4, camFx: Float, camFz: Float) {
+        if (glbModWalls.isEmpty() || glbModWindows.isEmpty() || glbModRoofs.isEmpty() || glbModDoors.isEmpty()) return
+        val map = game.map
+        val maxDist = when (graphicsSettings.viewDistance) {
+            0 -> 58f
+            1 -> 74f
+            else -> 92f
+        }
+        val maxDist2 = maxDist * maxDist
+        seenModBlds.clear()
+        var drawnParts = 0
+        val maxParts = when (graphicsSettings.viewDistance) {
+            0 -> 220
+            1 -> 340
+            else -> 460
+        }
+        GLES30.glUniform1f(uPbrWindAmp, 0f)
+        GLES30.glUniform1f(uPbrUsePaint, 0f)
+
+        map.grid.query(game.camX, game.camZ, maxDist) { bi ->
+            if (drawnParts >= maxParts || !seenModBlds.add(bi)) return@query
+            val b = map.buildings[bi]
+            val n = b.ptCount
+            if (n < 3) return@query
+
+            var cx = 0f; var cz = 0f
+            var minX = Float.POSITIVE_INFINITY; var maxX = Float.NEGATIVE_INFINITY
+            var minZ = Float.POSITIVE_INFINITY; var maxZ = Float.NEGATIVE_INFINITY
+            for (k in 0 until n) {
+                val x = map.buildPtsX[b.firstPt + k]
+                val z = map.buildPtsZ[b.firstPt + k]
+                cx += x; cz += z
+                if (x < minX) minX = x; if (x > maxX) maxX = x
+                if (z < minZ) minZ = z; if (z > maxZ) maxZ = z
+            }
+            cx /= n; cz /= n
+            val dxC = cx - game.camX; val dzC = cz - game.camZ
+            val dist2 = dxC * dxC + dzC * dzC
+            if (dist2 > maxDist2) return@query
+            if (dist2 > 36f * 36f && (dxC * camFx + dzC * camFz) < -24f) return@query
+
+            val spanX = maxX - minX
+            val spanZ = maxZ - minZ
+            if (spanX < 3.4f || spanZ < 3.4f) return@query
+
+            // Compute signed area to get outward edge normals consistently
+            var area2 = 0f
+            var longestLen = 0f
+            var longestIdx = 0
+            var frontAngle = 0f
+            for (k in 0 until n) {
+                val i0 = b.firstPt + k
+                val i1 = b.firstPt + ((k + 1) % n)
+                val ax = map.buildPtsX[i0]; val az = map.buildPtsZ[i0]
+                val bx = map.buildPtsX[i1]; val bz = map.buildPtsZ[i1]
+                area2 += ax * bz - bx * az
+                val el = hypot(bx - ax, bz - az)
+                if (el > longestLen) {
+                    longestLen = el
+                    longestIdx = k
+                    frontAngle = kotlin.math.atan2(bx - ax, bz - az)
+                }
+            }
+            if (kotlin.math.abs(area2) < 12f) return@query
+            val ccw = area2 > 0f
+
+            // Classify style using OSM height/kind + Sentinel-2 satellite built-up/greenery
+            val satVeg = if (sentVegGrid != null) sampleSentinelVeg(cx, cz) else 0.25f
+            val satBuilt = if (sentBuiltGrid != null) sampleSentinelBuilt(cx, cz) else 0.45f
+            val isTower = b.height >= 15.5f || (b.kind == com.phnompenh.drive.engine.BuildingKind.COMMERCIAL && satBuilt >= 0.48f && b.height >= 10f)
+            val isShophouse = !isTower && (b.height >= 6.8f || b.kind == com.phnompenh.drive.engine.BuildingKind.APARTMENT || b.kind == com.phnompenh.drive.engine.BuildingKind.COMMERCIAL)
+            val isVilla = !isTower && !isShophouse
+
+            val floors = kotlin.math.round(b.height / 3.2f).toInt().coerceIn(1, 10)
+            val floorScaleY = (b.height / floors) / 3.2f
+            val baseTy = map.terrainY(cx, cz)
+
+            var h = bi * 73856093 xor 19349663
+            h = (h xor (h ushr 13)) * 1274126177
+            val wallStyle = when {
+                isTower -> intArrayOf(2, 5, 9)[(h and 0x7FFF) % 3]
+                isShophouse -> intArrayOf(0, 1, 6)[(h and 0x7FFF) % 3]
+                else -> intArrayOf(0, 3, 4, 6, 7)[(h and 0x7FFF) % 5]
+            } % glbModWalls.size
+            val winStyle = when {
+                isTower -> intArrayOf(0, 3, 4, 5, 8, 9)[((h ushr 4) and 0x7FFF) % 6]
+                isShophouse -> intArrayOf(3, 4, 8, 9)[((h ushr 4) and 0x7FFF) % 4]
+                else -> intArrayOf(3, 5, 8)[((h ushr 4) and 0x7FFF) % 3]
+            } % glbModWindows.size
+            val doorStyle = when {
+                isTower -> intArrayOf(0, 2, 5, 7)[((h ushr 8) and 0x7FFF) % 4]
+                isShophouse -> intArrayOf(2, 3, 7, 8)[((h ushr 8) and 0x7FFF) % 4]
+                else -> intArrayOf(1, 4, 6)[((h ushr 8) and 0x7FFF) % 3]
+            } % glbModDoors.size
+            val roofStyle = when {
+                isTower -> intArrayOf(2, 7, 9)[((h ushr 12) and 0x7FFF) % 3]
+                isShophouse -> intArrayOf(3, 4, 8)[((h ushr 12) and 0x7FFF) % 3]
+                else -> intArrayOf(0, 1, 5, 6)[((h ushr 12) and 0x7FFF) % 4]
+            } % glbModRoofs.size
+
+            // Assemble 3D walls, windows, shopfront/villa doors, and balconies on visible building edges
+            for (k in 0 until n) {
+                if (drawnParts >= maxParts) break
+                val i0 = b.firstPt + k
+                val i1 = b.firstPt + ((k + 1) % n)
+                val ax = map.buildPtsX[i0]; val az = map.buildPtsZ[i0]
+                val bx = map.buildPtsX[i1]; val bz = map.buildPtsZ[i1]
+                val ex = bx - ax; val ez = bz - az
+                val edgeLen = hypot(ex, ez)
+                if (edgeLen < 2.2f) continue
+
+                val mx = (ax + bx) * 0.5f
+                val mz = (az + bz) * 0.5f
+                val nx = if (ccw) ez / edgeLen else -ez / edgeLen
+                val nz = if (ccw) -ex / edgeLen else ex / edgeLen
+                // Backface cull: skip walls facing completely away from the camera
+                if ((game.camX - mx) * nx + (game.camZ - mz) * nz < -1.5f) continue
+
+                val yaw = kotlin.math.atan2(nx, nz)
+                val bays = kotlin.math.round(edgeLen / 4.0f).toInt().coerceIn(1, 7)
+                val bayScaleX = edgeLen / (bays * 4.0f)
+                val isFront = (k == longestIdx)
+
+                for (fl in 0 until floors) {
+                    if (drawnParts >= maxParts) break
+                    val fy = baseTy + fl * 3.2f * floorScaleY
+                    for (by in 0 until bays) {
+                        if (drawnParts >= maxParts) break
+                        val t = (by + 0.5f) / bays
+                        val px = lerpf(ax, bx, t) + nx * 0.14f
+                        val pz = lerpf(az, bz, t) + nz * 0.14f
+                        val isDoorBay = (fl == 0 && isFront && by == bays / 2)
+                        val isWinBay = !isDoorBay && ((fl > 0 && ((by + fl) % 2 == 0 || isTower)) || (fl == 0 && bays >= 2 && by != 0))
+                        val model = when {
+                            isDoorBay -> glbModDoors[doorStyle]
+                            isWinBay -> glbModWindows[winStyle]
+                            else -> glbModWalls[wallStyle]
+                        }
+                        val mm = M4.translate(V3(px, fy, pz)) * (M4.rotY(yaw) * M4.scale(bayScaleX, floorScaleY, 1f))
+                        drawGlbModel(model, mm, vp)
+                        drawnParts++
+
+                        // Add projecting balcony on shophouse/apartment front window bays (upper floors)
+                        if (isShophouse && fl > 0 && isFront && isWinBay && glbModDetails.isNotEmpty() && dist2 < 52f * 52f) {
+                            val balcIdx = intArrayOf(0, 4, 8)[fl % 3] % glbModDetails.size
+                            val bxPos = px + nx * 0.65f
+                            val bzPos = pz + nz * 0.65f
+                            val bm = M4.translate(V3(bxPos, fy, bzPos)) * (M4.rotY(yaw) * M4.scale(bayScaleX * 0.92f, 1f, 0.9f))
+                            drawGlbModel(glbModDetails[balcIdx], bm, vp)
+                            drawnParts++
+                        }
+                    }
+                }
+            }
+
+            // Assemble 3D Modular Roof on top of the building footprint (Khmer gable/pavilion for houses, flat/skylight for towers)
+            if (drawnParts < maxParts && (isVilla || (isShophouse && satVeg > 0.25f) || dist2 < 65f * 65f)) {
+                val roofModel = glbModRoofs[roofStyle]
+                val rx = (spanX / 4.0f).coerceIn(0.8f, 6.0f)
+                val rz = (spanZ / 4.0f).coerceIn(0.8f, 6.0f)
+                val ry = if (isVilla) 1.15f else 0.9f
+                val rm = M4.translate(V3(cx, baseTy + b.height - 0.04f, cz)) * (M4.rotY(frontAngle) * M4.scale(rx, ry, rz))
+                drawGlbModel(roofModel, rm, vp)
+                drawnParts++
+            }
+        }
+    }
+
     private fun drawDynamicPubgGrass(vp: M4, camFx: Float, camFz: Float) {
+        drawModularBuildings(vp, camFx, camFz)
         val gfx = graphicsSettings
         val step = when (gfx.grassDensity) {
             0 -> 5.2f
@@ -2253,6 +2432,25 @@ class PhnomPenhRenderer(
                 }
             }
             for (line in rkLog) Log.i(TAG, "RoadKit GLB: $line")
+        }
+        val modKitManifest = readAssetOrNull("models/modular_kit/manifest.json")
+        if (modKitManifest != null) {
+            val mkLog = GlbLibraryBuilder.stream(String(modKitManifest, Charsets.UTF_8), { path -> readAssetOrNull(path) }) { m ->
+                try {
+                    val gpu = uploadGlbModel(m)
+                    when (m.kind) {
+                        GlbKind.MOD_WALL -> glbModWalls.add(gpu)
+                        GlbKind.MOD_WINDOW -> glbModWindows.add(gpu)
+                        GlbKind.MOD_ROOF -> glbModRoofs.add(gpu)
+                        GlbKind.MOD_DOOR -> glbModDoors.add(gpu)
+                        GlbKind.MOD_DETAIL -> glbModDetails.add(gpu)
+                    }
+                    uploadedCount++
+                } catch (t: Throwable) {
+                    Log.w(TAG, "ModularKit GLB upload skipped for ${m.file}: ${t.message}")
+                }
+            }
+            for (line in mkLog) Log.i(TAG, "ModularKit GLB: $line")
         }
         for (k in 0 until VehicleModel.COUNT) {
             if (glbVehicles[k].size > 1) {
