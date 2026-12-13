@@ -318,6 +318,11 @@ class OsmMapBuilder:
         if (nat == "water" or tags.get("water") in ("river", "canal", "lake", "pond", "reservoir") or tags.get("waterway") == "riverbank") and len(pts) >= 3:
             if len(pts) > 3 and abs(pts[0][0] - pts[-1][0]) < 0.05 and abs(pts[0][1] - pts[-1][1]) < 0.05:
                 pts = pts[:-1]
+            # Clamp extreme river vertices to Phnom Penh map margin & decimate huge polygons so triangulate() stays fast
+            pts = [(max(-6500.0, min(6500.0, wx)), max(-6500.0, min(6500.0, wz))) for wx, wz in pts]
+            if len(pts) > 180:
+                step = (len(pts) + 179) // 180
+                pts = pts[::step]
             if len(pts) >= 3:
                 first_pt = len(self.water_pts)
                 for wx, wz in pts:
@@ -483,7 +488,7 @@ def fetch_via_geofabrik_osmium():
 
         bbox_arg = f"{BBOX_W},{BBOX_S},{BBOX_E},{BBOX_N}"
         subprocess.run(
-            ["osmium", "extract", "-s", "simple", "-b", bbox_arg, str(cambodia_pbf), "-O", "-o", str(extract_pbf)],
+            ["osmium", "extract", "-s", "smart", "-b", bbox_arg, str(cambodia_pbf), "-O", "-o", str(extract_pbf)],
             check=True,
         )
         subprocess.run(
@@ -534,7 +539,9 @@ def fetch_via_overpass():
             f"way[\"building\"]({s},{w},{n},{e});"
             f"way[\"highway\"]({s},{w},{n},{e});"
             f"way[\"natural\"=\"water\"]({s},{w},{n},{e});"
+            f"relation[\"natural\"=\"water\"]({s},{w},{n},{e});"
             f"way[\"waterway\"=\"riverbank\"]({s},{w},{n},{e});"
+            f"relation[\"waterway\"=\"riverbank\"]({s},{w},{n},{e});"
             f"node[\"natural\"~\"tree|shrub|scrub|rock|stone\"]({s},{w},{n},{e});"
             f"way[\"natural\"~\"tree_row|shrub|scrub|wood\"]({s},{w},{n},{e});"
             f"way[\"barrier\"~\"fence|wall|hedge|retaining_wall|guard_rail\"]({s},{w},{n},{e});"

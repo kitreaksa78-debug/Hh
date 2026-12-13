@@ -944,7 +944,7 @@ internal object WorldGeometryBuilder {
             while (t + 2 < tris.size) {
                 for (c in 0 until 3) {
                     val i = tris.data[t + c]
-                    mm.push6(px.data[i], pz.data[i], 0.14f, 0.34f, 0.54f, 0.95f)
+                    mm.push6(px.data[i], pz.data[i], 0.12f, 0.42f, 0.72f, 0.96f)
                 }
                 t += 3
             }
@@ -1092,11 +1092,11 @@ internal object WorldGeometryBuilder {
         }
         val spanU = maxU - minU
         val spanV = maxV - minV
-        if (spanU < 3.2f || spanV < 3.2f || spanU > 85f || spanV > 85f) return false
+        if (spanU < 5.5f || spanV < 5.5f || spanU > 42f || spanV > 42f) return false
         val aspect = max(spanU, spanV) / min(spanU, spanV)
-        if (aspect > 4.5f) return false
+        if (aspect > 2.3f) return false
         val fillRatio = footprintArea / max(1f, spanU * spanV)
-        if (fillRatio < 0.40f) return false
+        if (fillRatio < 0.72f) return false
 
         val bName = if (b.nameOff >= 0) map.name(b.nameOff).lowercase() else ""
         val isTemple = b.kind == BuildingKind.TEMPLE ||
@@ -1115,7 +1115,7 @@ internal object WorldGeometryBuilder {
         hh = hh xor (hh ushr 13)
         hh = (hh * 2246822519L) and 0xFFFFFFFFL
         hh = hh xor (hh ushr 15)
-        if (isTemple) return false
+        if (isTemple || isGovHeritage || isNamedTower) return false
 
         val cbdDist = hypot(cxs, czs)
         val inHeritageZone = (cxs in -240f..640f && czs in -1180f..240f) || cbdDist < 340f
@@ -1156,16 +1156,16 @@ internal object WorldGeometryBuilder {
                 }
             }
         }
-        if (height < 2.5f || height > 120f) return false
+        if (height < 6.5f || height > 36f) return false
 
         val midU = (minU + maxU) * 0.5f
         val midV = (minV + maxV) * 0.5f
         outFit[0] = cxs + ux * midU + vx * midV
         outFit[1] = czs + uz * midU + vz * midV
-        outFit[2] = atan2(ux, uz)
-        outFit[3] = spanU * 0.88f
+        outFit[2] = atan2(-uz, ux)
+        outFit[3] = spanU * 0.94f
         outFit[4] = height
-        outFit[5] = spanV * 0.88f
+        outFit[5] = spanV * 0.94f
         outFit[6] = when {
             height > 20f || isNamedTower -> 2f // tall tower
             b.kind == BuildingKind.SHOP || b.kind == BuildingKind.MARKET || b.kind == BuildingKind.HOTEL || b.kind == BuildingKind.APARTMENT || height > 10.5f -> 1f // shop / mid-rise
@@ -1406,9 +1406,23 @@ internal object WorldGeometryBuilder {
                 (isNamedHouse || (!isShop && b.kind != BuildingKind.APARTMENT && b.kind != BuildingKind.HOTEL && height <= 10.5f && footprintArea in 48f..340f && ((bh ushr 5) % 3L) != 0L))
             val isShophouse = !isTemple && !isHighRise && !isIndustrial && !isVilla && !isGovHeritage &&
                 (b.kind == BuildingKind.APARTMENT || b.kind == BuildingKind.HOTEL || isShop || (height in 6.5f..22f && footprintArea in 36f..420f))
+            var isConvexPoly = n in 3..6
+            if (isConvexPoly) {
+                var sign = 0
+                for (k in 0 until n) {
+                    val x0 = px.data[k]; val z0 = pz.data[k]
+                    val x1 = px.data[(k + 1) % n]; val z1 = pz.data[(k + 1) % n]
+                    val x2 = px.data[(k + 2) % n]; val z2 = pz.data[(k + 2) % n]
+                    val cr = (x1 - x0) * (z2 - z1) - (z1 - z0) * (x2 - x1)
+                    if (abs(cr) > 0.05f) {
+                        val s = if (cr > 0f) 1 else -1
+                        if (sign == 0) sign = s else if (sign != s) { isConvexPoly = false; break }
+                    }
+                }
+            }
             val osmFlatRoof = b.roofShape == "flat"
             val osmPitchedRoof = b.roofShape in listOf("gabled", "hipped", "pyramidal", "dome", "skillion", "mansard")
-            val hasPitchedRoof = !isTemple && !osmFlatRoof && (
+            val hasPitchedRoof = !isTemple && !osmFlatRoof && isConvexPoly && (
                 osmPitchedRoof || (
                     !isHighRise && height <= 13.5f &&
                     (isVilla || isGovHeritage || isIndustrial || b.kind == BuildingKind.MARKET ||
@@ -1646,7 +1660,7 @@ internal object WorldGeometryBuilder {
             val pierMode = if (isTemple) 0 else ((bh2 ushr 4) % 4L).toInt()
             val topFloorBand = floors >= 3 && ((bh2 ushr 6) and 1L) != 0L
             computeBuildingEntrance(map, b, entTmp)
-            val isEnterable = !isTemple && entTmp.valid
+            val isEnterable = false
             val entEdge = if (isEnterable) entTmp.edgeIdx else -1
             val doorHalfW = if (isEnterable) entTmp.halfW else 0f
             val doorH = min(2.65f, max(2.15f, fh - 0.24f))
@@ -1906,7 +1920,7 @@ internal object WorldGeometryBuilder {
                 val ridgeH = if (b.roofHeight > 0.2f) clampf(b.roofHeight, 0.6f, 8.5f) else clampf(min(spanX, spanZ) * pitchFactor, 1.15f, 3.85f)
                 val ridgeY = height + ridgeH
                 val eaveY = height - (0.06f + hFrac(bh, 52) * 0.08f)
-                val eaveOverhang = 1.04f + hFrac(bh, 56) * 0.10f
+                val eaveDist = 0.28f + hFrac(bh, 56) * 0.12f
                 val alongX = spanX >= spanZ
                 val ridgeSpread = 0.28f + hFrac(bh2, 12) * 0.24f
                 val ridgeHalf = if (b.roofShape == "pyramidal" || b.roofShape == "dome") 0f else max(0f, abs(spanX - spanZ) * ridgeSpread)
@@ -1915,9 +1929,6 @@ internal object WorldGeometryBuilder {
                     val k2 = (k + 1) % n
                     val wx0 = px.data[k]; val wz0 = pz.data[k]
                     val wx1 = px.data[k2]; val wz1 = pz.data[k2]
-                    val ex0 = cxs + (wx0 - cxs) * eaveOverhang; val ez0 = czs + (wz0 - czs) * eaveOverhang
-                    val ex1 = cxs + (wx1 - cxs) * eaveOverhang; val ez1 = czs + (wz1 - czs) * eaveOverhang
-
                     val edx = wx1 - wx0; val edz = wz1 - wz0
                     val elen = hypot(edx, edz)
                     if (elen < 0.2f) continue
@@ -1925,6 +1936,12 @@ internal object WorldGeometryBuilder {
                     if (rnx * ((wx0 + wx1) * 0.5f - cxs) + rnz * ((wz0 + wz1) * 0.5f - czs) < 0f) {
                         rnx = -rnx; rnz = -rnz
                     }
+                    val uex = edx / elen; val uez = edz / elen
+                    val ex0 = wx0 + rnx * eaveDist - uex * eaveDist
+                    val ez0 = wz0 + rnz * eaveDist - uez * eaveDist
+                    val ex1 = wx1 + rnx * eaveDist + uex * eaveDist
+                    val ez1 = wz1 + rnz * eaveDist + uez * eaveDist
+                    faceC(ex0, ez0, ex1, ez1, eaveY - 0.14f, eaveY, rnx, rnz, 0f, kTrim, light * 0.88f, trimCol)
                     val rLt = (0.76f + 0.24f * max(0.18f, rnx * SUN_DIR.x + rnz * SUN_DIR.z + 0.35f * SUN_DIR.y)) * shadeBase
                     val rr = rLt * finalRoofCol.x; val rg = rLt * finalRoofCol.y; val rb = rLt * finalRoofCol.z
 

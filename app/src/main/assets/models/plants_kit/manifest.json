@@ -85,18 +85,6 @@
       "name": "PlantsKit Grass-02",
       "bytes": 201268,
       "class": "grass"
-    },
-    {
-      "file": "models/plants_kit/flowers-02.glb",
-      "name": "PlantsKit Flowers-02",
-      "bytes": 862784,
-      "class": "flower"
-    },
-    {
-      "file": "models/plants_kit/flowers-01.glb",
-      "name": "PlantsKit Flowers-01",
-      "bytes": 94336,
-      "class": "flower"
     }
   ]
 }

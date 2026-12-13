@@ -1267,6 +1267,7 @@ fun computeBuildingEntrance(
 ) {
     out.valid = false
     out.edgeIdx = -1
+    return
     val n = b.ptCount
     if (n < 3 || b.kind == BuildingKind.TEMPLE || b.height < 3.2f) return
     val pxArr = map.buildPtsX

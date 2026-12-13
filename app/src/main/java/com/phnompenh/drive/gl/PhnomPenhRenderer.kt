@@ -711,14 +711,23 @@ class PhnomPenhRenderer(
                     val boxW = if (rot90) pd else pw
                     val boxD = if (rot90) pw else pd
                     // Use exact old-system OSM building height (ph) while fitting footprint (pw x pd)
-                    val footScale = min(boxW / gw, boxD / gd)
-                    val sx = gw * footScale
+                    val sx = boxW
                     val sy = ph
-                    val sz = gd * footScale
+                    val sz = boxD
                     glbBuildingPlacements.add(
                         GlbBuildingPlacement(mIdx, fit[0], fit[1], yaw, sx, sy, sz)
                     )
                 }
+            }
+            game.glbBuildingColliders.clear()
+            for (bp in glbBuildingPlacements) {
+                game.glbBuildingColliders.add(
+                    com.phnompenh.drive.engine.GlbBoxCollider(
+                        bp.x, bp.z,
+                        kotlin.math.cos(bp.yaw), -kotlin.math.sin(bp.yaw),
+                        bp.sx * 0.47f, bp.sz * 0.47f
+                    )
+                )
             }
     }
 
@@ -1766,7 +1775,7 @@ class PhnomPenhRenderer(
                 if (c == null) {
                     if (builtThisFrame >= 1 && dist > 65f) continue
                     if (builtThisFrame >= 2) continue
-                    c = WorldGeometryBuilder.buildChunk(map, cx, cz, upload, false)
+                    c = WorldGeometryBuilder.buildChunk(map, cx, cz, upload, glbBuildings.isNotEmpty())
                     chunks[key] = c
                     builtThisFrame++
                 }
@@ -1827,9 +1836,13 @@ class PhnomPenhRenderer(
         }
         var uploadedCount = 0
         val plantsKitManifest = readAssetOrNull("models/plants_kit/manifest.json")
+        val customManifest = readAssetOrNull("models/custom/manifest.json")
         val log = GlbLibraryBuilder.stream(String(manifest, Charsets.UTF_8), { path -> readAssetOrNull(path) }) { m ->
             try {
                 if (plantsKitManifest != null && (m.kind == GlbKind.TREE || m.kind == GlbKind.SHRUB || m.kind == GlbKind.GRASS || m.kind == GlbKind.FLOWER)) {
+                    return@stream
+                }
+                if (customManifest != null && (m.kind == GlbKind.PERSON || m.kind == VehicleModel.SEDAN)) {
                     return@stream
                 }
                 val gpu = uploadGlbModel(m)
@@ -1890,6 +1903,48 @@ class PhnomPenhRenderer(
                 }
             }
             for (line in pkLog) Log.i(TAG, "PlantsKit GLB: $line")
+        }
+        if (customManifest != null) {
+            glbPeople.clear()
+            glbPeopleSrc.clear()
+            glbVehicles[VehicleModel.SEDAN].clear()
+            glbBuildings.clear()
+            glbHouseIds.clear()
+            glbShopIds.clear()
+            glbTowerIds.clear()
+            val ckLog = GlbLibraryBuilder.stream(String(customManifest, Charsets.UTF_8), { path -> readAssetOrNull(path) }) { m ->
+                try {
+                    val gpu = uploadGlbModel(m)
+                    when {
+                        m.kind == GlbKind.PERSON -> {
+                            glbPeople.add(gpu)
+                            glbPeopleSrc.add(GlbBuiltModel(m.kind, m.file, m.name, m.parts, emptyList(), m.width, m.height, m.length))
+                        }
+                        GlbKind.isBuilding(m.kind) -> {
+                            val bIdx = glbBuildings.size
+                            glbBuildings.add(gpu)
+                            when (m.kind) {
+                                GlbKind.TOWER -> glbTowerIds.add(bIdx)
+                                GlbKind.SHOP -> glbShopIds.add(bIdx)
+                                GlbKind.HOUSE -> glbHouseIds.add(bIdx)
+                                else -> {
+                                    glbHouseIds.add(bIdx)
+                                    glbShopIds.add(bIdx)
+                                    glbTowerIds.add(bIdx)
+                                }
+                            }
+                        }
+                        m.kind in 0 until VehicleModel.COUNT -> {
+                            glbVehicles[m.kind].add(gpu)
+                            glbVehicleTotal++
+                        }
+                    }
+                    uploadedCount++
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Custom GLB upload skipped for ${m.file}: ${t.message}")
+                }
+            }
+            for (line in ckLog) Log.i(TAG, "Custom GLB: $line")
         }
         val roadKitManifest = readAssetOrNull("models/road_kit/manifest.json")
         if (roadKitManifest != null) {
@@ -2294,16 +2349,6 @@ class PhnomPenhRenderer(
         ubMb.addBox(V3(), V3(1f, 1f, 1f))
         uploadGpuMesh(ubData, unitBoxGpu)
         rebuildGlbBuildingPlacements()
-        game.glbBuildingColliders.clear()
-        for (bp in glbBuildingPlacements) {
-            game.glbBuildingColliders.add(
-                com.phnompenh.drive.engine.GlbBoxCollider(
-                    bp.x, bp.z,
-                    kotlin.math.cos(bp.yaw), kotlin.math.sin(bp.yaw),
-                    bp.sx * 0.46f, bp.sz * 0.46f
-                )
-            )
-        }
         game.staticObstacles.clear()
         for (lm in landmarkLib.instances) {
             val nm = lm.lodGroup.name
@@ -2539,15 +2584,18 @@ class PhnomPenhRenderer(
         }
         GLES30.glUniform1f(uPbrAlbedoMode, 0f)
 
+        val camFx = sin(game.camYaw); val camFz = cos(game.camYaw)
         if (glbBuildings.isNotEmpty() && glbBuildingPlacements.isNotEmpty()) {
             GLES30.glUniform1f(uPbrWindAmp, 0f)
             GLES30.glUniform1f(uPbrUsePaint, -1f)
             var drawnBld = 0
             for (i in glbBuildingPlacements.indices) {
-                if (drawnBld >= 1200) break
+                if (drawnBld >= 180) break
                 val bp = glbBuildingPlacements[i]
                 val dx = bp.x - game.camX; val dz = bp.z - game.camZ
-                if (dx * dx + dz * dz > 300f * 300f) continue
+                val dist2 = dx * dx + dz * dz
+                if (dist2 > 300f * 300f) continue
+                if (dist2 > 48f * 48f && (dx * camFx + dz * camFz) < -32f) continue
                 val bm = M4.translate(bp.x, game.map.terrainY(bp.x, bp.z), bp.z) * (M4.rotY(bp.yaw) * M4.scale(bp.sx, bp.sy, bp.sz))
                 val bg = glbBuildings[bp.modelIdx]
                 if (bg.parts.none { it.tex != 0 }) {
@@ -2567,7 +2615,6 @@ class PhnomPenhRenderer(
             }
             GLES30.glUniform1f(uPbrUsePaint, 0f)
         }
-        val camFx = sin(game.camYaw); val camFz = cos(game.camYaw)
         for (i in propInstances.indices) {
             val p = propInstances[i]
             val dx = p.pos.x - game.camX; val dz = p.pos.z - game.camZ
@@ -2622,11 +2669,9 @@ class PhnomPenhRenderer(
             }
             if (p.kind == PropKind.SHRUB) {
                 val sg = when {
-                    i % 6 == 0 && glbFlowers.isNotEmpty() -> pickGlb(glbFlowers, i)
                     i % 9 == 0 && glbRocks.isNotEmpty() -> pickGlb(glbRocks, i)
                     glbShrubs.isNotEmpty() -> pickGlb(glbShrubs, i)
                     glbGrass.isNotEmpty() -> pickGlb(glbGrass, i)
-                    glbFlowers.isNotEmpty() -> pickGlb(glbFlowers, i)
                     glbParkProps.isNotEmpty() -> pickGlb(glbParkProps, i)
                     else -> null
                 }
@@ -2641,9 +2686,7 @@ class PhnomPenhRenderer(
             if (p.kind == PropKind.GRASS_TUFT) {
                 val gg = when {
                     i % 10 == 0 && glbRocks.isNotEmpty() -> pickGlb(glbRocks, i)
-                    i % 5 == 0 && glbFlowers.isNotEmpty() -> pickGlb(glbFlowers, i)
                     glbGrass.isNotEmpty() -> pickGlb(glbGrass, i)
-                    glbFlowers.isNotEmpty() -> pickGlb(glbFlowers, i)
                     glbRocks.isNotEmpty() -> pickGlb(glbRocks, i)
                     glbShrubs.isNotEmpty() -> pickGlb(glbShrubs, i)
                     glbParkProps.isNotEmpty() -> pickGlb(glbParkProps, i)

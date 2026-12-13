@@ -1,0 +1,26 @@
+{
+  "vehicles": [
+    {
+      "file": "models/custom/opel_astra_gtc_2012.glb",
+      "name": "OPEL Astra GTC 2012",
+      "class": "sedan",
+      "bytes": 13462592
+    }
+  ],
+  "people": [
+    {
+      "file": "models/custom/gta_v_claude.glb",
+      "name": "GTA V Claude",
+      "class": "person",
+      "bytes": 963856
+    }
+  ],
+  "buildings": [
+    {
+      "file": "models/custom/realistic_building_pbr.glb",
+      "name": "Realistic Building PBR",
+      "class": "shop",
+      "bytes": 1744896
+    }
+  ]
+}
