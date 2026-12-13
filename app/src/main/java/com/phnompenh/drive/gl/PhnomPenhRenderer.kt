@@ -465,7 +465,7 @@ class PhnomPenhRenderer(
     // Textures
     private var facadeTex = 0
     private var asphaltTex = 0; private var asphaltNormTex = 0; private var grassTex = 0
-    private var foliageTex = 0; private var monumentTex = 0; private var glassFacadeTex = 0; private var cambodianFlagTex = 0
+    private var foliageTex = 0; private var monumentTex = 0; private var glassFacadeTex = 0; private var cambodianFlagTex = 0; private var buildingPbrTex = 0
     private var pbrNormTex = 0; private var pbrSurfTex = 0
 
     // Buffers

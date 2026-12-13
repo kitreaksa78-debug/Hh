@@ -1511,8 +1511,8 @@ internal object WorldGeometryBuilder {
             val effectivePitchedRoofTile = when (b.roofMat) {
                 "tile", "slate" -> kRoofTile
                 "metal" -> kRoofZinc
-                "concrete" -> if (osmPitchedRoof) effectivePitchedRoofTile else kRoofFlat
-                else -> effectivePitchedRoofTile
+                "concrete" -> if (osmPitchedRoof) pitchedRoofTile else kRoofFlat
+                else -> pitchedRoofTile
             }
             val goldCol = V3(1.0f, 0.84f, 0.28f)
 
