@@ -909,12 +909,73 @@ internal object WorldGeometryBuilder {
                 t += 3
             }
         }
+        // Outer GTA-style Ocean surrounding Phnom Penh island coastline (y = -0.28m)
+        val oceanSpan = 9000f
+        val oceanHalf = oceanSpan * 0.5f
+        val oceanN = 44
+        val oceanStep = oceanSpan / oceanN
+        val oceanY = -0.28f
+        for (oz in 0 until oceanN) {
+            val z0 = -oceanHalf + oz * oceanStep
+            val z1 = z0 + oceanStep
+            for (ox in 0 until oceanN) {
+                val x0 = -oceanHalf + ox * oceanStep
+                val x1 = x0 + oceanStep
+                val cxCell = (x0 + x1) * 0.5f
+                val czCell = (z0 + z1) * 0.5f
+                if (map.coastSignedDist(cxCell, czCell) < -oceanStep * 0.9f) continue
+                water.push8(x0, oceanY, z0, 0f, 0f, 1f, 1f, 1f)
+                water.push8(x1, oceanY, z0, 0f, 0f, 1f, 1f, 1f)
+                water.push8(x1, oceanY, z1, 0f, 0f, 1f, 1f, 1f)
+                water.push8(x0, oceanY, z0, 0f, 0f, 1f, 1f, 1f)
+                water.push8(x1, oceanY, z1, 0f, 0f, 1f, 1f, 1f)
+                water.push8(x0, oceanY, z1, 0f, 0f, 1f, 1f, 1f)
+            }
+        }
+
         val waterVerts = water.vertCount8
         val waterVbo = upload.uploadNewVbo(water.data, water.size, GLES30.GL_STATIC_DRAW)
         water.clearAndRelease()
 
-        // Minimap static mesh
+        // Minimap static mesh (ocean background + sandy beach rim + city landmass)
         val mm = FloatVec(65536)
+        val mmCx = (map.minX + map.maxX) * 0.5f
+        val mmCz = (map.minZ + map.maxZ) * 0.5f
+        val mmOceanR = 9000f
+        mm.push6(mmCx - mmOceanR, mmCz - mmOceanR, 0.04f, 0.13f, 0.24f, 1f)
+        mm.push6(mmCx + mmOceanR, mmCz - mmOceanR, 0.04f, 0.13f, 0.24f, 1f)
+        mm.push6(mmCx + mmOceanR, mmCz + mmOceanR, 0.04f, 0.13f, 0.24f, 1f)
+        mm.push6(mmCx - mmOceanR, mmCz - mmOceanR, 0.04f, 0.13f, 0.24f, 1f)
+        mm.push6(mmCx + mmOceanR, mmCz + mmOceanR, 0.04f, 0.13f, 0.24f, 1f)
+        mm.push6(mmCx - mmOceanR, mmCz + mmOceanR, 0.04f, 0.13f, 0.24f, 1f)
+
+        val coastSegs = 80
+        fun coastRadiusAt(angle: Float, targetSd: Float): Float {
+            val ca = kotlin.math.cos(angle); val sa = kotlin.math.sin(angle)
+            var lo = 200f; var hi = 5200f
+            for (it in 0 until 16) {
+                val mid = (lo + hi) * 0.5f
+                if (map.coastSignedDist(mmCx + ca * mid, mmCz + sa * mid) < targetSd) lo = mid else hi = mid
+            }
+            return (lo + hi) * 0.5f
+        }
+        // Sandy beach fan (targetSd = -10f) then city landmass fan (targetSd = -55f)
+        for (layer in arrayOf(
+            floatArrayOf(-10f, 0.70f, 0.60f, 0.40f),
+            floatArrayOf(-55f, 0.11f, 0.14f, 0.16f)
+        )) {
+            val sd = layer[0]; val colR = layer[1]; val colG = layer[2]; val colB = layer[3]
+            var prevR = coastRadiusAt(0f, sd)
+            for (si in 1..coastSegs) {
+                val a0 = 6.2831853f * (si - 1) / coastSegs
+                val a1 = 6.2831853f * si / coastSegs
+                val r1 = coastRadiusAt(a1, sd)
+                mm.push6(mmCx, mmCz, colR, colG, colB, 1f)
+                mm.push6(mmCx + kotlin.math.cos(a0) * prevR, mmCz + kotlin.math.sin(a0) * prevR, colR, colG, colB, 1f)
+                mm.push6(mmCx + kotlin.math.cos(a1) * r1, mmCz + kotlin.math.sin(a1) * r1, colR, colG, colB, 1f)
+                prevR = r1
+            }
+        }
         val mtnDiscs = arrayOf(
             floatArrayOf(-3340f, -3500f, 620f, 0.16f, 0.30f, 0.16f),
             floatArrayOf(-3100f, -3720f, 520f, 0.18f, 0.34f, 0.17f),

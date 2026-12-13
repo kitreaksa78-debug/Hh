@@ -884,19 +884,19 @@ class EnvironmentMeshLibrary {
                 if (segLen < 8f) continue
                 val nx = -dz / segLen
                 val nz = dx / segLen
-                val grassStep = if (r.cls <= RoadClass.SECONDARY) 6.5f else 12f
+                val grassStep = if (r.cls <= RoadClass.SECONDARY) 3.4f else 6.5f
                 val gn = (segLen / grassStep).toInt()
                 for (k in 0 until gn) {
-                    if (rnd() > 0.84f) continue
+                    if (rnd() > 0.88f) continue
                     val t = (k + rnd()) / max(1, gn)
                     val px = lerpf(ax, bx, t)
                     val pz = lerpf(az, bz, t)
                     val side = if (((k + ri) and 1) != 0) 1f else -1f
-                    val off = roadHalfW + 3.15f + rnd() * 2.4f
+                    val off = roadHalfW + 2.85f + rnd() * 2.6f
                     val gx = px + nx * off * side
                     val gz = pz + nz * off * side
-                    if (hypot(gx, gz) > 30f && !insideAnyBuilding(map, gx, gz, 1.4f, tmp) && !map.isOnRoad(gx, gz, 2.75f) && !map.inWater(gx, gz)) {
-                        outProps.add(PropInstance(PropKind.GRASS_TUFT, V3(gx, 0f, gz), rnd() * 6.28f, 0.95f + rnd() * 0.80f))
+                    if (hypot(gx, gz) > 30f && !insideAnyBuilding(map, gx, gz, 1.4f, tmp) && !map.isOnRoad(gx, gz, 2.55f) && !map.inWater(gx, gz)) {
+                        outProps.add(PropInstance(PropKind.GRASS_TUFT, V3(gx, 0f, gz), rnd() * 6.28f, 0.60f + rnd() * 1.55f))
                         if (r.cls <= RoadClass.PRIMARY && (k % 4 == 0) && !insideAnyBuilding(map, gx, gz, 1.3f, tmp) && !map.isOnRoad(gx, gz, 2.0f)) {
                             outProps.add(PropInstance(PropKind.SHRUB, V3(gx, 0f, gz), rnd() * 6.28f, 0.95f + rnd() * 0.45f))
                         }
@@ -920,7 +920,7 @@ class EnvironmentMeshLibrary {
         for (pk in parkCenters) {
             map.worldFromLatLon(pk[0], pk[1], parkXZ)
             val rad = pk[2].toFloat()
-            val grassCount = pk[3].toInt()
+            val grassCount = pk[3].toInt() * 3
             val treeCount = pk[4].toInt()
             for (i in 0 until grassCount) {
                 val ang = rnd() * TWO_PI_F
@@ -929,7 +929,14 @@ class EnvironmentMeshLibrary {
                 val gx = parkXZ[0] + kotlin.math.cos(ang) * dist
                 val gz = parkXZ[1] + kotlin.math.sin(ang) * dist
                 if (!insideAnyBuilding(map, gx, gz, 1.0f, tmp) && !map.isOnRoad(gx, gz, 0.65f) && !map.inWater(gx, gz)) {
-                    outProps.add(PropInstance(PropKind.GRASS_TUFT, V3(gx, 0f, gz), rnd() * 6.28f, 0.95f + rnd() * 0.75f))
+                    outProps.add(PropInstance(PropKind.GRASS_TUFT, V3(gx, 0f, gz), rnd() * 6.28f, 0.60f + rnd() * 1.60f))
+                    if ((i and 1) == 0) {
+                        val ox = gx + (rnd() - 0.5f) * 2.2f
+                        val oz = gz + (rnd() - 0.5f) * 2.2f
+                        if (!map.isOnRoad(ox, oz, 0.65f) && !map.inWater(ox, oz)) {
+                            outProps.add(PropInstance(PropKind.GRASS_TUFT, V3(ox, 0f, oz), rnd() * 6.28f, 0.50f + rnd() * 1.25f))
+                        }
+                    }
                 }
             }
             for (i in 0 until treeCount) {

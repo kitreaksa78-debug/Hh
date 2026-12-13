@@ -63,28 +63,10 @@
       "class": "shrub"
     },
     {
-      "file": "models/plants_kit/clover-01.glb",
-      "name": "PlantsKit Clover-01",
-      "bytes": 301472,
-      "class": "grass"
-    },
-    {
-      "file": "models/plants_kit/clover-03.glb",
-      "name": "PlantsKit Clover-03",
-      "bytes": 144192,
-      "class": "grass"
-    },
-    {
-      "file": "models/plants_kit/grass-01.glb",
-      "name": "PlantsKit Grass-01",
-      "bytes": 201276,
-      "class": "grass"
-    },
-    {
-      "file": "models/plants_kit/grass-02.glb",
-      "name": "PlantsKit Grass-02",
-      "bytes": 201268,
-      "class": "grass"
+      "file": "models/plants_kit/yard_grass.glb",
+      "name": "Yard Grass Photoscanned",
+      "class": "grass",
+      "bytes": 995160
     }
   ]
 }

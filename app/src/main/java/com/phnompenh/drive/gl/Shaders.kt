@@ -32,22 +32,34 @@ uniform vec3 uCam; uniform vec3 uFogColor; uniform float uFog;
 uniform float uAlphaTest;
 uniform vec3 uDayColor;
 uniform float uNight;
+uniform vec2 uShadowParams;
 out vec4 o;
+float sampleBilinearDepth(vec2 uv, float refZ, float invTex, float texSize) {
+  vec2 texPos = uv * texSize - 0.5;
+  vec2 f = fract(texPos);
+  vec2 base = (floor(texPos) + 0.5) * invTex;
+  float s00 = (refZ <= texture(uShadowTex, base).r) ? 1.0 : 0.0;
+  float s10 = (refZ <= texture(uShadowTex, base + vec2(invTex, 0.0)).r) ? 1.0 : 0.0;
+  float s01 = (refZ <= texture(uShadowTex, base + vec2(0.0, invTex)).r) ? 1.0 : 0.0;
+  float s11 = (refZ <= texture(uShadowTex, base + vec2(invTex, invTex)).r) ? 1.0 : 0.0;
+  return mix(mix(s00, s10, f.x), mix(s01, s11, f.x), f.y);
+}
 float sampleTexShadow(vec4 sc) {
+  if (uShadowParams.x < 0.5) return 1.0;
   vec3 proj = sc.xyz / sc.w;
   proj = proj * 0.5 + 0.5;
   if (proj.x < 0.01 || proj.x > 0.99 || proj.y < 0.01 || proj.y > 0.99 || proj.z > 1.0)
     return 1.0;
-  float texel = 1.6 / 1536.0;
+  float invTex = max(uShadowParams.y, 1.0 / 2048.0);
+  float texSize = 1.0 / invTex;
+  float refZ = proj.z - 0.00055;
   float sh = 0.0;
-  for (int x = 0; x <= 1; x++) {
-    for (int y = 0; y <= 1; y++) {
-      vec2 off = (vec2(float(x), float(y)) - 0.5) * texel;
-      float d = texture(uShadowTex, proj.xy + off).r;
-      sh += (proj.z - 0.00065 <= d) ? 1.0 : 0.0;
+  for (int x = -1; x <= 1; x++) {
+    for (int y = -1; y <= 1; y++) {
+      sh += sampleBilinearDepth(proj.xy + vec2(float(x), float(y)) * invTex, refZ, invTex, texSize);
     }
   }
-  return mix(0.24, 1.0, sh * 0.25);
+  return mix(0.26, 1.0, sh / 9.0);
 }
 void main() {
   vec3 dpdx = dFdx(vWorld);
@@ -69,13 +81,13 @@ void main() {
     flatAlpha = clamp(-vUV.y, 0.0, 1.0);
     if (flatAlpha > 0.98 && vWorld.y < 0.12 && vTint.r < 0.34 && vTint.b < 0.36) {
       isRoadSurface = true;
-      vec3 aspNear = texture(uAsphaltTex, vWorld.xz * 0.62).rgb;
-      vec3 aspFar = texture(uAsphaltTex, vWorld.xz * 0.14).rgb;
+      vec3 aspNear = texture(uAsphaltTex, vWorld.xz * 0.38).rgb;
+      vec3 aspFar = texture(uAsphaltTex, vWorld.xz * 0.11).rgb;
       vec3 aspMacro = texture(uSurfTex, vWorld.xz * 0.045).rgb;
-      float grain = dot(mix(aspNear, aspFar, 0.42), vec3(0.333));
-      float wear = 0.90 + 0.12 * aspMacro.g + 0.05 * sin(vWorld.x * 0.11 + vWorld.z * 0.09);
-      vec3 sunBaked = mix(c, c * vec3(1.16, 1.12, 1.04) + vec3(0.032, 0.028, 0.022), 0.52);
-      c = sunBaked * mix(0.66, 0.94, clamp(grain * 1.95, 0.0, 1.0)) * wear;
+      vec3 kitAsp = mix(aspNear, aspFar, 0.38);
+      float wear = 0.92 + 0.11 * aspMacro.g + 0.04 * sin(vWorld.x * 0.11 + vWorld.z * 0.09);
+      vec3 tintedAsp = mix(kitAsp * 0.72, kitAsp * (c * 3.1 + vec3(0.18)), 0.38);
+      c = tintedAsp * wear;
     } else if (flatAlpha > 0.98 && vWorld.y >= 0.04 && vWorld.y < 0.35) {
       if (abs(N.y) > 0.72 && (vWorld.y >= 0.14 || vTint.r >= 0.34)) {
         // Staggered running-bond stone/brick pavers for sidewalks & riverfront promenade
@@ -274,9 +286,14 @@ void main() {
   float tileSeam = smoothstep(0.0, 0.04, tileUV.x) * smoothstep(0.0, 0.04, tileUV.y);
   vec3 urbanConc = vec3(0.30, 0.31, 0.33) * (0.88 + 0.16 * grain + 0.08 * grit) * mix(0.84, 1.0, tileSeam);
   col = mix(col, urbanConc, urbanMask * 0.35);
-  // Golden sandy beach / riverfront shoreline transition near water level
-  float beachMask = 1.0 - smoothstep(0.14, 0.72, vLand + (macro - 0.5) * 0.16);
-  vec3 beachSand = vec3(0.76, 0.66, 0.44) * (0.88 + 0.20 * grain + 0.10 * grit);
+  // Golden sandy beach & wet shoreline sand (GTA V style coast + riverfront)
+  float coastMask = smoothstep(0.04, -0.08, vWorld.y + (macro - 0.5) * 0.06);
+  float riverBeach = 1.0 - smoothstep(0.14, 0.72, vLand + (macro - 0.5) * 0.16);
+  float beachMask = max(coastMask, riverBeach);
+  float wetMask = smoothstep(-0.18, -0.45, vWorld.y);
+  vec3 drySand = vec3(0.79, 0.69, 0.48) * (0.88 + 0.18 * grain + 0.10 * grit);
+  vec3 wetSand = vec3(0.45, 0.38, 0.25) * (0.86 + 0.18 * grain);
+  vec3 beachSand = mix(drySand, wetSand, wetMask);
   col = mix(col, beachSand, clamp(beachMask, 0.0, 1.0));
 
   // Close-range micro-relief sun shading (3D turf blades & dirt clods)
@@ -446,7 +463,17 @@ void main() { vUV = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.9999, 1.0); }""
 
     const val SKY_FS = """#version 300 es
 precision highp float;
-in vec2 vUV; uniform vec3 uSunDir; uniform float uAspect; uniform float uNight;
+in vec2 vUV;
+uniform vec3 uSunDir;
+uniform float uAspect;
+uniform float uNight;
+uniform float uTime;
+uniform vec3 uCamFwd;
+uniform vec3 uCamRight;
+uniform vec3 uCamUp;
+uniform float uTanHalfFov;
+uniform sampler2D uSkyTex;
+uniform float uHasSkyTex;
 out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -461,37 +488,66 @@ float fbm(vec2 p) {
   return v;
 }
 void main() {
-  vec3 top = mix(vec3(0.06, 0.36, 0.78), vec3(0.02, 0.04, 0.11), uNight);
-  vec3 hor = mix(vec3(0.46, 0.78, 0.96), vec3(0.09, 0.12, 0.22), uNight);
-  float t = pow(clamp(vUV.y, 0.0, 1.0), 0.55);
-  vec3 col = mix(hor, top, t);
+  vec2 ndc = vUV * 2.0 - 1.0;
+  vec3 ray = normalize(uCamFwd + uCamRight * (ndc.x * uAspect * uTanHalfFov) + uCamUp * (ndc.y * uTanHalfFov));
+  vec3 sunN = normalize(uSunDir);
+  float elev = clamp(ray.y, 0.0, 1.0);
 
-  vec2 cp = vec2((vUV.x - 0.5) * uAspect, vUV.y * 1.9) * vec2(2.6, 3.4);
-  float base = fbm(cp * 0.62 + vec2(4.3, 1.7));
-  float detail = fbm(cp * 1.9 + vec2(9.1, 3.3));
-  float cl = smoothstep(0.46, 0.74, base * 0.78 + detail * 0.30);
-  cl *= smoothstep(0.05, 0.32, vUV.y);
-  float bright = 0.70 + 0.30 * smoothstep(0.45, 0.90, detail);
-  vec3 cloudCol = mix(vec3(0.62, 0.67, 0.76), vec3(1.0, 0.99, 0.96), bright);
-  cloudCol = mix(cloudCol, vec3(0.10, 0.12, 0.20), uNight * 0.85);
-  col = mix(col, cloudCol, cl * 0.94);
+  // Base day sky gradient + user's 360 skybox panorama
+  vec3 top = mix(vec3(0.05, 0.34, 0.78), vec3(0.02, 0.04, 0.11), uNight);
+  vec3 hor = mix(vec3(0.48, 0.80, 0.97), vec3(0.08, 0.11, 0.21), uNight);
+  vec3 col = mix(hor, top, pow(elev, 0.55));
 
-  float star = step(0.9982, hash(floor(vUV * vec2(720.0, 460.0))));
-  star *= uNight * smoothstep(0.10, 0.42, vUV.y);
-  col += vec3(star) * 0.9;
+  if (uHasSkyTex > 0.5) {
+    float yaw = atan(ray.z, ray.x);
+    float panoU = fract(yaw / 6.2831853 + uTime * 0.0024);
+    float panoV = clamp(1.0 - asin(elev) / 1.5707963, 0.02, 0.98);
+    vec3 pano = texture(uSkyTex, vec2(panoU, panoV)).rgb;
+    // Linearize sRGB panorama and blend smoothly with night cycle
+    vec3 panoLin = pow(max(pano, vec3(0.001)), vec3(2.2));
+    vec3 nightTint = mix(panoLin, panoLin * vec3(0.10, 0.14, 0.28), uNight * 0.92);
+    col = mix(col, nightTint, 0.86);
+  }
 
-  vec2 d = vec2((vUV.x - 0.5) * uAspect, vUV.y - 0.30);
-  float r = length(d);
+  // Realistic animated 3D-projected drifting volumetric cloud layers
+  vec2 cloudUV = ray.xz / max(0.14, ray.y + 0.15);
+  vec2 wind1 = vec2(uTime * 0.022, uTime * 0.008);
+  vec2 wind2 = vec2(uTime * 0.038, -uTime * 0.011);
+  float cBase = fbm(cloudUV * 0.34 + wind1);
+  float cDetail = fbm(cloudUV * 0.88 + wind2 + vec2(cBase * 0.45));
+  float cWisps = fbm(cloudUV * 2.10 + wind2 * 1.35);
+  float cloudDensity = smoothstep(0.45, 0.76, cBase * 0.68 + cDetail * 0.28 + cWisps * 0.12);
+  cloudDensity *= smoothstep(0.01, 0.18, ray.y);
+
+  // Sun-lit cloud shading (bright silver lining + soft cool underside)
+  float sunAlign = max(dot(ray, sunN), 0.0);
+  float selfShadow = smoothstep(0.28, 0.85, cDetail * 0.65 + cWisps * 0.35);
+  vec3 cloudShadowCol = mix(vec3(0.56, 0.65, 0.78), vec3(0.08, 0.10, 0.18), uNight);
+  vec3 cloudLitCol = mix(vec3(1.0, 0.98, 0.95), vec3(0.22, 0.26, 0.38), uNight);
+  vec3 cloudCol = mix(cloudShadowCol, cloudLitCol, selfShadow);
+  cloudCol += vec3(1.0, 0.88, 0.68) * pow(sunAlign, 6.0) * 0.35 * (1.0 - uNight);
+  col = mix(col, cloudCol, cloudDensity * 0.82);
+
+  // Stars at night (visible in clear gaps)
+  vec2 starCell = floor(vec2(atan(ray.z, ray.x) * 180.0, ray.y * 420.0));
+  float star = step(0.9975, hash(starCell)) * uNight * smoothstep(0.08, 0.38, ray.y) * (1.0 - cloudDensity);
+  col += vec3(star) * 0.95;
+
+  // 3D Sun disc & atmospheric glow
+  float sunCos = dot(ray, sunN);
   float sunAmt = 1.0 - uNight;
-  col += vec3(1.0, 0.80, 0.52) * sin(sunAmt * 1.57) *
-         (exp(-r * 7.0) * 0.45 + exp(-r * 2.0) * 0.14);
-  col = mix(col, vec3(1.0, 0.97, 0.88),
-            smoothstep(0.050, 0.036, r) * sunAmt * (1.0 - cl));
-  vec2 md = vec2((vUV.x - 0.30) * uAspect, vUV.y - 0.52);
-  float mr = length(md);
-  col = mix(col, vec3(0.92, 0.94, 0.98),
-            smoothstep(0.030, 0.024, mr) * uNight * (1.0 - cl));
-  col += vec3(0.35, 0.40, 0.55) * exp(-mr * 9.0) * uNight * 0.5;
+  float sunHalo = pow(max(sunCos, 0.0), 12.0) * 0.42 + pow(max(sunCos, 0.0), 96.0) * 0.65;
+  col += vec3(1.0, 0.84, 0.56) * sunHalo * sunAmt;
+  float sunDisc = smoothstep(0.9986, 0.9994, sunCos);
+  col = mix(col, vec3(1.0, 0.97, 0.90), sunDisc * sunAmt * (1.0 - cloudDensity * 0.85));
+
+  // 3D Moon disc at night
+  vec3 moonDir = normalize(vec3(-0.42, 0.52, -0.35));
+  float moonCos = dot(ray, moonDir);
+  float moonDisc = smoothstep(0.9988, 0.9994, moonCos);
+  col = mix(col, vec3(0.92, 0.95, 1.0), moonDisc * uNight * (1.0 - cloudDensity * 0.8));
+  col += vec3(0.32, 0.38, 0.56) * pow(max(moonCos, 0.0), 48.0) * uNight * 0.45;
+
   col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
   o = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);
 }"""
@@ -568,23 +624,35 @@ uniform sampler2D uAlbedoTex;
 uniform sampler2D uGlbNormTex;
 uniform sampler2D uGlbMrTex;
 uniform vec2 uGlbMaps;
+uniform vec2 uShadowParams;
 out vec4 o;
+float sampleBilinearPbr(vec2 uv, float refZ, float invTex, float texSize) {
+  vec2 texPos = uv * texSize - 0.5;
+  vec2 f = fract(texPos);
+  vec2 base = (floor(texPos) + 0.5) * invTex;
+  float s00 = (refZ <= texture(uShadowTex, base).r) ? 1.0 : 0.0;
+  float s10 = (refZ <= texture(uShadowTex, base + vec2(invTex, 0.0)).r) ? 1.0 : 0.0;
+  float s01 = (refZ <= texture(uShadowTex, base + vec2(0.0, invTex)).r) ? 1.0 : 0.0;
+  float s11 = (refZ <= texture(uShadowTex, base + vec2(invTex, invTex)).r) ? 1.0 : 0.0;
+  return mix(mix(s00, s10, f.x), mix(s01, s11, f.x), f.y);
+}
 float sampleShadow(vec4 sc, float NdotL) {
+  if (uShadowParams.x < 0.5) return 1.0;
   vec3 proj = sc.xyz / sc.w;
   proj = proj * 0.5 + 0.5;
   if (proj.x < 0.01 || proj.x > 0.99 || proj.y < 0.01 || proj.y > 0.99 || proj.z > 1.0)
     return 1.0;
-  float bias = max(0.0008 * (1.0 - NdotL), 0.00024);
-  float texel = 1.6 / 1536.0;
+  float bias = max(0.00065 * (1.0 - NdotL), 0.00020);
+  float invTex = max(uShadowParams.y, 1.0 / 2048.0);
+  float texSize = 1.0 / invTex;
+  float refZ = proj.z - bias;
   float sh = 0.0;
-  for (int x = 0; x <= 1; x++) {
-    for (int y = 0; y <= 1; y++) {
-      vec2 off = (vec2(float(x), float(y)) - 0.5) * texel;
-      float d = texture(uShadowTex, proj.xy + off).r;
-      sh += (proj.z - bias <= d) ? 1.0 : 0.0;
+  for (int x = -1; x <= 1; x++) {
+    for (int y = -1; y <= 1; y++) {
+      sh += sampleBilinearPbr(proj.xy + vec2(float(x), float(y)) * invTex, refZ, invTex, texSize);
     }
   }
-  return mix(0.24, 1.0, sh * 0.25);
+  return mix(0.26, 1.0, sh / 9.0);
 }
 const float PI = 3.14159265;
 float D_GGX(float NdotH, float r) {

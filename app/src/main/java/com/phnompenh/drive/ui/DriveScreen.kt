@@ -21,18 +21,27 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -47,6 +56,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -54,6 +64,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.phnompenh.drive.R
 import com.phnompenh.drive.gl.DriveInputController
+import com.phnompenh.drive.gl.GraphicsSettings
 import com.phnompenh.drive.gl.NavSnapshot
 import com.phnompenh.drive.gl.PhnomPenhRenderer
 import javax.microedition.khronos.egl.EGL10
@@ -144,6 +155,7 @@ fun DriveScreen(
     var isReady by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showMapSheet by remember { mutableStateOf(false) }
+    var showGraphicsSheet by remember { mutableStateOf(false) }
     var navSnapshot by remember { mutableStateOf(NavSnapshot()) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
@@ -157,9 +169,13 @@ fun DriveScreen(
             }
         }
     }
-    BackHandler(enabled = showMapSheet) {
-        showMapSheet = false
-        inputController.closeFullMap()
+    BackHandler(enabled = showMapSheet || showGraphicsSheet) {
+        if (showGraphicsSheet) {
+            showGraphicsSheet = false
+        } else {
+            showMapSheet = false
+            inputController.closeFullMap()
+        }
     }
 
     val renderer = remember(context) {
@@ -203,17 +219,142 @@ fun DriveScreen(
         modifier = Modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { innerPadding ->
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
+            val mmSize = min(maxWidth, maxHeight) * 0.28f
+            val mmLeft = maxWidth * 0.035f
+            val mmTop = maxHeight * 0.045f
+
             AndroidView(
                 factory = { glView },
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("drive_gl_surface")
             )
+
+            if (isReady && errorMessage == null && !showMapSheet) {
+                Surface(
+                    modifier = Modifier
+                        .offset(x = mmLeft + mmSize + 10.dp, y = mmTop + 4.dp)
+                        .size(38.dp),
+                    shape = CircleShape,
+                    color = Color(0xCC12161E),
+                    border = BorderStroke(1.5.dp, Color(0xFF4DD0E1))
+                ) {
+                    IconButton(
+                        onClick = {
+                            inputController.onLostFocus()
+                            showGraphicsSheet = true
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = "Graphics Settings",
+                            tint = Color(0xFFE0F7FA),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
+            if (isReady && errorMessage == null && showGraphicsSheet) {
+                var gfx by remember(showGraphicsSheet) { mutableStateOf(renderer.getGraphicsSettings()) }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0x99000000))
+                        .clickable { showGraphicsSheet = false },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Card(
+                        modifier = Modifier
+                            .widthIn(max = 360.dp)
+                            .padding(horizontal = 20.dp)
+                            .clickable(enabled = false) {},
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xF0151A24)),
+                        border = BorderStroke(1.dp, Color(0xFF334155))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = "កំណត់ក្រាហ្វិច (Graphics)",
+                                color = Color(0xFF4DD0E1),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp
+                            )
+                            GraphicsOptionRow(
+                                label = "កម្រិត (Preset)",
+                                options = listOf("Low", "Med", "High"),
+                                selected = when {
+                                    gfx.shadowQuality == 0 && gfx.grassDensity == 0 && gfx.viewDistance == 0 -> 0
+                                    gfx.shadowQuality == 2 && gfx.grassDensity == 2 -> 2
+                                    else -> 1
+                                },
+                                onSelect = { idx ->
+                                    gfx = when (idx) {
+                                        0 -> GraphicsSettings(shadowQuality = 0, grassDensity = 0, viewDistance = 0)
+                                        1 -> GraphicsSettings(shadowQuality = 1, grassDensity = 1, viewDistance = 1)
+                                        else -> GraphicsSettings(shadowQuality = 2, grassDensity = 2, viewDistance = 2)
+                                    }
+                                    renderer.updateGraphicsSettings(gfx)
+                                }
+                            )
+                            GraphicsOptionRow(
+                                label = "ស្រមោល (Shadows)",
+                                options = listOf("Off", "Med", "High"),
+                                selected = gfx.shadowQuality,
+                                onSelect = { idx ->
+                                    gfx = gfx.copy(shadowQuality = idx)
+                                    renderer.updateGraphicsSettings(gfx)
+                                }
+                            )
+                            GraphicsOptionRow(
+                                label = "ស្មៅ (Grass)",
+                                options = listOf("Low", "Med", "High"),
+                                selected = gfx.grassDensity,
+                                onSelect = { idx ->
+                                    gfx = gfx.copy(grassDensity = idx)
+                                    renderer.updateGraphicsSettings(gfx)
+                                }
+                            )
+                            GraphicsOptionRow(
+                                label = "ចម្ងាយ (View)",
+                                options = listOf("Near", "Med", "Far"),
+                                selected = gfx.viewDistance,
+                                onSelect = { idx ->
+                                    gfx = gfx.copy(viewDistance = idx)
+                                    renderer.updateGraphicsSettings(gfx)
+                                }
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { showGraphicsSheet = false },
+                                color = Color(0xFF00ACC1)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = "រួចរាល់ (Done)",
+                                        color = Color.Black,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             if (isReady && errorMessage == null && showMapSheet) {
                 GoogleMapRouteSheet(
@@ -316,6 +457,52 @@ fun DriveScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GraphicsOptionRow(
+    label: String,
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = label,
+            color = Color(0xFFCBD5E1),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            options.forEachIndexed { idx, title ->
+                val active = (idx == selected)
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onSelect(idx) },
+                    color = if (active) Color(0xFF4DD0E1) else Color(0xFF1E293B),
+                    border = BorderStroke(
+                        1.dp,
+                        if (active) Color(0xFF80DEEA) else Color(0xFF334155)
+                    )
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = title,
+                            color = if (active) Color.Black else Color(0xFFE2E8F0),
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                            fontSize = 12.sp
+                        )
                     }
                 }
             }

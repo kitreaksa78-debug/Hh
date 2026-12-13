@@ -826,7 +826,33 @@ class MapData {
         return lerpf(w0, w1, tz)
     }
 
+    fun coastSignedDist(x: Float, z: Float): Float {
+        val cx = (minX + maxX) * 0.5f
+        val cz = (minZ + maxZ) * 0.5f
+        val rx = max(600f, (maxX - minX) * 0.5f + 70f)
+        val rz = max(600f, (maxZ - minZ) * 0.5f + 70f)
+        val corner = 240f
+        val qx = kotlin.math.abs(x - cx) - (rx - corner)
+        val qz = kotlin.math.abs(z - cz) - (rz - corner)
+        val outD = hypot(max(qx, 0f), max(qz, 0f))
+        val inD = min(max(qx, qz), 0f)
+        val dBox = outD + inD - corner
+        val theta = kotlin.math.atan2(z - cz, x - cx)
+        val wave = kotlin.math.sin(theta * 3f + 0.5f) * 85f +
+            kotlin.math.cos(theta * 7f - 1.1f) * 45f +
+            kotlin.math.sin(theta * 13f + 2.3f) * 22f +
+            kotlin.math.sin(x * 0.0038f) * kotlin.math.cos(z * 0.0038f) * 28f
+        return dBox + wave
+    }
+
     fun terrainY(x: Float, z: Float): Float {
+        val sd = coastSignedDist(x, z)
+        if (sd > -55f) {
+            // Sloping GTA-style sandy beach (-55..+35m) into seafloor (-2.2m)
+            val bt = clampf((sd + 55f) / 90f, 0f, 1f)
+            val smoothBt = bt * bt * (3f - 2f * bt)
+            return -2.2f * smoothBt
+        }
         if (terrainLandWeight.isEmpty()) return 0f
         val landW = landWeightAt(x, z)
         if (landW <= 0.002f) return 0f

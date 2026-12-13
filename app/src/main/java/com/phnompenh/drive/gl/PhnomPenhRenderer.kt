@@ -64,6 +64,12 @@ private const val VIEW_DISTANCE = 450.0f
 private const val VERTEX_PBR_BYTES = 60
 private const val GLB_TREE_DRAW_DISTANCE = 320f
 
+data class GraphicsSettings(
+    val shadowQuality: Int = 2, // 0=Off, 1=Medium(1536), 2=High(2048)
+    val grassDensity: Int = 2,  // 0=Low, 1=Medium, 2=High
+    val viewDistance: Int = 1   // 0=Near, 1=Normal, 2=Far
+)
+
 private class GpuMesh(
     var vbo: Int = 0,
     var ibo: Int = 0,
@@ -435,11 +441,52 @@ class PhnomPenhRenderer(
     private var texProg = 0; private var groundProg = 0; private var waterProg = 0
     private var hudProg = 0; private var skyProg = 0; private var pbrProg = 0; private var shadowProg = 0
     private var shadowFbo = 0; private var shadowDepthTex = 0
+    @Volatile private var graphicsSettings: GraphicsSettings = loadSavedGraphicsSettings()
+    @Volatile private var shadowMapSize: Int = if (graphicsSettings.shadowQuality == 1) 1536 else 2048
+    @Volatile private var pendingShadowResize = false
+
+    private fun loadSavedGraphicsSettings(): GraphicsSettings {
+        val prefs = context.getSharedPreferences("phnompenh_gfx", Context.MODE_PRIVATE)
+        return GraphicsSettings(
+            shadowQuality = prefs.getInt("shadowQuality", 2).coerceIn(0, 2),
+            grassDensity = prefs.getInt("grassDensity", 2).coerceIn(0, 2),
+            viewDistance = prefs.getInt("viewDistance", 1).coerceIn(0, 2)
+        )
+    }
+
+    fun getGraphicsSettings(): GraphicsSettings = graphicsSettings
+
+    fun updateGraphicsSettings(next: GraphicsSettings) {
+        val clamped = GraphicsSettings(
+            shadowQuality = next.shadowQuality.coerceIn(0, 2),
+            grassDensity = next.grassDensity.coerceIn(0, 2),
+            viewDistance = next.viewDistance.coerceIn(0, 2)
+        )
+        val prevShadow = graphicsSettings.shadowQuality
+        graphicsSettings = clamped
+        context.getSharedPreferences("phnompenh_gfx", Context.MODE_PRIVATE).edit()
+            .putInt("shadowQuality", clamped.shadowQuality)
+            .putInt("grassDensity", clamped.grassDensity)
+            .putInt("viewDistance", clamped.viewDistance)
+            .apply()
+        val newSize = if (clamped.shadowQuality == 1) 1536 else 2048
+        if (clamped.shadowQuality > 0 && (newSize != shadowMapSize || prevShadow == 0)) {
+            shadowMapSize = newSize
+            pendingShadowResize = true
+        }
+    }
+
+    private fun effectiveViewDistance(): Float = when (graphicsSettings.viewDistance) {
+        0 -> 300f
+        2 -> 640f
+        else -> VIEW_DISTANCE
+    }
 
     private var uTexMvp = -1; private var uTexTex = -1; private var uTexCam = -1
     private var uTexFog = -1; private var uTexFogColor = -1; private var uTexAlpha = -1
     private var uTexDay = -1; private var uTexNight = -1; private var uTexLightVP = -1
-    private var uTexShadowTex = -1; private var uTexAsphalt = -1; private var uTexAsphaltNorm = -1
+    private var uTexShadowTex = -1; private var uTexShadowParams = -1
+    private var uTexAsphalt = -1; private var uTexAsphaltNorm = -1
     private var uTexSurfTex = -1; private var uTexBuildingPbr = -1
 
     private var uGroundMvp = -1; private var uGroundCam = -1; private var uGroundFog = -1
@@ -451,11 +498,15 @@ class PhnomPenhRenderer(
 
     private var uHudMvp = -1; private var uHudClip = -1
     private var uSkySun = -1; private var uSkyAspect = -1; private var uSkyNight = -1
+    private var uSkyTime = -1; private var uSkyCamFwd = -1; private var uSkyCamRight = -1
+    private var uSkyCamUp = -1; private var uSkyTanHalfFov = -1
+    private var uSkyTex = -1; private var uSkyHasTex = -1
+    private var skyboxTex = 0
 
     private var uPbrMvp = -1; private var uPbrModel = -1; private var uPbrLightVP = -1
     private var uPbrCam = -1; private var uPbrSun = -1; private var uPbrDay = -1
     private var uPbrFogColor = -1; private var uPbrFog = -1; private var uPbrNight = -1
-    private var uPbrNormTex = -1; private var uPbrSurfTex = -1; private var uPbrShadowTex = -1
+    private var uPbrNormTex = -1; private var uPbrSurfTex = -1; private var uPbrShadowTex = -1; private var uPbrShadowParams = -1
     private var uPbrPaint = -1; private var uPbrUsePaint = -1
     private var uPbrAlbedoTex = -1; private var uPbrAlbedoMode = -1
     private var uPbrGlbNormTex = -1; private var uPbrGlbMrTex = -1; private var uPbrGlbMaps = -1
@@ -500,6 +551,7 @@ class PhnomPenhRenderer(
     private val glbFlowers = ArrayList<GlbGpuModel>()
     private val glbRocks = ArrayList<GlbGpuModel>()
     private val glbFences = ArrayList<GlbGpuModel>()
+    private val glbStalls = ArrayList<GlbGpuModel>()
     private val glbSigns = ArrayList<GlbGpuModel>()
     private val glbTrafficLights = ArrayList<GlbGpuModel>()
     private val glbBoats = ArrayList<GlbGpuModel>()
@@ -945,7 +997,7 @@ class PhnomPenhRenderer(
         envPopulated = false
         propInstances.clear()
         vehGpu.clear()
-        glbPeople.clear(); glbPeopleSrc.clear(); glbTrees.clear(); glbPalms.clear(); glbBenches.clear(); glbLamps.clear(); glbParkProps.clear(); glbShrubs.clear(); glbGrass.clear(); glbFlowers.clear(); glbRocks.clear(); glbFences.clear(); glbSigns.clear(); glbTrafficLights.clear(); glbBoats.clear()
+        glbPeople.clear(); glbPeopleSrc.clear(); glbTrees.clear(); glbPalms.clear(); glbBenches.clear(); glbLamps.clear(); glbParkProps.clear(); glbShrubs.clear(); glbGrass.clear(); glbFlowers.clear(); glbRocks.clear(); glbFences.clear(); glbStalls.clear(); glbSigns.clear(); glbTrafficLights.clear(); glbBoats.clear()
         glbBuildings.clear(); glbHouseIds.clear(); glbShopIds.clear(); glbTowerIds.clear(); glbBuildingPlacements.clear()
         for (l in glbVehicles) l.clear()
         glbVehicleTotal = 0
@@ -1048,6 +1100,7 @@ class PhnomPenhRenderer(
         uTexNight = GLES30.glGetUniformLocation(texProg, "uNight")
         uTexLightVP = GLES30.glGetUniformLocation(texProg, "uLightVP")
         uTexShadowTex = GLES30.glGetUniformLocation(texProg, "uShadowTex")
+        uTexShadowParams = GLES30.glGetUniformLocation(texProg, "uShadowParams")
         uTexAsphalt = GLES30.glGetUniformLocation(texProg, "uAsphaltTex")
         uTexAsphaltNorm = GLES30.glGetUniformLocation(texProg, "uAsphaltNorm")
         uTexSurfTex = GLES30.glGetUniformLocation(texProg, "uSurfTex")
@@ -1072,6 +1125,13 @@ class PhnomPenhRenderer(
         uSkySun = GLES30.glGetUniformLocation(skyProg, "uSunDir")
         uSkyAspect = GLES30.glGetUniformLocation(skyProg, "uAspect")
         uSkyNight = GLES30.glGetUniformLocation(skyProg, "uNight")
+        uSkyTime = GLES30.glGetUniformLocation(skyProg, "uTime")
+        uSkyCamFwd = GLES30.glGetUniformLocation(skyProg, "uCamFwd")
+        uSkyCamRight = GLES30.glGetUniformLocation(skyProg, "uCamRight")
+        uSkyCamUp = GLES30.glGetUniformLocation(skyProg, "uCamUp")
+        uSkyTanHalfFov = GLES30.glGetUniformLocation(skyProg, "uTanHalfFov")
+        uSkyTex = GLES30.glGetUniformLocation(skyProg, "uSkyTex")
+        uSkyHasTex = GLES30.glGetUniformLocation(skyProg, "uHasSkyTex")
 
         uPbrMvp = GLES30.glGetUniformLocation(pbrProg, "uMVP")
         uPbrModel = GLES30.glGetUniformLocation(pbrProg, "uModel")
@@ -1085,6 +1145,7 @@ class PhnomPenhRenderer(
         uPbrNormTex = GLES30.glGetUniformLocation(pbrProg, "uNormTex")
         uPbrSurfTex = GLES30.glGetUniformLocation(pbrProg, "uSurfTex")
         uPbrShadowTex = GLES30.glGetUniformLocation(pbrProg, "uShadowTex")
+        uPbrShadowParams = GLES30.glGetUniformLocation(pbrProg, "uShadowParams")
         uPbrPaint = GLES30.glGetUniformLocation(pbrProg, "uPaint")
         uPbrUsePaint = GLES30.glGetUniformLocation(pbrProg, "uUsePaint")
         uPbrAlbedoTex = GLES30.glGetUniformLocation(pbrProg, "uAlbedoTex")
@@ -1110,6 +1171,7 @@ class PhnomPenhRenderer(
         cambodianFlagTex = loadTextureAsset("tex/cambodian_flag.png", true)
         glassFacadeTex = loadTextureAsset("tex/glass_facade_albedo.png", true)
         buildingPbrTex = loadTextureAsset("tex/pbr_building_atlas.png", true)
+        skyboxTex = loadTextureAsset("tex/skybox_panorama.jpg", true)
         val bufs = IntArray(6)
         GLES30.glGenBuffers(6, bufs, 0)
         groundVbo = bufs[0]
@@ -1183,7 +1245,7 @@ class PhnomPenhRenderer(
         shadowDepthTex = texIds[0]
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowDepthTex)
         GLES30.glTexImage2D(
-            GLES30.GL_TEXTURE_2D, 0, GLES30.GL_DEPTH_COMPONENT24, 1536, 1536, 0,
+            GLES30.GL_TEXTURE_2D, 0, GLES30.GL_DEPTH_COMPONENT24, shadowMapSize, shadowMapSize, 0,
             GLES30.GL_DEPTH_COMPONENT, GLES30.GL_UNSIGNED_INT, null
         )
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST)
@@ -1384,21 +1446,51 @@ class PhnomPenhRenderer(
         )
         val view = M4.lookAt(eye, at, V3(0f, 1f, 0f))
         val vp = proj * view
-        val sunPos = v3(game.px, 0f, game.pz) + normalize(v3(sunDir.x, max(0.35f, sunDir.y), sunDir.z)) * 120f
-        val lightView = M4.lookAt(sunPos, v3(game.px, 0f, game.pz), v3(0f, 1f, 0f))
-        val lightProj = M4.ortho(-42f, 42f, -42f, 42f, 10f, 200f)
+        if (pendingShadowResize && shadowDepthTex != 0) {
+            pendingShadowResize = false
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowDepthTex)
+            GLES30.glTexImage2D(
+                GLES30.GL_TEXTURE_2D, 0, GLES30.GL_DEPTH_COMPONENT24, shadowMapSize, shadowMapSize, 0,
+                GLES30.GL_DEPTH_COMPONENT, GLES30.GL_UNSIGNED_INT, null
+            )
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+        }
+        val shadowHalf = 32f
+        val texelWorld = (shadowHalf * 2f) / max(1, shadowMapSize)
+        val snapX = kotlin.math.floor(game.px / texelWorld) * texelWorld
+        val snapZ = kotlin.math.floor(game.pz / texelWorld) * texelWorld
+        val sunPos = v3(snapX, 0f, snapZ) + normalize(v3(sunDir.x, max(0.35f, sunDir.y), sunDir.z)) * 120f
+        val lightView = M4.lookAt(sunPos, v3(snapX, 0f, snapZ), v3(0f, 1f, 0f))
+        val lightProj = M4.ortho(-shadowHalf, shadowHalf, -shadowHalf, shadowHalf, 10f, 200f)
         val lightVP = lightProj * lightView
 
         ensureEnvironmentBuilt()
         renderShadowPass(lightVP)
 
-        // Sky
+        // Sky (360° skybox panorama + animated moving 3D clouds)
+        val camFwd = normalize(at - eye)
+        val camRight = normalize(cross(camFwd, V3(0f, 1f, 0f)))
+        val camUp = cross(camRight, camFwd)
+        val tanHalfFov = kotlin.math.tan(Math.toRadians(game.camFov.toDouble()) * 0.5).toFloat()
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         GLES30.glDepthMask(false)
         GLES30.glUseProgram(skyProg)
         GLES30.glUniform3f(uSkySun, sunDir.x, sunDir.y, sunDir.z)
         GLES30.glUniform1f(uSkyNight, night)
         GLES30.glUniform1f(uSkyAspect, ax)
+        GLES30.glUniform1f(uSkyTime, timeSeconds)
+        GLES30.glUniform3f(uSkyCamFwd, camFwd.x, camFwd.y, camFwd.z)
+        GLES30.glUniform3f(uSkyCamRight, camRight.x, camRight.y, camRight.z)
+        GLES30.glUniform3f(uSkyCamUp, camUp.x, camUp.y, camUp.z)
+        GLES30.glUniform1f(uSkyTanHalfFov, tanHalfFov)
+        if (skyboxTex != 0) {
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, skyboxTex)
+            GLES30.glUniform1i(uSkyTex, 0)
+            GLES30.glUniform1f(uSkyHasTex, 1f)
+        } else {
+            GLES30.glUniform1f(uSkyHasTex, 0f)
+        }
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, fullVbo)
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 0, 0)
@@ -1456,6 +1548,11 @@ class PhnomPenhRenderer(
         GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowDepthTex)
         GLES30.glUniform1i(uTexShadowTex, 2)
+        GLES30.glUniform2f(
+            uTexShadowParams,
+            if (graphicsSettings.shadowQuality > 0) 1f else 0f,
+            1f / max(1, shadowMapSize)
+        )
         GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (asphaltTex != 0) asphaltTex else facadeTex)
         GLES30.glUniform1i(uTexAsphalt, 3)
@@ -1753,7 +1850,8 @@ class PhnomPenhRenderer(
         val map = game.map
         if (map.grid.empty) return
         val cell = map.grid.cellSize
-        map.grid.cellRange(game.camX, game.camZ, VIEW_DISTANCE, cellRangeTmp)
+        val viewDist = effectiveViewDistance()
+        map.grid.cellRange(game.camX, game.camZ, viewDist, cellRangeTmp)
         val x0 = cellRangeTmp[0]; val z0 = cellRangeTmp[1]
         val x1 = cellRangeTmp[2]; val z1 = cellRangeTmp[3]
         if (x1 < x0 || z1 < z0) return
@@ -1767,7 +1865,7 @@ class PhnomPenhRenderer(
                 val wz = map.grid.originZ + (cz + 0.5f) * cell
                 val dx = wx - game.camX; val dz = wz - game.camZ
                 val dist = hypot(dx, dz)
-                if (dist > VIEW_DISTANCE) continue
+                if (dist > viewDist) continue
                 if (dist > cell * 2.0f && (dx * fx + dz * fz) < -cell * 2.2f) continue
 
                 val key = (cx.toLong() shl 32) or (cz.toLong() and 0xFFFFFFFFL)
@@ -1861,6 +1959,7 @@ class PhnomPenhRenderer(
                     m.kind == GlbKind.FLOWER -> glbFlowers.add(gpu)
                     m.kind == GlbKind.ROCK -> glbRocks.add(gpu)
                     m.kind == GlbKind.FENCE -> glbFences.add(gpu)
+                    m.kind == GlbKind.STALL -> glbStalls.add(gpu)
                     m.kind == GlbKind.SIGN -> glbSigns.add(gpu)
                     m.kind == GlbKind.TRAFFIC_LIGHT -> glbTrafficLights.add(gpu)
                     m.kind == GlbKind.PARK_PROP -> glbParkProps.add(gpu)
@@ -1956,6 +2055,7 @@ class PhnomPenhRenderer(
                         GlbKind.SIGN -> glbSigns.add(gpu)
                         GlbKind.TRAFFIC_LIGHT -> glbTrafficLights.add(gpu)
                         GlbKind.FENCE -> glbFences.add(gpu)
+                        GlbKind.STALL -> glbStalls.add(gpu)
                         GlbKind.PARK_PROP -> glbParkProps.add(gpu)
                     }
                     uploadedCount++
@@ -2386,9 +2486,9 @@ class PhnomPenhRenderer(
     }
 
     private fun renderShadowPass(lightVP: M4) {
-        if (shadowFbo == 0 || !envPopulated) return
+        if (graphicsSettings.shadowQuality == 0 || shadowFbo == 0 || !envPopulated) return
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, shadowFbo)
-        GLES30.glViewport(0, 0, 1536, 1536)
+        GLES30.glViewport(0, 0, shadowMapSize, shadowMapSize)
         GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT)
         GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL)
         GLES30.glPolygonOffset(1.5f, 2.5f)
@@ -2461,7 +2561,17 @@ class PhnomPenhRenderer(
                 }
                 continue
             }
-            drawDepth(propGpu[p.kind][MeshLODLevel.LOD1], M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale)))
+            val shadGlb = when (p.kind) {
+                PropKind.KHMER_STALL -> if (glbStalls.isNotEmpty()) pickGlb(glbStalls, i) else null
+                PropKind.FENCE, PropKind.BARRIER -> if (glbFences.isNotEmpty()) pickGlb(glbFences, i) else null
+                else -> null
+            }
+            if (shadGlb != null) {
+                val gm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                for (part in shadGlb.parts) if (!part.cutout) drawDepth(part.mesh, gm)
+            } else {
+                drawDepth(propGpu[p.kind][MeshLODLevel.LOD1], M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale)))
+            }
         }
 
         fun drawVehDepth(arch: Int, packVariant: Int, x: Float, z: Float, heading: Float, steerAng: Float, spinAng: Float, vehModel: Int) {
@@ -2552,6 +2662,11 @@ class PhnomPenhRenderer(
         GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowDepthTex)
         GLES30.glUniform1i(uPbrShadowTex, 2)
+        GLES30.glUniform2f(
+            uPbrShadowParams,
+            if (graphicsSettings.shadowQuality > 0) 1f else 0f,
+            1f / max(1, shadowMapSize)
+        )
 
         val ident = M4.identity()
         drawGpuMesh(bridgesGpu, ident, vp)
@@ -2615,13 +2730,22 @@ class PhnomPenhRenderer(
             }
             GLES30.glUniform1f(uPbrUsePaint, 0f)
         }
+        val gfx = graphicsSettings
+        val propMaxDist = when (gfx.viewDistance) { 0 -> 220f; 2 -> 460f; else -> 340f }
+        val propMaxDist2 = propMaxDist * propMaxDist
+        val grassMaxDist = when (gfx.grassDensity) { 0 -> 55f; 1 -> 75f; else -> 95f }
+        val grassMaxDist2 = grassMaxDist * grassMaxDist
         for (i in propInstances.indices) {
             val p = propInstances[i]
+            if (p.kind == PropKind.GRASS_TUFT) {
+                if (gfx.grassDensity == 0 && (i % 3 != 0)) continue
+                if (gfx.grassDensity == 1 && (i % 2 != 0)) continue
+            }
             val dx = p.pos.x - game.camX; val dz = p.pos.z - game.camZ
             val dist2 = dx * dx + dz * dz
-            if (dist2 > 340f * 340f) continue
+            if (dist2 > propMaxDist2) continue
             if (dist2 > 32f * 32f && (dx * camFx + dz * camFz) < -18f) continue
-            if (p.kind == PropKind.GRASS_TUFT && dist2 > 95f * 95f) continue
+            if (p.kind == PropKind.GRASS_TUFT && dist2 > grassMaxDist2) continue
             if (p.kind == PropKind.SHRUB && dist2 > 170f * 170f) continue
             val dist = sqrt(dist2)
             val windAmp = when (p.kind) {
@@ -2685,7 +2809,6 @@ class PhnomPenhRenderer(
             }
             if (p.kind == PropKind.GRASS_TUFT) {
                 val gg = when {
-                    i % 10 == 0 && glbRocks.isNotEmpty() -> pickGlb(glbRocks, i)
                     glbGrass.isNotEmpty() -> pickGlb(glbGrass, i)
                     glbRocks.isNotEmpty() -> pickGlb(glbRocks, i)
                     glbShrubs.isNotEmpty() -> pickGlb(glbShrubs, i)
@@ -2720,17 +2843,27 @@ class PhnomPenhRenderer(
                     continue
                 }
             }
-            if (p.kind == PropKind.FENCE && glbFences.isNotEmpty()) {
+            if (p.kind == PropKind.KHMER_STALL && glbStalls.isNotEmpty()) {
+                val sg = pickGlb(glbStalls, i)
+                if (sg != null) {
+                    if (dist2 <= 420f * 420f) {
+                        val sm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                        drawGlbModel(sg, sm, vp)
+                    }
+                    continue
+                }
+            }
+            if ((p.kind == PropKind.FENCE || p.kind == PropKind.BARRIER) && glbFences.isNotEmpty()) {
                 val fg = pickGlb(glbFences, i)
                 if (fg != null) {
-                    if (dist2 <= 480f * 480f) {
+                    if (dist2 <= 420f * 420f) {
                         val fm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
                         drawGlbModel(fg, fm, vp)
                     }
                     continue
                 }
             }
-            if ((p.kind == PropKind.SHOP_SIGN || p.kind == PropKind.BARRIER || p.kind == PropKind.KHMER_STALL) && glbParkProps.isNotEmpty()) {
+            if (p.kind == PropKind.SHOP_SIGN && glbParkProps.isNotEmpty()) {
                 val pg = pickGlb(glbParkProps, i)
                 if (pg != null) {
                     if (dist2 <= 450f * 450f) {
@@ -2835,23 +2968,20 @@ class PhnomPenhRenderer(
                 game.map.groundBumpY(game.px + ch * 0.9f, game.pz - sh * 0.9f)
             val slopePitch = if (isWatercraft(game.model)) 0f else clampf((yBehind - yAhead) / 2.8f, -0.35f, 0.35f)
             val terrainRoll = if (isWatercraft(game.model)) 0f else clampf((yLeft - yRight) / 1.8f, -0.22f, 0.22f)
-            val bumpBob = if (isWatercraft(game.model)) 0f else game.map.groundBumpY(game.px, game.pz) * clampf(abs(game.speed) / 8f, 0.15f, 1f)
             val pRoll: Float
             val pPitch: Float
-            val pBob: Float
             if (NativeEngine.available && !isWatercraft(game.model)) {
                 NativeEngine.computeVehicleDynamicsNative(
                     game.speed, hudState.steer, hudState.throttle, hudState.brake,
                     timeSeconds, game.model == VehicleModel.MOTO, slopePitch, vehDynTmp
                 )
-                pRoll = vehDynTmp[0] + terrainRoll; pPitch = vehDynTmp[1]; pBob = vehDynTmp[2] + bumpBob
+                pRoll = vehDynTmp[0] + terrainRoll; pPitch = vehDynTmp[1]
             } else {
                 val spdNorm = clampf(abs(game.speed) / 12f, 0f, 1f)
                 pRoll = (if (game.model == VehicleModel.MOTO) -hudState.steer * spdNorm * 0.26f else hudState.steer * spdNorm * 0.045f) + terrainRoll
                 pPitch = slopePitch - clampf(hudState.throttle - hudState.brake, -1f, 1f) * 0.028f
-                pBob = sin(timeSeconds * 20f) * 0.0035f + sin(game.distanceDriven * 1.4f) * 0.006f * spdNorm + bumpBob
             }
-            drawVehicle(pArch, game.playerVariant, game.px, game.pz, game.heading, hudState.steer * 0.45f, playerSpin, game.model, pRoll, pPitch, pBob)
+            drawVehicle(pArch, game.playerVariant, game.px, game.pz, game.heading, hudState.steer * 0.45f, playerSpin, game.model, pRoll, pPitch, 0f)
         }
         for (i in game.traffic.indices) {
             val c = game.traffic[i]

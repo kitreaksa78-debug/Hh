@@ -1512,7 +1512,35 @@ private fun PhnomPenhVectorMapCanvas(
         placesCatalog.filter { it.id.startsWith("cur_") }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0E1520))) {
+    val coastLayers = remember(mapData) {
+        if (mapData == null) emptyList()
+        else {
+            val cx = (mapData.minX + mapData.maxX) * 0.5f
+            val cz = (mapData.minZ + mapData.maxZ) * 0.5f
+            val segs = 96
+            fun radiusAt(angle: Float, targetSd: Float): Float {
+                val ca = kotlin.math.cos(angle); val sa = kotlin.math.sin(angle)
+                var lo = 200f; var hi = 5400f
+                for (it in 0 until 16) {
+                    val mid = (lo + hi) * 0.5f
+                    if (mapData.coastSignedDist(cx + ca * mid, cz + sa * mid) < targetSd) lo = mid else hi = mid
+                }
+                return (lo + hi) * 0.5f
+            }
+            listOf(35f, -10f, -55f).map { targetSd ->
+                FloatArray(segs * 2).also { pts ->
+                    for (si in 0 until segs) {
+                        val a = 6.2831853f * si / segs
+                        val r = radiusAt(a, targetSd)
+                        pts[si * 2] = cx + kotlin.math.cos(a) * r
+                        pts[si * 2 + 1] = cz + kotlin.math.sin(a) * r
+                    }
+                }
+            }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF081E36))) {
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
@@ -1549,6 +1577,21 @@ private fun PhnomPenhVectorMapCanvas(
             fun sy(wz: Float) = halfH + (wz - centerZ) * scale
 
             if (mapData != null) {
+                // Shallow coastal turquoise water -> sandy beach -> city landmass
+                val layerColors = listOf(Color(0xFF0F3554), Color(0xFFC2A470), Color(0xFF0F1722))
+                for (li in coastLayers.indices) {
+                    val pts = coastLayers[li]
+                    if (pts.size < 6) continue
+                    val cPath = Path()
+                    cPath.moveTo(sx(pts[0]), sy(pts[1]))
+                    var pi = 2
+                    while (pi < pts.size) {
+                        cPath.lineTo(sx(pts[pi]), sy(pts[pi + 1]))
+                        pi += 2
+                    }
+                    cPath.close()
+                    drawPath(cPath, color = layerColors[li])
+                }
                 for (w in mapData.waters) {
                     if (w.ptCount < 3) continue
                     val path = Path()

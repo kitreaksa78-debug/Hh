@@ -14,13 +14,5 @@
       "class": "person",
       "bytes": 963856
     }
-  ],
-  "buildings": [
-    {
-      "file": "models/custom/realistic_building_pbr.glb",
-      "name": "Realistic Building PBR",
-      "class": "shop",
-      "bytes": 1744896
-    }
   ]
 }
