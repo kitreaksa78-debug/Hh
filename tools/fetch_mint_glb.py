@@ -8,6 +8,7 @@ def _ipv4_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
 socket.getaddrinfo = _ipv4_getaddrinfo
 from pathlib import Path
 from urllib.parse import urljoin
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from concurrent.futures import ThreadPoolExecutor
 
@@ -33,6 +34,13 @@ def get(url, timeout=60, attempts=4):
                 if not data:
                     raise RuntimeError("empty HTTP response")
                 return data
+        except HTTPError as exc:
+            last = exc
+            print(f"Attempt {attempt}/{attempts} failed: {url}: {exc}", file=sys.stderr)
+            if exc.code == 404:
+                raise RuntimeError(f"HTTP 404 Not Found: {url}")
+            if attempt < attempts:
+                time.sleep(min(2 ** attempt, 15))
         except Exception as exc:
             last = exc
             print(f"Attempt {attempt}/{attempts} failed: {url}: {exc}", file=sys.stderr)
@@ -586,8 +594,10 @@ def fetch_polyhaven_candidates():
     return trees[:10], props[:10]
 
 
-def fetch_github_glb_tree(owner, repo):
-    for branch in ("main", "master"):
+def fetch_github_glb_tree(owner, repo, branches=("main", "master")):
+    if isinstance(branches, str):
+        branches = (branches,)
+    for branch in branches:
         api_url = f"https://api.github.com/repos/{owner}/{repo}/git/trees/{branch}?recursive=1"
         try:
             data = json.loads(get(api_url, timeout=45, attempts=3).decode("utf-8"))
