@@ -241,6 +241,9 @@ in vec3 vWorld;
 in float vLand;
 uniform vec3 uCam; uniform vec3 uFogColor; uniform float uFog;
 uniform sampler2D uGrassTex;
+uniform sampler2D uSentTex;   // Sentinel-2 land cover baked at build time: R vegetation, G built-up, B brightness
+uniform vec4 uSentRect;       // minX, minZ, 1/width, 1/height (world metres)
+uniform float uHasSent;
 out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 8734.53); }
 float noise(vec2 p) {
@@ -255,6 +258,16 @@ void main() {
   float patchN = noise(p * 0.13) * 0.52 + noise(p * 0.58) * 0.32 + noise(p * 2.6) * 0.16;
   float grain = noise(p * 12.5);
   float grit = noise(p * 36.0);
+
+  // Real land cover from ESA Sentinel-2 (10 m): where it is green, built-up or bare in reality
+  float satW = 0.0;
+  vec3 lc = vec3(0.0);
+  if (uHasSent > 0.5) {
+    vec2 suv = (p - uSentRect.xy) * uSentRect.zw;
+    vec2 edge = smoothstep(vec2(0.0), vec2(0.015), suv) * (1.0 - smoothstep(vec2(0.985), vec2(1.0), suv));
+    satW = edge.x * edge.y;
+    lc = texture(uSentTex, clamp(suv, 0.0, 1.0)).rgb;
+  }
 
   // Photorealistic sun-baked sandy-loam earth & dusty shoulder dirt
   vec3 richSoil = vec3(0.195, 0.155, 0.105);
@@ -277,15 +290,20 @@ void main() {
   grassCol *= 0.78 + 0.26 * grain + 0.12 * grit;
 
   float grassMask = smoothstep(0.32, 0.62, patchN + (grain - 0.5) * 0.22);
+  float satGrass = smoothstep(0.30, 0.62, lc.r + (grain - 0.5) * 0.18 + (patchN - 0.45) * 0.20);
+  grassMask = mix(grassMask, satGrass, satW * 0.85);
   vec3 col = mix(soil, grassCol, grassMask);
   // Crisp Cities:Skylines-style urban concrete/stone plazas in the city core (parks stay green)
   float cityCore = 1.0 - smoothstep(1100.0, 2100.0, length(vWorld.xz));
   float parkPocket = smoothstep(0.34, 0.56, patchN);
   float urbanMask = cityCore * (1.0 - parkPocket);
+  float satUrban = smoothstep(0.30, 0.70, lc.g) * (1.0 - smoothstep(0.35, 0.75, lc.r));
+  urbanMask = mix(urbanMask, satUrban, satW * 0.80);
   vec2 tileUV = fract(vWorld.xz * 0.45);
   float tileSeam = smoothstep(0.0, 0.04, tileUV.x) * smoothstep(0.0, 0.04, tileUV.y);
   vec3 urbanConc = vec3(0.30, 0.31, 0.33) * (0.88 + 0.16 * grain + 0.08 * grit) * mix(0.84, 1.0, tileSeam);
-  col = mix(col, urbanConc, urbanMask * 0.35);
+  col = mix(col, urbanConc, urbanMask * mix(0.35, 0.55, satW));
+  col *= mix(1.0, 0.78 + 0.44 * lc.b, satW * 0.5);
   // Golden sandy beach & wet shoreline sand (GTA V style coast + riverfront)
   float coastMask = smoothstep(0.04, -0.08, vWorld.y + (macro - 0.5) * 0.06);
   float riverBeach = 1.0 - smoothstep(0.14, 0.72, vLand + (macro - 0.5) * 0.16);
@@ -472,19 +490,25 @@ uniform vec3 uCamFwd;
 uniform vec3 uCamRight;
 uniform vec3 uCamUp;
 uniform float uTanHalfFov;
+uniform vec3 uFogColor;
 uniform sampler2D uSkyTex;
 uniform float uHasSkyTex;
 out vec4 o;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// sin-free hash: stable on mobile GPUs (the old sin() hash breaks into blocks/streaks on some of them)
+float hash(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x),
-             mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 float fbm(vec2 p) {
   float v = 0.0, a = 0.5;
-  for (int i = 0; i < 5; i++) { v += a * noise(p); p *= 2.03; a *= 0.5; }
+  for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + vec2(17.1, 9.7); a *= 0.5; }
   return v;
 }
 void main() {
@@ -493,43 +517,54 @@ void main() {
   vec3 sunN = normalize(uSunDir);
   float elev = clamp(ray.y, 0.0, 1.0);
 
-  // Base day sky gradient + user's 360 skybox panorama
+  // Fallback gradient (used only when the panorama texture failed to load)
   vec3 top = mix(vec3(0.05, 0.34, 0.78), vec3(0.02, 0.04, 0.11), uNight);
   vec3 hor = mix(vec3(0.48, 0.80, 0.97), vec3(0.08, 0.11, 0.21), uNight);
   vec3 col = mix(hor, top, pow(elev, 0.55));
 
   if (uHasSkyTex > 0.5) {
-    float yaw = atan(ray.z, ray.x);
-    float panoU = fract(yaw / 6.2831853 + uTime * 0.0024);
-    float panoV = clamp(1.0 - asin(elev) / 1.5707963, 0.02, 0.98);
-    vec3 pano = texture(uSkyTex, vec2(panoU, panoV)).rgb;
-    // Linearize sRGB panorama and blend smoothly with night cycle
+    // Full equirectangular skybox (upper hemisphere + a few degrees below the horizon, 4096x1152).
+    // u = 0.5 - yaw/2pi, v = 0.5 - pitch/pi rescaled to the cropped height (0.5625 of the full sphere).
+    float yaw = atan(ray.z, ray.x + 1e-6);
+    float uA = 0.5 - yaw / 6.2831853;           // wraps once, at yaw = +-pi
+    float uB = fract(uA + 0.5) - 0.5;           // wraps at the opposite side (yaw = 0)
+    float vv = clamp((0.5 - asin(clamp(ray.y, -0.15, 1.0)) / 3.14159265) / 0.5625, 0.002, 0.998);
+    vec2 pA = vec2(uA, vv);
+    vec2 pB = vec2(uB, vv);
+    vec2 dxA = dFdx(pA); vec2 dyA = dFdy(pA);
+    vec2 dxB = dFdx(pB); vec2 dyB = dFdy(pB);
+    // pick the u without a wrap jump so mip selection stays smooth (no seam line)
+    bool useA = (abs(dxA.x) + abs(dyA.x)) <= (abs(dxB.x) + abs(dyB.x));
+    vec3 pano = textureGrad(uSkyTex, useA ? pA : pB, useA ? dxA : dxB, useA ? dyA : dyB).rgb;
     vec3 panoLin = pow(max(pano, vec3(0.001)), vec3(2.2));
-    vec3 nightTint = mix(panoLin, panoLin * vec3(0.10, 0.14, 0.28), uNight * 0.92);
-    col = mix(col, nightTint, 0.86);
+    col = mix(panoLin, panoLin * vec3(0.10, 0.14, 0.28), uNight * 0.92);
   }
 
-  // Realistic animated 3D-projected drifting volumetric cloud layers
-  vec2 cloudUV = ray.xz / max(0.14, ray.y + 0.15);
-  vec2 wind1 = vec2(uTime * 0.022, uTime * 0.008);
-  vec2 wind2 = vec2(uTime * 0.038, -uTime * 0.011);
-  float cBase = fbm(cloudUV * 0.34 + wind1);
-  float cDetail = fbm(cloudUV * 0.88 + wind2 + vec2(cBase * 0.45));
-  float cWisps = fbm(cloudUV * 2.10 + wind2 * 1.35);
-  float cloudDensity = smoothstep(0.45, 0.76, cBase * 0.68 + cDetail * 0.28 + cWisps * 0.12);
-  cloudDensity *= smoothstep(0.01, 0.18, ray.y);
+  // Aerial haze: blend the lowest sky into the scene fog so the horizon has no hard line against the ground
+  float haze = 1.0 - smoothstep(0.0, 0.14, ray.y);
+  col = mix(col, uFogColor, haze * 0.85);
 
-  // Sun-lit cloud shading (bright silver lining + soft cool underside)
+  // Soft drifting cumulus layer (plane-projected, two fbm layers + a sun-offset sample for lit edges)
+  vec2 cuv = ray.xz / max(0.10, ray.y + 0.08);
+  vec2 wind = vec2(uTime * 0.020, uTime * 0.007);
+  float base = fbm(cuv * 0.30 + wind);
+  float det = fbm(cuv * 0.95 + wind * 1.7 + vec2(base * 0.8));
+  float shape = base * 0.70 + det * 0.30;
+  float cloudDensity = smoothstep(0.50, 0.70, shape);
+  cloudDensity *= smoothstep(0.03, 0.24, ray.y);
+
   float sunAlign = max(dot(ray, sunN), 0.0);
-  float selfShadow = smoothstep(0.28, 0.85, cDetail * 0.65 + cWisps * 0.35);
-  vec3 cloudShadowCol = mix(vec3(0.56, 0.65, 0.78), vec3(0.08, 0.10, 0.18), uNight);
-  vec3 cloudLitCol = mix(vec3(1.0, 0.98, 0.95), vec3(0.22, 0.26, 0.38), uNight);
-  vec3 cloudCol = mix(cloudShadowCol, cloudLitCol, selfShadow);
-  cloudCol += vec3(1.0, 0.88, 0.68) * pow(sunAlign, 6.0) * 0.35 * (1.0 - uNight);
-  col = mix(col, cloudCol, cloudDensity * 0.82);
+  float shapeSun = fbm(cuv * 0.30 + wind + sunN.xz * 0.06) * 0.70 + det * 0.30;
+  float lightAmt = clamp(0.62 + (shape - shapeSun) * 5.0, 0.0, 1.0);
+  float thick = smoothstep(0.50, 0.80, shape);
+  vec3 cloudShadowCol = mix(vec3(0.58, 0.66, 0.80), vec3(0.07, 0.09, 0.17), uNight);
+  vec3 cloudLitCol = mix(vec3(1.0, 0.98, 0.95), vec3(0.20, 0.24, 0.36), uNight);
+  vec3 cloudCol = mix(cloudShadowCol, cloudLitCol, clamp(lightAmt - thick * 0.30, 0.0, 1.0));
+  cloudCol += vec3(1.0, 0.88, 0.68) * pow(sunAlign, 8.0) * 0.30 * (1.0 - uNight);
+  col = mix(col, cloudCol, cloudDensity * 0.88);
 
   // Stars at night (visible in clear gaps)
-  vec2 starCell = floor(vec2(atan(ray.z, ray.x) * 180.0, ray.y * 420.0));
+  vec2 starCell = floor(vec2(atan(ray.z, ray.x + 1e-6) * 180.0, ray.y * 420.0));
   float star = step(0.9975, hash(starCell)) * uNight * smoothstep(0.08, 0.38, ray.y) * (1.0 - cloudDensity);
   col += vec3(star) * 0.95;
 

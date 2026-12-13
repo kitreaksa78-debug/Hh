@@ -25,3 +25,14 @@ people/cars are only a fallback that shows if GLB loading fails (so a broken loa
 - No riders on motorbikes / tuk-tuks.
 - If the catalog has no model for a vehicle class, the closest class is scaled to the simulated size.
 - Build and unit tests were NOT run here (no Kotlin/Android toolchain in the sandbox).
+
+## Sky + props update
+- Sky: `tex/skybox_panorama.jpg` is now the equirect texture of "SkyBox Rooftops Futuristic City" (CC BY 4.0, see CREDITS.txt), upright, 4096x1152 (zenith to about -11 deg). `Shaders.SKY_FS` maps u = 0.5 - yaw/2pi (derived from the GLB mesh UVs), samples with `textureGrad` so there is no seam line, fades into the scene fog near the horizon (`uFogColor`) and draws procedural drifting clouds on top. The panorama no longer rotates.
+- Fences/barriers and market stalls: no longer downloaded (`tools/fetch_mint_glb.py` section 3a removed), the shipped `construction-fence/barrier` GLBs are deleted, and the renderer ignores any FENCE/STALL GLB. Procedural `PropKind.FENCE/BARRIER/KHMER_STALL` meshes are always drawn.
+- Not built, not run in-game. Check in-game: skyline orientation, horizon blend, cloud coverage, fence/stall look.
+
+## Sentinel-2 ground (v159)
+- NEW `tools/fetch_sentinel2.py` (CI step, non-blocking): STAC search on Earth Search, cloud-free median of the best scenes (SCL mask), writes `tex/sentinel_landcover.png` (R vegetation, G built-up, B brightness, 1024x1024 over the OSM bounds) + `.json` (bounds in game metres). Uses the same LAT0/LON0/BBOX/m-per-degree as `build_osm_map.py`. `--selftest` checks orientation offline.
+- `Shaders.GROUND_FS` uses it for grass/urban masks and a mild brightness variation; `PhnomPenhRenderer.loadSentinelLandCover()` binds it on texture unit 7. No asset = unchanged procedural ground.
+- Limits: 10 m pixels give land cover, not building outlines. Buildings/roads/props stay OSM. Thresholds in `compute_indices` (script) and the shader are unverified against real data; check the CI artifact `sentinel2-preview` and the printed percentiles first.
+- Not run against the live STAC API, not built, not tested in-game.

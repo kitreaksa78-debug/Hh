@@ -780,49 +780,7 @@ def main():
             chosen_props.append((f"Kenney {stem}", url, {"source": "kenney"}))
             seen_urls.add(url)
 
-    # 3a. Auto-fetch Khmer-style Market Stalls / Marts ("stall") & Road Fences / Barriers ("fence")
-    stall_kws = {"stall", "kiosk", "mart", "market", "booth", "stand", "minimart", "shop", "store", "cafe", "bakery"}
-    stall_bad = {"ruin", "castle", "medieval", "dungeon", "scifi", "cyberpunk", "skyscraper", "tower", "office", "apartment", "condo"}
-    stall_count = 0
-    for src_name, flist in (("GitWorld", plaza_files), ("PolygonalMind", pm_files), ("CityBuilder", kt_files), ("SublimeCT", ks_files), ("Kenney", k_files)):
-        for path, url in sorted(flist, key=lambda x: x[0].lower()):
-            if stall_count >= 10:
-                break
-            if url in seen_urls:
-                continue
-            stem = Path(path).stem
-            t = set(tokens(stem + " " + path))
-            if (t & stall_kws) and not (t & stall_bad):
-                chosen_props.append((f"{src_name} {stem}", url, {"source": src_name.lower(), "class": "stall"}))
-                seen_urls.add(url)
-                stall_count += 1
-
-    fence_count = 0
-    for aid, fname in (
-        ("concrete_road_barrier", "PolyHaven Concrete Road Barrier"),
-        ("concrete_road_barrier_02", "PolyHaven Concrete Road Barrier 02"),
-        ("modular_chainlink_fence", "PolyHaven Modular Chainlink Fence"),
-    ):
-        url = f"polyhaven://{aid}"
-        if url not in seen_urls:
-            chosen_props.append((fname, url, {"source": "polyhaven", "aid": aid, "class": "fence"}))
-            seen_urls.add(url)
-            fence_count += 1
-
-    fence_kws = {"fence", "barrier", "guardrail", "railing"}
-    fence_bad = {"halloween", "spooky", "grave", "graveyard", "castle", "medieval", "dungeon", "fantasy"}
-    for src_name, flist in (("CityBuilder", kt_files), ("RaceTrack", kc_files), ("SublimeCT", ks_files), ("Kenney", k_files), ("GitWorld", plaza_files)):
-        for path, url in sorted(flist, key=lambda x: x[0].lower()):
-            if fence_count >= 10:
-                break
-            if url in seen_urls:
-                continue
-            stem = Path(path).stem
-            t = set(tokens(stem + " " + path))
-            if (t & fence_kws) and not (t & fence_bad):
-                chosen_props.append((f"{src_name} {stem}", url, {"source": src_name.lower(), "class": "fence"}))
-                seen_urls.add(url)
-                fence_count += 1
+    # 3a. (removed) Stalls and fences are no longer downloaded as GLB; the game draws them procedurally.
 
     # 3b. Touhid-HZ/shooter-asset-library CC0 characters & vehicles (fallback/supplement)
     for path, url in sorted(sh_files, key=lambda x: x[0].lower()):

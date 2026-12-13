@@ -51,3 +51,16 @@ Map data (c) OpenStreetMap contributors, ODbL 1.0.
     author:  Jakub Hałun
     license: CC BY-SA 4.0
     source:  https://commons.wikimedia.org/wiki/File:20171125_Central_Market,_Phnom_Penh_4368_DxO.jpg
+
+[8] sky panorama (tex/skybox_panorama.jpg)
+    title:   FREE - SkyBox Rooftops Futuristic City
+    author:  Paul (https://sketchfab.com/paul_paul_paul)
+    license: CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/)
+    source:  https://sketchfab.com/3d-models/free-skybox-rooftops-futuristic-city-9b65d7f199a74f1dadef76a438244502
+    changes: texture extracted from the GLB, flipped upright and cropped to the upper hemisphere (4096x1152)
+
+[9] ground land cover (tex/sentinel_landcover.png, built at CI time)
+    data:    Contains modified Copernicus Sentinel-2 L2A data (European Space Agency), 10 m
+    license: Copernicus Sentinel data terms (free, full and open)
+    access:  Earth Search STAC (earth-search.aws.element84.com), open COGs on AWS
+    changes: per-pixel cloud-free median, NDVI/NDBI/brightness packed into an RGB data texture

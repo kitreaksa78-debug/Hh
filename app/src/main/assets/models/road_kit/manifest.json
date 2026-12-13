@@ -59,18 +59,6 @@
       "name": "Kenney Sign Highway",
       "class": "road_sign",
       "bytes": 28772
-    },
-    {
-      "file": "models/road_kit/construction-barrier.glb",
-      "name": "Kenney Construction Barrier",
-      "class": "barrier",
-      "bytes": 18532
-    },
-    {
-      "file": "models/road_kit/construction-fence.glb",
-      "name": "Kenney Construction Fence",
-      "class": "fence",
-      "bytes": 26340
     }
   ]
 }

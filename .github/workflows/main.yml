@@ -51,6 +51,21 @@ jobs:
           echo "Downloaded GLB assets:"
           ls -lh app/src/main/assets/models/mint/
 
+      - name: Bake ESA Sentinel-2 (10 m) land cover into the ground texture
+        continue-on-error: true
+        run: |
+          python3 -m pip install -q rasterio pyproj numpy pillow
+          python3 tools/fetch_sentinel2.py
+          ls -lh app/src/main/assets/tex/sentinel_landcover.png app/src/main/assets/tex/sentinel_landcover.json
+
+      - name: Upload Sentinel-2 preview (true colour in game space, to check alignment)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sentinel2-preview
+          path: build_sentinel/
+          if-no-files-found: ignore
+
       - name: Build 1:1 OpenStreetMap Phnom Penh map at build time (Geofabrik PBF + Overpass)
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool curl

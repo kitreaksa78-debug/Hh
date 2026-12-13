@@ -492,6 +492,9 @@ class PhnomPenhRenderer(
 
     private var uGroundMvp = -1; private var uGroundCam = -1; private var uGroundFog = -1
     private var uGroundFogColor = -1; private var uGroundGrass = -1
+    private var uGroundSentTex = -1; private var uGroundSentRect = -1; private var uGroundHasSent = -1
+    private var sentTex = 0
+    private var sentRect = floatArrayOf(0f, 0f, 0f, 0f)   // minX, minZ, 1/width, 1/height of the Sentinel-2 texture (world metres)
 
     private var uWaterMvp = -1; private var uWaterCam = -1; private var uWaterTime = -1
     private var uWaterFog = -1; private var uWaterFogColor = -1; private var uWaterPlayer = -1
@@ -501,7 +504,7 @@ class PhnomPenhRenderer(
     private var uSkySun = -1; private var uSkyAspect = -1; private var uSkyNight = -1
     private var uSkyTime = -1; private var uSkyCamFwd = -1; private var uSkyCamRight = -1
     private var uSkyCamUp = -1; private var uSkyTanHalfFov = -1
-    private var uSkyTex = -1; private var uSkyHasTex = -1
+    private var uSkyTex = -1; private var uSkyHasTex = -1; private var uSkyFog = -1
     private var skyboxTex = 0
 
     private var uPbrMvp = -1; private var uPbrModel = -1; private var uPbrLightVP = -1
@@ -936,6 +939,31 @@ class PhnomPenhRenderer(
         null
     }
 
+    /** Optional ESA Sentinel-2 land-cover texture baked by tools/fetch_sentinel2.py; absent file = procedural ground only. */
+    private fun loadSentinelLandCover() {
+        sentTex = 0
+        try {
+            val meta = readAssetOrNull("tex/sentinel_landcover.json") ?: return
+            val m = com.phnompenh.drive.engine.MiniJson.parse(String(meta, Charsets.UTF_8)) as? Map<*, *> ?: return
+            val minX = (m["minX"] as? Number)?.toFloat() ?: return
+            val maxX = (m["maxX"] as? Number)?.toFloat() ?: return
+            val minZ = (m["minZ"] as? Number)?.toFloat() ?: return
+            val maxZ = (m["maxZ"] as? Number)?.toFloat() ?: return
+            if (maxX <= minX || maxZ <= minZ) return
+            val tex = loadTextureAsset("tex/sentinel_landcover.png", false)
+            if (tex == 0) {
+                Log.w(TAG, "Sentinel-2: tex/sentinel_landcover.png could not be decoded, using procedural ground")
+                return
+            }
+            sentTex = tex
+            sentRect = floatArrayOf(minX, minZ, 1f / (maxX - minX), 1f / (maxZ - minZ))
+            Log.i(TAG, "Sentinel-2 land cover loaded: x $minX..$maxX, z $minZ..$maxZ")
+        } catch (t: Throwable) {
+            sentTex = 0
+            Log.w(TAG, "Sentinel-2 land cover skipped: ${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
+
     private fun loadTextureAsset(path: String, repeat: Boolean = false): Int {
         val bytes = readAssetOrNull(path) ?: return 0
         return TextureLoader.loadTextureFromBytes(bytes, repeat)
@@ -1112,6 +1140,9 @@ class PhnomPenhRenderer(
         uGroundCam = GLES30.glGetUniformLocation(groundProg, "uCam")
         uGroundFog = GLES30.glGetUniformLocation(groundProg, "uFog")
         uGroundFogColor = GLES30.glGetUniformLocation(groundProg, "uFogColor")
+        uGroundSentTex = GLES30.glGetUniformLocation(groundProg, "uSentTex")
+        uGroundSentRect = GLES30.glGetUniformLocation(groundProg, "uSentRect")
+        uGroundHasSent = GLES30.glGetUniformLocation(groundProg, "uHasSent")
 
         uWaterMvp = GLES30.glGetUniformLocation(waterProg, "uMVP")
         uWaterCam = GLES30.glGetUniformLocation(waterProg, "uCam")
@@ -1133,6 +1164,7 @@ class PhnomPenhRenderer(
         uSkyTanHalfFov = GLES30.glGetUniformLocation(skyProg, "uTanHalfFov")
         uSkyTex = GLES30.glGetUniformLocation(skyProg, "uSkyTex")
         uSkyHasTex = GLES30.glGetUniformLocation(skyProg, "uHasSkyTex")
+        uSkyFog = GLES30.glGetUniformLocation(skyProg, "uFogColor")
 
         uPbrMvp = GLES30.glGetUniformLocation(pbrProg, "uMVP")
         uPbrModel = GLES30.glGetUniformLocation(pbrProg, "uModel")
@@ -1173,6 +1205,7 @@ class PhnomPenhRenderer(
         glassFacadeTex = loadTextureAsset("tex/glass_facade_albedo.png", true)
         buildingPbrTex = loadTextureAsset("tex/pbr_building_atlas.png", true)
         skyboxTex = loadTextureAsset("tex/skybox_panorama.jpg", true)
+        loadSentinelLandCover()
         val bufs = IntArray(6)
         GLES30.glGenBuffers(6, bufs, 0)
         groundVbo = bufs[0]
@@ -1484,6 +1517,7 @@ class PhnomPenhRenderer(
         GLES30.glUniform3f(uSkyCamRight, camRight.x, camRight.y, camRight.z)
         GLES30.glUniform3f(uSkyCamUp, camUp.x, camUp.y, camUp.z)
         GLES30.glUniform1f(uSkyTanHalfFov, tanHalfFov)
+        GLES30.glUniform3f(uSkyFog, fogColor.x, fogColor.y, fogColor.z)
         if (skyboxTex != 0) {
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, skyboxTex)
@@ -1505,6 +1539,16 @@ class PhnomPenhRenderer(
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (grassTex != 0) grassTex else facadeTex)
         GLES30.glUniform1i(uGroundGrass, 0)
+        if (sentTex != 0) {
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE7)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, sentTex)
+            GLES30.glUniform1i(uGroundSentTex, 7)
+            GLES30.glUniform4f(uGroundSentRect, sentRect[0], sentRect[1], sentRect[2], sentRect[3])
+            GLES30.glUniform1f(uGroundHasSent, 1f)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        } else {
+            GLES30.glUniform1f(uGroundHasSent, 0f)
+        }
         GLES30.glUniformMatrix4fv(uGroundMvp, 1, false, vp.m, 0)
         GLES30.glUniform3f(uGroundCam, eye.x, eye.y, eye.z)
         GLES30.glUniform3f(uGroundFogColor, fogColor.x, fogColor.y, fogColor.z)
@@ -1938,6 +1982,8 @@ class PhnomPenhRenderer(
         val customManifest = readAssetOrNull("models/custom/manifest.json")
         val log = GlbLibraryBuilder.stream(String(manifest, Charsets.UTF_8), { path -> readAssetOrNull(path) }) { m ->
             try {
+                // Fences/barriers and market stalls are drawn procedurally (EnvironmentMeshLibrary), never from GLB
+                if (m.kind == GlbKind.FENCE || m.kind == GlbKind.STALL) return@stream
                 if (plantsKitManifest != null && (m.kind == GlbKind.TREE || m.kind == GlbKind.SHRUB || m.kind == GlbKind.GRASS || m.kind == GlbKind.FLOWER)) {
                     return@stream
                 }
@@ -1959,8 +2005,6 @@ class PhnomPenhRenderer(
                     m.kind == GlbKind.GRASS -> glbGrass.add(gpu)
                     m.kind == GlbKind.FLOWER -> glbFlowers.add(gpu)
                     m.kind == GlbKind.ROCK -> glbRocks.add(gpu)
-                    m.kind == GlbKind.FENCE -> glbFences.add(gpu)
-                    m.kind == GlbKind.STALL -> glbStalls.add(gpu)
                     m.kind == GlbKind.SIGN -> glbSigns.add(gpu)
                     m.kind == GlbKind.TRAFFIC_LIGHT -> glbTrafficLights.add(gpu)
                     m.kind == GlbKind.PARK_PROP -> glbParkProps.add(gpu)
@@ -2050,13 +2094,12 @@ class PhnomPenhRenderer(
         if (roadKitManifest != null) {
             val rkLog = GlbLibraryBuilder.stream(String(roadKitManifest, Charsets.UTF_8), { path -> readAssetOrNull(path) }) { m ->
                 try {
+                    if (m.kind == GlbKind.FENCE || m.kind == GlbKind.STALL) return@stream
                     val gpu = uploadGlbModel(m)
                     when (m.kind) {
                         GlbKind.LAMP -> glbLamps.add(gpu)
                         GlbKind.SIGN -> glbSigns.add(gpu)
                         GlbKind.TRAFFIC_LIGHT -> glbTrafficLights.add(gpu)
-                        GlbKind.FENCE -> glbFences.add(gpu)
-                        GlbKind.STALL -> glbStalls.add(gpu)
                         GlbKind.PARK_PROP -> glbParkProps.add(gpu)
                     }
                     uploadedCount++
