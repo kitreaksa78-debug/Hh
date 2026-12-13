@@ -60,9 +60,9 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 private const val FOG_DENSITY = 0.00055f
-private const val VIEW_DISTANCE = 320.0f
+private const val VIEW_DISTANCE = 600.0f
 private const val VERTEX_PBR_BYTES = 60
-private const val GLB_TREE_DRAW_DISTANCE = 300f
+private const val GLB_TREE_DRAW_DISTANCE = 600f
 
 private class GpuMesh(
     var vbo: Int = 0,
@@ -500,6 +500,8 @@ class PhnomPenhRenderer(
     private val glbFlowers = ArrayList<GlbGpuModel>()
     private val glbRocks = ArrayList<GlbGpuModel>()
     private val glbFences = ArrayList<GlbGpuModel>()
+    private val glbSigns = ArrayList<GlbGpuModel>()
+    private val glbTrafficLights = ArrayList<GlbGpuModel>()
     private val glbBoats = ArrayList<GlbGpuModel>()
     private val vehDynTmp = FloatArray(3)
     private class GlbBuildingPlacement(
@@ -799,6 +801,8 @@ class PhnomPenhRenderer(
     }
 
     private fun maybeStreamLiveOsm() {
+        // 1:1 map, buildings, roofs, and street props are baked at APK build time (zero runtime download)
+        return
         if (!ready || osmStreaming) return
         val now = System.nanoTime()
         if (now - lastOsmAttemptNs < 8_000_000_000L) return
@@ -934,7 +938,7 @@ class PhnomPenhRenderer(
         envPopulated = false
         propInstances.clear()
         vehGpu.clear()
-        glbPeople.clear(); glbPeopleSrc.clear(); glbTrees.clear(); glbPalms.clear(); glbBenches.clear(); glbLamps.clear(); glbParkProps.clear(); glbShrubs.clear(); glbGrass.clear(); glbFlowers.clear(); glbRocks.clear(); glbFences.clear(); glbBoats.clear()
+        glbPeople.clear(); glbPeopleSrc.clear(); glbTrees.clear(); glbPalms.clear(); glbBenches.clear(); glbLamps.clear(); glbParkProps.clear(); glbShrubs.clear(); glbGrass.clear(); glbFlowers.clear(); glbRocks.clear(); glbFences.clear(); glbSigns.clear(); glbTrafficLights.clear(); glbBoats.clear()
         glbBuildings.clear(); glbHouseIds.clear(); glbShopIds.clear(); glbTowerIds.clear(); glbBuildingPlacements.clear()
         for (l in glbVehicles) l.clear()
         glbVehicleTotal = 0
@@ -1836,6 +1840,8 @@ class PhnomPenhRenderer(
                     m.kind == GlbKind.FLOWER -> glbFlowers.add(gpu)
                     m.kind == GlbKind.ROCK -> glbRocks.add(gpu)
                     m.kind == GlbKind.FENCE -> glbFences.add(gpu)
+                    m.kind == GlbKind.SIGN -> glbSigns.add(gpu)
+                    m.kind == GlbKind.TRAFFIC_LIGHT -> glbTrafficLights.add(gpu)
                     m.kind == GlbKind.PARK_PROP -> glbParkProps.add(gpu)
                     m.kind == GlbKind.BOAT -> glbBoats.add(gpu)
                     GlbKind.isBuilding(m.kind) -> {
@@ -1854,6 +1860,25 @@ class PhnomPenhRenderer(
             } catch (t: Throwable) {
                 Log.w(TAG, "GLB upload skipped for ${m.file}: ${t.javaClass.simpleName}: ${t.message}")
             }
+        }
+        val roadKitManifest = readAssetOrNull("models/road_kit/manifest.json")
+        if (roadKitManifest != null) {
+            val rkLog = GlbLibraryBuilder.stream(String(roadKitManifest, Charsets.UTF_8), { path -> readAssetOrNull(path) }) { m ->
+                try {
+                    val gpu = uploadGlbModel(m)
+                    when (m.kind) {
+                        GlbKind.LAMP -> glbLamps.add(gpu)
+                        GlbKind.SIGN -> glbSigns.add(gpu)
+                        GlbKind.TRAFFIC_LIGHT -> glbTrafficLights.add(gpu)
+                        GlbKind.FENCE -> glbFences.add(gpu)
+                        GlbKind.PARK_PROP -> glbParkProps.add(gpu)
+                    }
+                    uploadedCount++
+                } catch (t: Throwable) {
+                    Log.w(TAG, "RoadKit GLB upload skipped for ${m.file}: ${t.message}")
+                }
+            }
+            for (line in rkLog) Log.i(TAG, "RoadKit GLB: $line")
         }
         for (k in 0 until VehicleModel.COUNT) {
             if (glbVehicles[k].size > 1) {
@@ -2101,7 +2126,7 @@ class PhnomPenhRenderer(
             if (c.model != VehicleModel.MOTO && c.model != VehicleModel.TUKTUK) continue
             val tdx = c.x - game.camX; val tdz = c.z - game.camZ
             val td2 = tdx * tdx + tdz * tdz
-            if (td2 > 80f * 80f) continue
+            if (td2 > 260f * 260f) continue
             val idx = (((c.variant + 3) % glbPeople.size) + glbPeople.size) % glbPeople.size
             val gpu = glbPeople[idx]
             val src = glbPeopleSrc.getOrNull(idx)
@@ -2123,7 +2148,7 @@ class PhnomPenhRenderer(
             val p = game.peds[i]
             val dx = p.x - game.camX; val dz = p.z - game.camZ
             val d2 = dx * dx + dz * dz
-            if (d2 > 95f * 95f) continue
+            if (d2 > 260f * 260f) continue
             val idx = ((p.variant % glbPeople.size) + glbPeople.size) % glbPeople.size
             val gpu = glbPeople[idx]
             val src = glbPeopleSrc.getOrNull(idx)
@@ -2516,9 +2541,9 @@ class PhnomPenhRenderer(
             val p = propInstances[i]
             val dx = p.pos.x - game.camX; val dz = p.pos.z - game.camZ
             val dist2 = dx * dx + dz * dz
-            if (p.kind == PropKind.GRASS_TUFT && dist2 > 75f * 75f) continue
-            if (p.kind == PropKind.SHRUB && dist2 > 125f * 125f) continue
-            if (dist2 > 300f * 300f) continue
+            if (p.kind == PropKind.GRASS_TUFT && dist2 > 280f * 280f) continue
+            if (p.kind == PropKind.SHRUB && dist2 > 400f * 400f) continue
+            if (dist2 > 600f * 600f) continue
             val dist = sqrt(dist2)
             val windAmp = when (p.kind) {
                 PropKind.TREE, PropKind.PALM_TREE -> if (dist2 < 120f * 120f) 0.075f else 0f
@@ -2543,14 +2568,14 @@ class PhnomPenhRenderer(
             if (p.kind == PropKind.BENCH && glbBenches.isNotEmpty()) {
                 val bg = pickGlb(glbBenches, i)
                 if (bg != null) {
-                    if (dist2 <= 135f * 135f) {
+                    if (dist2 <= 450f * 450f) {
                         val bm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
                         drawGlbModel(bg, bm, vp)
                     }
                     continue
                 }
             }
-            if (p.kind == PropKind.STREET_LAMP && glbLamps.isNotEmpty() && dist2 <= 145f * 145f) {
+            if (p.kind == PropKind.STREET_LAMP && glbLamps.isNotEmpty() && dist2 <= 480f * 480f) {
                 val lg = pickGlb(glbLamps, i)
                 if (lg != null) {
                     val lm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
@@ -2574,7 +2599,7 @@ class PhnomPenhRenderer(
                     else -> null
                 }
                 if (sg != null) {
-                    if (dist2 <= 165f * 165f) {
+                    if (dist2 <= 400f * 400f) {
                         val sm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
                         drawGlbModel(sg, sm, vp)
                     }
@@ -2593,9 +2618,29 @@ class PhnomPenhRenderer(
                     else -> null
                 }
                 if (gg != null) {
-                    if (dist2 <= 110f * 110f) {
+                    if (dist2 <= 280f * 280f) {
                         val gm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
                         drawGlbModel(gg, gm, vp)
+                    }
+                    continue
+                }
+            }
+            if (p.kind == PropKind.ROAD_SIGN && glbSigns.isNotEmpty()) {
+                val sg = pickGlb(glbSigns, i)
+                if (sg != null) {
+                    if (dist2 <= 450f * 450f) {
+                        val sm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                        drawGlbModel(sg, sm, vp)
+                    }
+                    continue
+                }
+            }
+            if (p.kind == PropKind.TRAFFIC_LIGHT && glbTrafficLights.isNotEmpty()) {
+                val tg = pickGlb(glbTrafficLights, i)
+                if (tg != null) {
+                    if (dist2 <= 450f * 450f) {
+                        val tm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
+                        drawGlbModel(tg, tm, vp)
                     }
                     continue
                 }
@@ -2603,7 +2648,7 @@ class PhnomPenhRenderer(
             if (p.kind == PropKind.FENCE && glbFences.isNotEmpty()) {
                 val fg = pickGlb(glbFences, i)
                 if (fg != null) {
-                    if (dist2 <= 180f * 180f) {
+                    if (dist2 <= 480f * 480f) {
                         val fm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
                         drawGlbModel(fg, fm, vp)
                     }
@@ -2612,8 +2657,8 @@ class PhnomPenhRenderer(
             }
             if ((p.kind == PropKind.SHOP_SIGN || p.kind == PropKind.BARRIER || p.kind == PropKind.KHMER_STALL) && glbParkProps.isNotEmpty()) {
                 val pg = pickGlb(glbParkProps, i)
-                if (pg != null && (p.kind != PropKind.KHMER_STALL || i % 2 == 0)) {
-                    if (dist2 <= 150f * 150f) {
+                if (pg != null) {
+                    if (dist2 <= 450f * 450f) {
                         val pm = M4.translate(p.pos) * (M4.rotY(p.yaw) * M4.scale(p.scale, p.scale, p.scale))
                         drawGlbModel(pg, pm, vp)
                     }
@@ -2653,7 +2698,7 @@ class PhnomPenhRenderer(
         ) {
             val dx = x - game.camX; val dz = z - game.camZ
             val dist = sqrt(dx * dx + dz * dz)
-            if (dist > 160f) return
+            if (dist > 450f) return
             val dynRot = M4.rotY(heading) * (M4.rotZ(bodyRoll) * M4.rotX(bodyPitch))
             if (!isWatercraft(vehModel)) {
                 val vg = pickGlbVehicle(vehModel, packVariant)
@@ -2808,7 +2853,7 @@ class PhnomPenhRenderer(
             val b = game.boats[bi]
             val dx = b.x - game.camX; val dz = b.z - game.camZ
             val dist = sqrt(dx * dx + dz * dz)
-            if (dist > 180f) continue
+            if (dist > 450f) continue
             val bArch = vehLib.archForModel(b.model)
             val lod = vehLib.getByArch(bArch).body.selectLOD(dist)
             val by = 0.02f + sin(b.bobPhase) * 0.055f

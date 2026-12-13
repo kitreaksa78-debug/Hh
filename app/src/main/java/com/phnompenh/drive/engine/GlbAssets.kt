@@ -21,8 +21,10 @@ object GlbKind {
     const val FLOWER = 113
     const val ROCK = 114
     const val FENCE = 115
+    const val SIGN = 116
+    const val TRAFFIC_LIGHT = 117
     fun isBuilding(k: Int): Boolean = k in BUILDING..SHOP
-    fun isProp(k: Int): Boolean = k in BENCH..FENCE
+    fun isProp(k: Int): Boolean = k in BENCH..TRAFFIC_LIGHT
 }
 
 /**
@@ -306,7 +308,9 @@ object GlbLibraryBuilder {
                             }
                             when {
                                 pt.any { it in setOf("boat", "speedboat", "yacht", "ferry", "kayak", "canoe") } -> GlbKind.BOAT
-                                pt.any { it in setOf("streetlight", "lamppost", "stoplight") } || (pt.contains("street") && pt.contains("lamp")) -> GlbKind.LAMP
+                                (pt.contains("traffic") && pt.contains("light")) || pt.contains("stoplight") -> GlbKind.TRAFFIC_LIGHT
+                                pt.any { it in setOf("sign", "signpost") } || (pt.contains("road") && pt.contains("sign")) -> GlbKind.SIGN
+                                pt.any { it in setOf("streetlight", "lamppost") } || (pt.contains("street") && pt.contains("lamp")) -> GlbKind.LAMP
                                 pt.contains("bench") -> GlbKind.BENCH
                                 pt.any { it in setOf("bush", "shrub") } -> GlbKind.SHRUB
                                 pt.any { it in setOf("flower", "petal") } -> GlbKind.FLOWER

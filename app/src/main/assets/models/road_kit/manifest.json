@@ -1,0 +1,76 @@
+{
+  "props": [
+    {
+      "file": "models/road_kit/light-curved.glb",
+      "name": "Kenney Light Curved",
+      "class": "street_lamp",
+      "bytes": 20976
+    },
+    {
+      "file": "models/road_kit/light-curved-double.glb",
+      "name": "Kenney Light Curved Double",
+      "class": "street_lamp",
+      "bytes": 25692
+    },
+    {
+      "file": "models/road_kit/light-square.glb",
+      "name": "Kenney Light Square",
+      "class": "street_lamp",
+      "bytes": 18480
+    },
+    {
+      "file": "models/road_kit/light-square-double.glb",
+      "name": "Kenney Light Square Double",
+      "class": "street_lamp",
+      "bytes": 20696
+    },
+    {
+      "file": "models/road_kit/traffic-light.glb",
+      "name": "Kenney Traffic Light",
+      "class": "traffic_light",
+      "bytes": 31828
+    },
+    {
+      "file": "models/road_kit/traffic-light-hanging.glb",
+      "name": "Kenney Traffic Light Hanging",
+      "class": "traffic_light",
+      "bytes": 33616
+    },
+    {
+      "file": "models/road_kit/road-sign-stop.glb",
+      "name": "Kenney Road Sign Stop",
+      "class": "road_sign",
+      "bytes": 22204
+    },
+    {
+      "file": "models/road_kit/road-sign-street.glb",
+      "name": "Kenney Road Sign Street",
+      "class": "road_sign",
+      "bytes": 27432
+    },
+    {
+      "file": "models/road_kit/road-sign-warning.glb",
+      "name": "Kenney Road Sign Warning",
+      "class": "road_sign",
+      "bytes": 22980
+    },
+    {
+      "file": "models/road_kit/sign-highway.glb",
+      "name": "Kenney Sign Highway",
+      "class": "road_sign",
+      "bytes": 28772
+    },
+    {
+      "file": "models/road_kit/construction-barrier.glb",
+      "name": "Kenney Construction Barrier",
+      "class": "barrier",
+      "bytes": 18532
+    },
+    {
+      "file": "models/road_kit/construction-fence.glb",
+      "name": "Kenney Construction Fence",
+      "class": "fence",
+      "bytes": 26340
+    }
+  ]
+}

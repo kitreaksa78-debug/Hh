@@ -474,6 +474,46 @@ def fetch_mint_cc0_candidates():
     except Exception as exc:
         print(f"Mint CC0 GitHub catalog skipped: {exc}", file=sys.stderr)
 
+    # A2. Mint CC0 GitHub category Markdown indexes (mintdotgg/free-3d-models)
+    if len(mint_vehicles) < 10 or len(mint_people) < 9:
+        try:
+            tree_data = json.loads(get("https://api.github.com/repos/mintdotgg/free-3d-models/git/trees/main?recursive=1", timeout=35, attempts=2).decode("utf-8"))
+            for item in (tree_data.get("tree") or []):
+                mpath = (item.get("path") or "").lower()
+                if item.get("type") != "blob" or not mpath.endswith(".md"):
+                    continue
+                is_car_md = any(k in mpath for k in ("car", "vehicle", "transport", "moto"))
+                is_char_md = any(k in mpath for k in ("character", "human", "people", "person"))
+                is_tree_md = "tree" in mpath
+                is_plant_md = any(k in mpath for k in ("plant", "flower", "nature", "rock"))
+                if not (is_car_md or is_char_md or is_tree_md or is_plant_md):
+                    continue
+                md_text = get(f"https://raw.githubusercontent.com/mintdotgg/free-3d-models/main/{item['path']}", timeout=30, attempts=2).decode("utf-8", errors="ignore")
+                for m in re.findall(r"""https://[^"'<>\s\)]+\.glb""", md_text):
+                    if m in seen:
+                        continue
+                    stem = Path(m.split("?")[0]).stem.replace("-", " ").replace("_", " ").title()
+                    t = set(tokens(stem))
+                    if is_car_md and not (t & VEHICLE_EXCLUDE):
+                        cls = vehicle_class(stem)
+                        if cls not in VEHICLE_CLASS_ORDER:
+                            cls = "sedan"
+                        mint_vehicles.append((vehicle_priority_score(stem, cls) + 215, f"Mint {stem}", m, {"source": "mint"}, cls))
+                        seen.add(m)
+                    elif is_char_md and not (t & PEOPLE_EXCLUDE):
+                        mint_people.append((f"Mint {stem}", m, {"source": "mint"}))
+                        seen.add(m)
+                    elif is_tree_md and not has_bad_tree_sub(stem):
+                        mint_trees.append((f"Mint {stem}", m, {"source": "mint"}))
+                        seen.add(m)
+                    elif is_plant_md and not (t & {"dead", "stump", "crystal", "mushroom", "pot", "potted", "vase"}):
+                        p_cls = "shrub" if (t & {"bush", "shrub"}) else ("flower" if (t & {"flower", "petal"}) else ("rock" if (t & {"rock", "stone", "boulder"}) else "grass"))
+                        mint_nature_props.append((f"Mint {stem}", m, {"source": "mint", "class": p_cls}))
+                        seen.add(m)
+            print(f"Mint CC0 GitHub markdowns: {len(mint_vehicles)} vehicles, {len(mint_people)} people, {len(mint_trees)} trees")
+        except Exception as exc:
+            print(f"Mint CC0 GitHub markdowns skipped: {exc}", file=sys.stderr)
+
     # B. Mint CC0 public vehicles.csv (mint.gg/free-3d-models/category/cars/vehicles.csv)
     try:
         import csv, io
@@ -576,8 +616,8 @@ def fetch_mint_cc0_candidates():
     return mint_vehicles, mint_people, mint_trees, mint_nature_props
 
 def fetch_polyhaven_candidates():
-    """Query Poly Haven models API for outdoor trees & street props."""
-    trees, props = [], []
+    """Query Poly Haven models API for realistic 1K PBR trees, nature bushes/grass & street props."""
+    trees, nature, props = [], [], []
     try:
         catalog = json.loads(get("https://api.polyhaven.com/assets?type=models", timeout=35, attempts=2).decode("utf-8"))
         for aid, info in sorted(catalog.items()):
@@ -587,14 +627,17 @@ def fetch_polyhaven_candidates():
             t = set(tokens(f"{aid} {name} {cats} {tags}"))
             if t & POLYHAVEN_EXCLUDE:
                 continue
-            if (t & {"tree", "palm"}) and not has_bad_tree_sub(f"{aid} {name} {cats} {tags}"):
+            if (t & {"tree", "palm", "sapling", "jacaranda", "pine", "oak", "birch", "fir"}) and not (t & {"dead", "stump", "log", "burnt", "snow", "winter", "pot", "potted", "indoor", "bonsai"}):
                 trees.append((f"PolyHaven {name}", f"polyhaven://{aid}", {"source": "polyhaven", "aid": aid}))
+            elif (t & {"bush", "shrub", "fern", "grass", "plant", "foliage", "hedge", "clover", "moss"}) and not (t & {"pot", "potted", "vase", "indoor", "dead", "dry"}):
+                p_cls = "shrub" if (t & {"bush", "shrub", "hedge"}) else "grass"
+                nature.append((f"PolyHaven {name}", f"polyhaven://{aid}", {"source": "polyhaven", "aid": aid, "class": p_cls}))
             elif t & {"bench", "streetlight", "lamppost", "fountain", "planter", "bollard", "hydrant", "trash_bin", "mailbox", "signpost"}:
                 props.append((f"PolyHaven {name}", f"polyhaven://{aid}", {"source": "polyhaven", "aid": aid}))
-        print(f"Poly Haven CC0 API: {len(trees)} tree candidates, {len(props)} prop candidates")
+        print(f"Poly Haven CC0 API: {len(trees)} tree candidates, {len(nature)} nature candidates, {len(props)} prop candidates")
     except Exception as exc:
         print(f"Poly Haven API skipped: {exc}", file=sys.stderr)
-    return trees[:10], props[:10]
+    return trees[:14], nature[:12], props[:10]
 
 
 def fetch_github_glb_tree(owner, repo, branches=("main", "master")):
@@ -621,7 +664,7 @@ def fetch_github_glb_tree(owner, repo, branches=("main", "master")):
 
 def main():
     mint_vehicles, mint_people, mint_trees, mint_nature_props = fetch_mint_cc0_candidates()
-    ph_trees, ph_props = fetch_polyhaven_candidates()
+    ph_trees, ph_nature, ph_props = fetch_polyhaven_candidates()
     q_files = fetch_github_glb_tree("trebeljahr", "quaternius-showcase")
     qn_files = fetch_github_glb_tree("SharpWizard", "ironvale")
     qn2_files = fetch_github_glb_tree("ggfat", "island", "master")
@@ -647,7 +690,7 @@ def main():
                     chosen_trees.append((f"Quaternius {stem}", url, {"source": "quaternius"}))
                     if len(chosen_trees) >= 18:
                         break
-    chosen_nature = list(mint_nature_props[:12])
+    chosen_nature = list((ph_nature + mint_nature_props)[:16])
     chosen_props = list(ph_props[:14])
     vehicle_classes = {}
     seen_urls = {r[1] for r in chosen_trees + chosen_nature + chosen_props} | {r[1] for r in chosen_people} | {r[2] for r in vehicle_pool}
@@ -675,7 +718,7 @@ def main():
         elif "bench" in t and not (t & {"workbench"}) and len(chosen_props) < 28:
             chosen_props.append((f"Quaternius {stem}", url, {"source": "quaternius", "class": "bench"}))
             seen_urls.add(url)
-        elif (t & {"bush", "shrub", "fern", "grass", "flower", "petal", "clover", "rock", "stone", "pebble"}) and not (t & {"icosphere", "sphere", "dead", "stump", "mushroom", "crystal", "snow", "winter"}) and len(chosen_props) < 28:
+        elif (t & {"bush", "shrub", "fern", "grass", "clover"}) and not any(b in pl for b in ("alien", "scifi", "sci-fi", "fantasy", "space", "planet", "coral", "sea", "magic", "glow", "neon", "purple", "stylized", "toon", "cartoon", "island")) and not (t & {"icosphere", "sphere", "dead", "stump", "mushroom", "crystal", "snow", "winter", "alien", "coral", "flower", "petal", "rock", "stone", "pebble"}) and len(chosen_nature) < 18:
             p_cls = "shrub" if (t & {"bush", "shrub"}) else ("flower" if (t & {"flower", "petal"}) else ("rock" if (t & {"rock", "stone", "pebble"}) else "grass"))
             chosen_nature.append((f"Quaternius {stem}", url, {"source": "quaternius", "class": p_cls}))
             seen_urls.add(url)
@@ -746,7 +789,7 @@ def main():
             if len(chosen_people) < 20:
                 chosen_people.append((f"CC0 {stem}", url, {"source": "shooter-cc0"}))
                 seen_urls.add(url)
-        elif any(k in pl for k in ("vehicle", "car", "sedan", "suv", "truck", "pickup", "bus", "moto", "taxi", "police")) and not (t & VEHICLE_EXCLUDE):
+        elif False and any(k in pl for k in ("vehicle", "car", "sedan", "suv", "truck", "pickup", "bus", "moto", "taxi", "police")) and not (t & VEHICLE_EXCLUDE):
             cls = vehicle_class(stem)
             if cls in VEHICLE_CLASS_ORDER:
                 vehicle_pool.append((vehicle_priority_score(stem, cls) + 80, f"CC0 {stem}", url, {"source": "shooter-cc0"}, cls))

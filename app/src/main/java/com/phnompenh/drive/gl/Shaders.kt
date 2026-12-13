@@ -234,12 +234,12 @@ void main() {
   vec3 col = mix(soil, grassCol, grassMask);
   // Crisp Cities:Skylines-style urban concrete/stone plazas in the city core (parks stay green)
   float cityCore = 1.0 - smoothstep(1100.0, 2100.0, length(vWorld.xz));
-  float parkPocket = smoothstep(0.66, 0.80, patchN);
+  float parkPocket = smoothstep(0.34, 0.56, patchN);
   float urbanMask = cityCore * (1.0 - parkPocket);
   vec2 tileUV = fract(vWorld.xz * 0.45);
   float tileSeam = smoothstep(0.0, 0.04, tileUV.x) * smoothstep(0.0, 0.04, tileUV.y);
   vec3 urbanConc = vec3(0.30, 0.31, 0.33) * (0.88 + 0.16 * grain + 0.08 * grit) * mix(0.84, 1.0, tileSeam);
-  col = mix(col, urbanConc, urbanMask * 0.88);
+  col = mix(col, urbanConc, urbanMask * 0.35);
   // Golden sandy beach / riverfront shoreline transition near water level
   float beachMask = 1.0 - smoothstep(0.14, 0.72, vLand + (macro - 0.5) * 0.16);
   vec3 beachSand = vec3(0.76, 0.66, 0.44) * (0.88 + 0.20 * grain + 0.10 * grit);
