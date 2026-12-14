@@ -4,19 +4,7 @@
       "file": "models/custom/opel_astra_gtc_2012.glb",
       "name": "OPEL Astra GTC 2012",
       "class": "sedan",
-      "bytes": 13462584
-    },
-    {
-      "file": "models/custom/honda_dream_125_textured.glb",
-      "name": "Honda Dream 125",
-      "class": "moto",
-      "bytes": 7406080
-    },
-    {
-      "file": "models/custom/khmer_police_suv_white_textured.glb",
-      "name": "Khmer Police SUV",
-      "class": "police_suv",
-      "bytes": 10002432
+      "bytes": 13462592
     }
   ],
   "people": [
@@ -24,13 +12,153 @@
       "file": "models/custom/gta_v_claude.glb",
       "name": "GTA V Claude",
       "class": "person",
-      "bytes": 963312
+      "bytes": 963856
+    }
+  ],
+  "buildings": [
+    {
+      "file": "models/city_buildings/house_01_model_06.glb",
+      "name": "City House 1 (model_06)",
+      "class": "house",
+      "bytes": 70104
     },
     {
-      "file": "models/custom/khmer_police_male_textured.glb",
-      "name": "Khmer Police Officer",
-      "class": "police_person",
-      "bytes": 4866048
+      "file": "models/city_buildings/house_02_model_10.glb",
+      "name": "City House 2 (model_10)",
+      "class": "house",
+      "bytes": 15504
+    },
+    {
+      "file": "models/city_buildings/house_03_model_17.glb",
+      "name": "City House 3 (model_17)",
+      "class": "house",
+      "bytes": 51740
+    },
+    {
+      "file": "models/city_buildings/house_04_model_25.glb",
+      "name": "City House 4 (model_25)",
+      "class": "house",
+      "bytes": 99412
+    },
+    {
+      "file": "models/city_buildings/house_05_model_29.glb",
+      "name": "City House 5 (model_29)",
+      "class": "house",
+      "bytes": 31240
+    },
+    {
+      "file": "models/city_buildings/house_06_model_41.glb",
+      "name": "City House 6 (model_41)",
+      "class": "house",
+      "bytes": 70944
+    },
+    {
+      "file": "models/city_buildings/house_07_model_44.glb",
+      "name": "City House 7 (model_44)",
+      "class": "house",
+      "bytes": 53284
+    },
+    {
+      "file": "models/city_buildings/house_08_model_45.glb",
+      "name": "City House 8 (model_45)",
+      "class": "house",
+      "bytes": 26180
+    },
+    {
+      "file": "models/city_buildings/shop_01_model_04.glb",
+      "name": "City Shop 1 (model_04)",
+      "class": "shop",
+      "bytes": 53008
+    },
+    {
+      "file": "models/city_buildings/shop_02_model_15.glb",
+      "name": "City Shop 2 (model_15)",
+      "class": "shop",
+      "bytes": 179072
+    },
+    {
+      "file": "models/city_buildings/shop_03_model_35.glb",
+      "name": "City Shop 3 (model_35)",
+      "class": "shop",
+      "bytes": 78632
+    },
+    {
+      "file": "models/city_buildings/shop_04_model_37.glb",
+      "name": "City Shop 4 (model_37)",
+      "class": "shop",
+      "bytes": 46960
+    },
+    {
+      "file": "models/city_buildings/shop_05_model_42.glb",
+      "name": "City Shop 5 (model_42)",
+      "class": "shop",
+      "bytes": 59208
+    },
+    {
+      "file": "models/city_buildings/shop_06_model_43.glb",
+      "name": "City Shop 6 (model_43)",
+      "class": "shop",
+      "bytes": 54836
+    },
+    {
+      "file": "models/city_buildings/shop_07_model_61.glb",
+      "name": "City Shop 7 (model_61)",
+      "class": "shop",
+      "bytes": 115612
+    },
+    {
+      "file": "models/city_buildings/shop_08_model_67.glb",
+      "name": "City Shop 8 (model_67)",
+      "class": "shop",
+      "bytes": 104640
+    },
+    {
+      "file": "models/city_buildings/tower_01_model_03.glb",
+      "name": "City Tower 1 (model_03)",
+      "class": "tower",
+      "bytes": 122548
+    },
+    {
+      "file": "models/city_buildings/tower_02_model_05.glb",
+      "name": "City Tower 2 (model_05)",
+      "class": "tower",
+      "bytes": 87588
+    },
+    {
+      "file": "models/city_buildings/tower_03_model_11.glb",
+      "name": "City Tower 3 (model_11)",
+      "class": "tower",
+      "bytes": 167580
+    },
+    {
+      "file": "models/city_buildings/tower_04_model_22.glb",
+      "name": "City Tower 4 (model_22)",
+      "class": "tower",
+      "bytes": 123588
+    },
+    {
+      "file": "models/city_buildings/tower_05_model_26.glb",
+      "name": "City Tower 5 (model_26)",
+      "class": "tower",
+      "bytes": 135644
+    },
+    {
+      "file": "models/city_buildings/tower_06_model_52.glb",
+      "name": "City Tower 6 (model_52)",
+      "class": "tower",
+      "bytes": 46072
+    },
+    {
+      "file": "models/city_buildings/tower_07_model_62.glb",
+      "name": "City Tower 7 (model_62)",
+      "class": "tower",
+      "bytes": 139160
+    },
+    {
+      "file": "models/city_buildings/tower_08_model_92.glb",
+      "name": "City Tower 8 (model_92)",
+      "class": "tower",
+      "bytes": 152328
     }
   ]
 }

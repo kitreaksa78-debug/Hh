@@ -1252,8 +1252,7 @@ internal object WorldGeometryBuilder {
     }
 
     internal fun buildChunkVertices(map: MapData, cx: Int, cz: Int, mesh: FloatVec, hasGlbBuildings: Boolean = false): Int {
-        if (hasGlbBuildings) return 0
-        val glbFitTmp: FloatArray? = null
+        val glbFitTmp = if (hasGlbBuildings) FloatArray(7) else null
         var count = 0
         val px = FloatVec(64)
         val pz = FloatVec(64)
