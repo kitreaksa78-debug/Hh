@@ -536,24 +536,24 @@ void main() {
   float haze = 1.0 - smoothstep(0.0, 0.07, ray.y);
   col = mix(col, uFogColor, haze * 0.65);
 
-  // Soft drifting cumulus layer (plane-projected, two fbm layers + a sun-offset sample for lit edges)
-  vec2 cuv = ray.xz / max(0.08, ray.y + 0.06);
-  vec2 wind = vec2(uTime * 0.022, uTime * 0.008);
-  float base = fbm(cuv * 0.28 + wind);
-  float det = fbm(cuv * 0.92 + wind * 1.7 + vec2(base * 0.8));
-  float shape = base * 0.70 + det * 0.30;
-  float cloudDensity = smoothstep(0.41, 0.65, shape);
-  cloudDensity *= smoothstep(0.015, 0.14, ray.y);
+  // Soft drifting cumulus layer (visible at driving angles, bright sunlit white tops)
+  vec2 cuv = ray.xz / max(0.11, ray.y + 0.09);
+  vec2 wind = vec2(uTime * 0.018, uTime * 0.007);
+  float base = fbm(cuv * 0.24 + wind);
+  float det = fbm(cuv * 0.82 + wind * 1.6 + vec2(base * 0.75));
+  float shape = base * 0.72 + det * 0.28;
+  float cloudDensity = smoothstep(0.47, 0.63, shape);
+  cloudDensity *= smoothstep(0.015, 0.09, ray.y);
 
   float sunAlign = max(dot(ray, sunN), 0.0);
-  float shapeSun = fbm(cuv * 0.30 + wind + sunN.xz * 0.06) * 0.70 + det * 0.30;
-  float lightAmt = clamp(0.62 + (shape - shapeSun) * 5.0, 0.0, 1.0);
-  float thick = smoothstep(0.50, 0.80, shape);
-  vec3 cloudShadowCol = mix(vec3(0.58, 0.66, 0.80), vec3(0.07, 0.09, 0.17), uNight);
-  vec3 cloudLitCol = mix(vec3(1.0, 0.98, 0.95), vec3(0.20, 0.24, 0.36), uNight);
-  vec3 cloudCol = mix(cloudShadowCol, cloudLitCol, clamp(lightAmt - thick * 0.30, 0.0, 1.0));
-  cloudCol += vec3(1.0, 0.88, 0.68) * pow(sunAlign, 8.0) * 0.30 * (1.0 - uNight);
-  col = mix(col, cloudCol, cloudDensity * 0.88);
+  float shapeSun = fbm(cuv * 0.26 + wind + sunN.xz * 0.06) * 0.72 + det * 0.28;
+  float lightAmt = clamp(0.66 + (shape - shapeSun) * 5.5, 0.0, 1.0);
+  float thick = smoothstep(0.54, 0.80, shape);
+  vec3 cloudShadowCol = mix(vec3(0.46, 0.54, 0.70), vec3(0.07, 0.09, 0.17), uNight);
+  vec3 cloudLitCol = mix(vec3(1.18, 1.15, 1.10), vec3(0.22, 0.26, 0.38), uNight);
+  vec3 cloudCol = mix(cloudShadowCol, cloudLitCol, clamp(lightAmt - thick * 0.26, 0.0, 1.0));
+  cloudCol += vec3(1.0, 0.88, 0.68) * pow(sunAlign, 8.0) * 0.28 * (1.0 - uNight);
+  col = mix(col, cloudCol, cloudDensity * 0.86);
 
   // Stars at night (visible in clear gaps)
   vec2 starCell = floor(vec2(atan(ray.z, ray.x + 1e-6) * 180.0, ray.y * 420.0));
