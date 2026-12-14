@@ -61,14 +61,14 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 private const val FOG_DENSITY = 0.00055f
-private const val VIEW_DISTANCE = 450.0f
+private const val VIEW_DISTANCE = 220.0f
 private const val VERTEX_PBR_BYTES = 60
-private const val GLB_TREE_DRAW_DISTANCE = 320f
+private const val GLB_TREE_DRAW_DISTANCE = 150f
 
 data class GraphicsSettings(
-    val shadowQuality: Int = 2, // 0=Off, 1=Medium(1536), 2=High(2048)
-    val grassDensity: Int = 2,  // 0=Low, 1=Medium, 2=High
-    val viewDistance: Int = 1   // 0=Near, 1=Normal, 2=Far
+    val shadowQuality: Int = 1, // 0=Off, 1=Medium(1536), 2=High(2048)
+    val grassDensity: Int = 0,  // 0=Low, 1=Medium, 2=High
+    val viewDistance: Int = 0   // 0=Near, 1=Normal, 2=Far
 )
 
 private class GpuMesh(
@@ -449,9 +449,9 @@ class PhnomPenhRenderer(
     private fun loadSavedGraphicsSettings(): GraphicsSettings {
         val prefs = context.getSharedPreferences("phnompenh_gfx", Context.MODE_PRIVATE)
         return GraphicsSettings(
-            shadowQuality = prefs.getInt("shadowQuality", 2).coerceIn(0, 2),
-            grassDensity = prefs.getInt("grassDensity", 2).coerceIn(0, 2),
-            viewDistance = prefs.getInt("viewDistance", 1).coerceIn(0, 2)
+            shadowQuality = prefs.getInt("shadowQuality", 1).coerceIn(0, 2),
+            grassDensity = prefs.getInt("grassDensity", 0).coerceIn(0, 2),
+            viewDistance = prefs.getInt("viewDistance", 0).coerceIn(0, 2)
         )
     }
 
@@ -478,8 +478,8 @@ class PhnomPenhRenderer(
     }
 
     private fun effectiveViewDistance(): Float = when (graphicsSettings.viewDistance) {
-        0 -> 300f
-        2 -> 640f
+        0 -> 170f
+        2 -> 320f
         else -> VIEW_DISTANCE
     }
 
@@ -2734,10 +2734,10 @@ class PhnomPenhRenderer(
         if (glbBuildings.isNotEmpty() && glbBuildingPlacements.isNotEmpty()) {
             var shadBld = 0
             for (i in glbBuildingPlacements.indices) {
-                if (shadBld >= 48) break
+                if (shadBld >= 28) break
                 val bp = glbBuildingPlacements[i]
                 val dx = bp.x - game.px; val dz = bp.z - game.pz
-                if (dx * dx + dz * dz > 65f * 65f) continue
+                if (dx * dx + dz * dz > 48f * 48f) continue
                 val bm = M4.translate(bp.x, game.map.terrainY(bp.x, bp.z), bp.z) * (M4.rotY(bp.yaw) * M4.scale(bp.sx, bp.sy, bp.sz))
                 for (part in glbBuildings[bp.modelIdx].parts) {
                     if (!part.cutout) drawDepth(part.mesh, bm)
@@ -2906,7 +2906,8 @@ class PhnomPenhRenderer(
                 val bp = glbBuildingPlacements[i]
                 val dx = bp.x - game.camX; val dz = bp.z - game.camZ
                 val dist2 = dx * dx + dz * dz
-                if (dist2 > 300f * 300f) continue
+                val bldMax = effectiveViewDistance()
+                if (dist2 > bldMax * bldMax) continue
                 if (dist2 > 48f * 48f && (dx * camFx + dz * camFz) < -32f) continue
                 val bm = M4.translate(bp.x, game.map.terrainY(bp.x, bp.z), bp.z) * (M4.rotY(bp.yaw) * M4.scale(bp.sx, bp.sy, bp.sz))
                 val bg = glbBuildings[bp.modelIdx]
@@ -2928,19 +2929,18 @@ class PhnomPenhRenderer(
             GLES30.glUniform1f(uPbrUsePaint, 0f)
         }
         val gfx = graphicsSettings
-        val propMaxDist = when (gfx.viewDistance) { 0 -> 220f; 2 -> 460f; else -> 340f }
+        val propMaxDist = when (gfx.viewDistance) { 0 -> 130f; 2 -> 260f; else -> 190f }
         val propMaxDist2 = propMaxDist * propMaxDist
-        val grassMaxDist = when (gfx.grassDensity) { 0 -> 55f; 1 -> 75f; else -> 95f }
+        val grassMaxDist = when (gfx.grassDensity) { 0 -> 28f; 1 -> 42f; else -> 56f }
         val grassMaxDist2 = grassMaxDist * grassMaxDist
         for (i in propInstances.indices) {
             val p = propInstances[i]
-            if (p.kind == PropKind.GRASS_TUFT) continue
             val dx = p.pos.x - game.camX; val dz = p.pos.z - game.camZ
             val dist2 = dx * dx + dz * dz
             if (dist2 > propMaxDist2) continue
             if (dist2 > 32f * 32f && (dx * camFx + dz * camFz) < -18f) continue
             if (p.kind == PropKind.GRASS_TUFT && dist2 > grassMaxDist2) continue
-            if (p.kind == PropKind.SHRUB && dist2 > 170f * 170f) continue
+            if (p.kind == PropKind.SHRUB && dist2 > 95f * 95f) continue
             val dist = sqrt(dist2)
             val windAmp = when (p.kind) {
                 PropKind.TREE, PropKind.PALM_TREE -> if (dist2 < 120f * 120f) 0.075f else 0f
@@ -3090,7 +3090,6 @@ class PhnomPenhRenderer(
                 GLES30.glUniform1f(uPbrAlbedoMode, 0f)
             }
         }
-        drawDynamicPubgGrass(vp, camFx, camFz)
         GLES30.glUniform1f(uPbrWindAmp, 0f)
         GLES30.glUniform1f(uPbrAlbedoMode, 0f)
 
