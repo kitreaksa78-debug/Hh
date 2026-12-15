@@ -109,20 +109,27 @@ def make_tiles(s, w, n, e, rows=4, cols=4):
     return tiles
 
 
+OVERPASS_DEADLINE = 0.0
+
 def query_overpass(ql):
     data = urlencode({"data": ql}).encode("utf-8")
     for ep in OVERPASS_ENDPOINTS:
-        for attempt in range(2):
-            try:
-                req = Request(ep, data=data, headers={"User-Agent": "Hh-Android-MapBuilder/2.0"})
-                with urlopen(req, timeout=95) as resp:
-                    raw = resp.read().decode("utf-8", errors="replace")
-                parsed = json.loads(raw)
-                if "elements" in parsed:
-                    return parsed["elements"]
-            except Exception as exc:
-                print(f"Overpass {ep} attempt {attempt + 1} failed: {exc}", file=sys.stderr)
-                time.sleep(2)
+        if OVERPASS_DEADLINE and time.time() > OVERPASS_DEADLINE:
+            print("Overpass overall time budget reached; aborting Overpass fallback.", file=sys.stderr)
+            return None
+        try:
+            req = Request(ep, data=data, headers={"User-Agent": "Hh-Android-MapBuilder/2.0"})
+            with urlopen(req, timeout=25) as resp:
+                raw = resp.read().decode("utf-8", errors="replace")
+            if not raw.lstrip().startswith("{"):
+                print(f"Overpass {ep} returned non-JSON response (len={len(raw)})", file=sys.stderr)
+                continue
+            parsed = json.loads(raw)
+            if "elements" in parsed:
+                return parsed["elements"]
+        except Exception as exc:
+            print(f"Overpass {ep} failed: {exc}", file=sys.stderr)
+            time.sleep(1)
     return None
 
 
@@ -468,21 +475,27 @@ def fetch_via_geofabrik_osmium():
 
         print(f"Downloading Geofabrik Cambodia OSM PBF: {GEOFABRIK_PBF_URL}")
         downloaded = False
-        if shutil.which("curl"):
-            res = subprocess.run(
-                ["curl", "-4", "-fL", "--retry", "3", "--connect-timeout", "20", "-o", str(cambodia_pbf), GEOFABRIK_PBF_URL],
-                check=False,
-            )
-            downloaded = res.returncode == 0 and cambodia_pbf.exists() and cambodia_pbf.stat().st_size > 1_000_000
-        if not downloaded:
-            try:
-                req = Request(GEOFABRIK_PBF_URL, headers={"User-Agent": "Hh-Android-MapBuilder/2.0"})
-                with urlopen(req, timeout=120) as resp:
-                    cambodia_pbf.write_bytes(resp.read())
-                downloaded = cambodia_pbf.stat().st_size > 1_000_000
-            except Exception as exc:
-                print(f"Geofabrik download failed: {exc}", file=sys.stderr)
-                return None
+        pbf_urls = [
+            GEOFABRIK_PBF_URL,
+            "https://download.openstreetmap.fr/extracts/asia/cambodia-latest.osm.pbf",
+        ]
+        for pbf_url in pbf_urls:
+            if shutil.which("curl"):
+                res = subprocess.run(
+                    ["curl", "-4", "-fL", "--retry", "2", "--connect-timeout", "15", "--max-time", "60", "-o", str(cambodia_pbf), pbf_url],
+                    check=False,
+                )
+                downloaded = res.returncode == 0 and cambodia_pbf.exists() and cambodia_pbf.stat().st_size > 1_000_000
+            if not downloaded:
+                try:
+                    req = Request(pbf_url, headers={"User-Agent": "Hh-Android-MapBuilder/2.0"})
+                    with urlopen(req, timeout=45) as resp:
+                        cambodia_pbf.write_bytes(resp.read())
+                    downloaded = cambodia_pbf.stat().st_size > 1_000_000
+                except Exception as exc:
+                    print(f"PBF download failed ({pbf_url}): {exc}", file=sys.stderr)
+            if downloaded:
+                break
         if not downloaded:
             return None
 
@@ -586,13 +599,23 @@ def fetch_via_overpass():
 
 
 def main():
+    global OVERPASS_DEADLINE
     builder = fetch_via_geofabrik_osmium()
     if builder is not None and builder.write_outputs():
         return 0
 
-    print("Falling back to 16-tile IPv4 Overpass API...", file=sys.stderr)
+    print("Falling back to 16-tile IPv4 Overpass API (120s budget)...", file=sys.stderr)
+    OVERPASS_DEADLINE = time.time() + 120.0
     builder = fetch_via_overpass()
     if builder is not None and builder.write_outputs():
+        return 0
+
+    if MAP_PATH.exists() and MAP_PATH.stat().st_size > 100_000:
+        print(f"WARNING: Live OSM fetch failed; keeping pre-built {MAP_PATH} ({MAP_PATH.stat().st_size} bytes)", file=sys.stderr)
+        if not ROOFS_PATH.exists() or ROOFS_PATH.stat().st_size == 0:
+            ROOFS_PATH.write_text("[]\n", encoding="utf-8")
+        if not PROPS_PATH.exists() or PROPS_PATH.stat().st_size == 0:
+            PROPS_PATH.write_text("[]\n", encoding="utf-8")
         return 0
 
     print("ERROR: Failed to build 1:1 OpenStreetMap Phnom Penh map from both Geofabrik and Overpass!", file=sys.stderr)
