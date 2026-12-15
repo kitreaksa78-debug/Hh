@@ -3138,10 +3138,7 @@ class PhnomPenhRenderer(
         val playerSpin = game.distanceDriven / 0.39f
         val pArch = vehLib.archForModel(game.model)
         fun shouldPaintVehicle(vehModel: Int, variant: Int): Boolean {
-            if (vehModel != VehicleModel.SEDAN && vehModel != VehicleModel.SUV && vehModel != VehicleModel.PICKUP && vehModel != VehicleModel.MOTO) return false
-            // Never tint GLB vehicles (they already have black tires, dark windows, and real car colors)
-            val vg = pickGlbVehicle(vehModel, variant)
-            return vg == null
+            return vehModel == VehicleModel.SEDAN || vehModel == VehicleModel.SUV || vehModel == VehicleModel.PICKUP || vehModel == VehicleModel.MOTO
         }
         val pUsePaint = if (shouldPaintVehicle(game.model, game.playerVariant)) 2f else 0.25f
         val pColor = if (game.playerVariant > 0) getVehicleVariant(game.playerVariant).paintColor else V3(0.72f, 0.10f, 0.12f)

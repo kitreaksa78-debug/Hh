@@ -534,7 +534,7 @@ void main() {
 
   // Aerial haze: blend only the lowest horizon band into scene fog
   float haze = 1.0 - smoothstep(0.0, 0.07, ray.y);
-  col = mix(col, uFogColor, haze * 0.65);
+  col = mix(col, uFogColor, haze * 0.35);
 
   // Soft drifting cumulus layer (visible at driving angles, bright sunlit white tops)
   vec2 cuv = ray.xz / max(0.11, ray.y + 0.09);
@@ -830,8 +830,8 @@ void main() {
   vec3 Lo = (kD * albedo / PI + spec) * sunRad * NdotL * shadow;
 
   vec3 R = reflect(-V, N);
-  vec3 skyCol = mix(vec3(0.32, 0.58, 0.92), vec3(0.05, 0.07, 0.14), uNight);
-  vec3 horCol = mix(vec3(0.64, 0.84, 0.96), vec3(0.11, 0.14, 0.24), uNight);
+  vec3 skyCol = mix(vec3(0.20, 0.54, 0.98), vec3(0.05, 0.07, 0.14), uNight);
+  vec3 horCol = mix(vec3(0.54, 0.80, 0.99), vec3(0.11, 0.14, 0.24), uNight);
   vec3 gndCol = vec3(0.17, 0.16, 0.15) * uDayColor;
   float horBand = exp(-abs(R.y) * 5.0);
   float cloudRefl = smoothstep(0.10, 0.68, R.y) * (0.5 + 0.5 * sin(R.x * 5.0 + R.z * 3.5));
@@ -881,6 +881,8 @@ void main() {
   float dist = length(uCam - vWorld);
   float fog = 1.0 - exp(-pow(dist * uFog, 2.0));
   col = mix(col, uFogColor, clamp(fog, 0.0, 1.0));
+  float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  col = max(vec3(0.0), mix(vec3(luma), col, 1.18));
   col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
   o = vec4(pow(max(col, vec3(0.0)), vec3(1.0 / 2.2)), 1.0);
 }"""

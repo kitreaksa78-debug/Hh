@@ -1071,33 +1071,33 @@ internal object WorldGeometryBuilder {
     }
 
     private val kGlassPal = arrayOf(
-        V3(0.70f, 0.84f, 0.98f),
-        V3(0.62f, 0.84f, 0.82f),
-        V3(0.92f, 0.85f, 0.68f),
-        V3(0.64f, 0.74f, 0.88f),
-        V3(0.88f, 0.92f, 0.96f),
-        V3(0.82f, 0.74f, 0.64f),
-        V3(0.56f, 0.70f, 0.82f),
-        V3(0.74f, 0.80f, 0.84f)
+        V3(0.44f, 0.76f, 1.00f), // Vivid sky-blue curtain glass
+        V3(0.32f, 0.80f, 0.82f), // Tropical emerald-teal glass
+        V3(0.95f, 0.82f, 0.44f), // Warm golden-amber tower glass
+        V3(0.36f, 0.60f, 0.94f), // Deep royal-cobalt glass
+        V3(0.72f, 0.88f, 1.00f), // Crisp ice-blue glass
+        V3(0.40f, 0.72f, 0.86f), // Ocean cyan-blue glass
+        V3(0.60f, 0.66f, 0.90f), // Cool indigo-slate glass
+        V3(0.48f, 0.82f, 0.72f)  // Seafoam-jade tower glass
     )
 
     private val kKhmerWallPal = arrayOf(
-        V3(0.96f, 0.93f, 0.84f), // Classic Phnom Penh cream stucco
-        V3(0.95f, 0.84f, 0.50f), // Phnom Penh Colonial ochre yellow
-        V3(0.96f, 0.96f, 0.95f), // Clean white townhouse stucco
-        V3(0.94f, 0.79f, 0.65f), // Warm terracotta peach
-        V3(0.82f, 0.91f, 0.83f), // Pastel tropical mint
-        V3(0.80f, 0.88f, 0.96f), // Soft sky-blue shophouse
-        V3(0.91f, 0.85f, 0.73f), // Warm sandstone beige
-        V3(0.92f, 0.73f, 0.60f), // Khmer coral stucco
-        V3(0.94f, 0.89f, 0.72f), // Champagne villa plaster
-        V3(0.86f, 0.87f, 0.89f), // Modern urban light-grey
-        V3(0.82f, 0.78f, 0.72f), // Weathered limestone
-        V3(0.76f, 0.83f, 0.77f), // Tropical sage green
-        V3(0.78f, 0.82f, 0.88f), // Cool slate blue-grey
-        V3(0.89f, 0.77f, 0.75f), // Dusty rose plaster
-        V3(0.88f, 0.80f, 0.62f), // Warm mustard sandstone
-        V3(0.74f, 0.72f, 0.70f)  // Urban concrete taupe
+        V3(0.98f, 0.93f, 0.78f), // Classic Phnom Penh warm cream
+        V3(0.98f, 0.78f, 0.28f), // Vibrant Colonial ochre yellow
+        V3(0.97f, 0.97f, 0.96f), // Crisp bright white townhouse
+        V3(0.96f, 0.62f, 0.42f), // Rich Khmer terracotta orange
+        V3(0.56f, 0.88f, 0.74f), // Fresh tropical mint green
+        V3(0.48f, 0.78f, 0.98f), // Bright sky-blue shophouse
+        V3(0.95f, 0.70f, 0.56f), // Warm apricot-salmon stucco
+        V3(0.94f, 0.46f, 0.46f), // Vibrant Khmer coral-red
+        V3(0.96f, 0.86f, 0.48f), // Sunny marigold-champagne
+        V3(0.78f, 0.70f, 0.94f), // Pastel lavender-lilac facade
+        V3(0.46f, 0.82f, 0.86f), // Tropical turquoise shophouse
+        V3(0.58f, 0.82f, 0.54f), // Lush tropical leaf-green
+        V3(0.54f, 0.68f, 0.92f), // Crisp periwinkle-blue tower
+        V3(0.94f, 0.62f, 0.74f), // Rose-pink Phnom Penh villa
+        V3(0.92f, 0.74f, 0.34f), // Golden mustard sandstone
+        V3(0.84f, 0.86f, 0.90f)  // Clean modern pearl-silver
     )
 
     /**
