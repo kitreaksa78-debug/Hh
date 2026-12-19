@@ -31,23 +31,25 @@ private data class LandmarkSpec(
 
 private val kLandmarkSpecs = listOf(
     // Core Heritage Axis (100% Google Maps verified coordinates)
-    LandmarkSpec(11.55638, 104.92821, 0f, ::buildIndependenceMonument, 24f, 24f, true),
-    LandmarkSpec(11.55635, 104.93010, 0f, ::buildSihanoukMemorial, 12f, 12f, true),
+    LandmarkSpec(11.55644, 104.92819, 0f, ::buildIndependenceMonument, 24f, 24f, true),
+    LandmarkSpec(11.55650, 104.93000, 0f, ::buildSihanoukMemorial, 12f, 12f, true),
     LandmarkSpec(11.55538, 104.92672, 0.08f, ::buildWatTemple, 16f, 22f, false),      // Wat Langka
-    LandmarkSpec(11.55935, 104.93244, 0.12f, ::buildWatTemple, 18f, 24f, false),      // Wat Botum
-    LandmarkSpec(11.56332, 104.93118, 0.15f, ::buildRoyalPalace, 24f, 27f, false),    // Royal Palace
-    LandmarkSpec(11.56546, 104.92929, 0.12f, ::buildNationalMuseum, 25f, 19f, false), // National Museum
-    LandmarkSpec(11.56263, 104.93489, 0.14f, ::buildChaktomukHall, 20f, 18f, false),  // Chaktomuk Conference Hall
-    LandmarkSpec(11.57610, 104.92310, 0f, ::buildWatPhnom, 34f, 34f, true),           // Wat Phnom
-    LandmarkSpec(11.56960, 104.92120, 0f, ::buildCentralMarket, 38.5f, 38.5f, false), // Central Market
-    LandmarkSpec(11.55860, 104.91220, 0f, ::buildOlympicStadium, 47f, 59f, false),    // Olympic Stadium
-    LandmarkSpec(11.57246, 104.91604, 0.02f, ::buildRailwayStation, 26f, 14f, false), // Phnom Penh Railway Station
-    LandmarkSpec(11.56785, 104.93142, 0.14f, ::buildWatTemple, 16f, 22f, false),      // Wat Ounalom (Sisowath Quay)
+    LandmarkSpec(11.55956, 104.93097, 0.12f, ::buildWatTemple, 18f, 24f, false),      // Wat Botum
+    LandmarkSpec(11.56377, 104.93015, 0.15f, ::buildRoyalPalace, 24f, 27f, false),    // Royal Palace
+    LandmarkSpec(11.56546, 104.92930, 0.12f, ::buildNationalMuseum, 25f, 19f, false), // National Museum
+    LandmarkSpec(11.56213, 104.93483, 0.14f, ::buildChaktomukHall, 20f, 18f, false),  // Chaktomuk Conference Hall
+    LandmarkSpec(11.57610, 104.92321, 0f, ::buildWatPhnom, 34f, 34f, true),           // Wat Phnom
+    LandmarkSpec(11.56958, 104.92108, 0f, ::buildCentralMarket, 38.5f, 38.5f, false), // Central Market
+    LandmarkSpec(11.55839, 104.91217, 0f, ::buildOlympicStadium, 47f, 59f, false),    // Olympic Stadium
+    LandmarkSpec(11.57257, 104.91684, 0.02f, ::buildRailwayStation, 26f, 14f, false), // Phnom Penh Railway Station
+    LandmarkSpec(11.56794, 104.92964, 0.14f, ::buildWatTemple, 16f, 22f, false),      // Wat Ounalom (Sisowath Quay)
     LandmarkSpec(11.56850, 104.93250, 0.08f, ::buildRiversideColonial, 8.5f, 12f, false),
-    LandmarkSpec(11.56370, 104.91715, 0.0f, ::buildCentralMarket, 28f, 28f, false),   // Orussey Market
-    LandmarkSpec(11.54940, 104.91755, 0.0f, ::buildRiversideColonial, 14f, 18f, false),// Tuol Sleng (S-21)
-    LandmarkSpec(11.54065, 104.91435, 0.0f, ::buildCentralMarket, 24f, 24f, false),   // Russian Market (TTP)
-    LandmarkSpec(11.57405, 104.92865, 0.05f, ::buildTraditionalHouse, 12f, 14f, false),// Phnom Penh Night Market
+    LandmarkSpec(11.56326, 104.91638, 0.0f, ::buildCentralMarket, 28f, 28f, false),   // Orussey Market
+    LandmarkSpec(11.56402, 104.92031, 0.0f, ::buildWatTemple, 14f, 20f, false),       // Wat Koh
+    LandmarkSpec(11.56975, 104.92856, 0.0f, ::buildCentralMarket, 20f, 20f, false),   // Kandal Market (Phsar Kandal)
+    LandmarkSpec(11.54945, 104.91763, 0.0f, ::buildRiversideColonial, 14f, 18f, false),// Tuol Sleng (S-21)
+    LandmarkSpec(11.54052, 104.91470, 0.0f, ::buildCentralMarket, 24f, 24f, false),   // Russian Market (TTP)
+    LandmarkSpec(11.57428, 104.92784, 0.05f, ::buildTraditionalHouse, 12f, 14f, false),// Phnom Penh Night Market
 
 
     // Distant horizon hills far outside city core
@@ -69,24 +71,25 @@ private val kLandmarkSpecs = listOf(
     LandmarkSpec(11.5692, 104.9212, 0.00f, ::buildCambodianFlag, 0f, 0f, false),
 
     // Real Phnom Penh Skyline Towers & Commercial Hubs (Google Maps verified)
-    LandmarkSpec(11.57340, 104.91890, 0.05f, ::buildVattanacCapital, 20f, 17f, false), // Vattanac Capital (187.3m)
-    LandmarkSpec(11.57230, 104.91820, 0.04f, ::buildCanadiaTower, 15f, 15f, false),    // Canadia Tower (118m)
-    LandmarkSpec(11.57380, 104.92083, 0.06f, ::buildModernSkyscraper, 16f, 16f, false),// Exchange Square (~88m)
-    LandmarkSpec(11.57266, 104.90788, -0.05f, ::buildFlatironTower, 16f, 20f, false),  // Flatiron by Meridian (158m)
+    LandmarkSpec(11.57349, 104.91877, 0.05f, ::buildVattanacCapital, 20f, 17f, false), // Vattanac Capital (187.3m)
+    LandmarkSpec(11.57215, 104.91862, 0.04f, ::buildCanadiaTower, 15f, 15f, false),    // Canadia Tower (118m)
+    LandmarkSpec(11.57384, 104.92082, 0.06f, ::buildModernSkyscraper, 16f, 16f, false),// Exchange Square (~88m)
+    LandmarkSpec(11.56752, 104.92090, 0.04f, ::buildModernSkyscraper, 15f, 15f, false),// Sorya Center Point
+    LandmarkSpec(11.57273, 104.90787, -0.05f, ::buildFlatironTower, 16f, 20f, false),  // Flatiron by Meridian (158m)
     LandmarkSpec(11.55563, 104.93723, 0.08f, ::buildNagaWorld, 30f, 18f, false),       // NagaWorld
-    LandmarkSpec(11.54800, 104.93370, 0.02f, ::buildAeonMall, 31f, 22f, false),        // Aeon Mall 1
-    LandmarkSpec(11.55297, 104.93824, 0.10f, ::buildThePeakTower, 25f, 21f, false),    // The Peak & Shangri-La (220m)
+    LandmarkSpec(11.54808, 104.93259, 0.02f, ::buildAeonMall, 31f, 22f, false),        // Aeon Mall 1
+    LandmarkSpec(11.55269, 104.93825, 0.10f, ::buildThePeakTower, 25f, 21f, false),    // The Peak & Shangri-La (220m)
     LandmarkSpec(11.55307, 104.94024, 0.12f, ::buildMorganTower, 18f, 17f, false),     // Morgan Tower Koh Pich (210m)
     LandmarkSpec(11.55195, 104.93985, 0.15f, ::buildKohPichTower, 18f, 18f, false),    // Diamond Twin Tower (126m)
-    LandmarkSpec(11.55820, 104.93330, 0.08f, ::buildFriendshipMonument, 18f, 18f, true), // Cambodia-Vietnam Friendship Monument (Wat Botum Park)
-    LandmarkSpec(11.57620, 104.92620, 0.04f, ::buildPostOfficeHeritage, 18f, 14f, false),// Phnom Penh Post Office (Wat Phnom)
+    LandmarkSpec(11.55870, 104.93277, 0.08f, ::buildFriendshipMonument, 18f, 18f, true), // Cambodia-Vietnam Friendship Monument (Wat Botum Park)
+    LandmarkSpec(11.57495, 104.92526, 0.04f, ::buildPostOfficeHeritage, 18f, 14f, false),// Phnom Penh Post Office (Wat Phnom)
     LandmarkSpec(11.56480, 104.93320, 0.12f, ::buildRiverfrontPavilion, 12f, 12f, false), // Sisowath Quay Waterfront Pavilion
-    LandmarkSpec(11.55656, 104.93086, 0.05f, ::buildNeakBanhTuekFountain, 14f, 14f, true), // Neak Banh Tuek Park Fountain
+    LandmarkSpec(11.55660, 104.93086, 0.05f, ::buildNeakBanhTuekFountain, 14f, 14f, true), // Neak Banh Tuek Park Fountain
     LandmarkSpec(11.55940, 104.93310, 0.08f, ::buildBotumParkPlaza, 16f, 16f, true),       // Wat Botum Park Dancing Fountain & Plaza
     LandmarkSpec(11.55695, 104.93360, 0.06f, ::buildChuonNathStatue, 8f, 8f, true),        // Samdech Chuon Nath Statue
-    LandmarkSpec(11.55580, 104.93580, 0.04f, ::buildHunSenParkPromenade, 14f, 38f, false),// Samdech Hun Sen Park Promenade & Fountain
-    LandmarkSpec(11.55420, 104.93550, 0.04f, ::buildNationalAssembly, 28f, 18f, false),   // National Assembly of Cambodia
-    LandmarkSpec(11.57505, 104.92310, 0.00f, ::buildWatPhnomClock, 12f, 12f, true),        // Wat Phnom Giant Lawn Clock (20m)
+    LandmarkSpec(11.55663, 104.93669, 0.04f, ::buildHunSenParkPromenade, 14f, 38f, false),// Samdech Hun Sen Park Promenade & Fountain
+    LandmarkSpec(11.55434, 104.93603, 0.04f, ::buildNationalAssembly, 28f, 18f, false),   // National Assembly of Cambodia
+    LandmarkSpec(11.57562, 104.92314, 0.00f, ::buildWatPhnomClock, 12f, 12f, true),        // Wat Phnom Giant Lawn Clock (20m)
     LandmarkSpec(11.57180, 104.91460, 0.02f, ::buildTwoDeerPark, 12f, 12f, true),          // Two Deer Park (Kdan Pi)
     LandmarkSpec(11.54100, 104.90700, 0.00f, ::buildPhnomPenhAirport, 210f, 120f, false),  // Phnom Penh International Airport
     LandmarkSpec(11.56510, 104.93440, 0.12f, ::buildRiversidePier, 10f, 18f, false)        // Sisowath Quay Boat Pier

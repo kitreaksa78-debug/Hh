@@ -2628,6 +2628,7 @@ class PhnomPenhRenderer(
         val powerLines = MeshData()
         val bridges = MeshData()
         envLib.populateFromMap(game.map, propInstances, powerLines, bridges)
+        envLib.populateKhmerCyclos(game.map, propInstances)
         applyBakedOsmProps(readAssetOrNull("osm_props.json"))
         if (sentVegGrid != null) {
             val beforeProps = propInstances.size

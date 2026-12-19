@@ -34,8 +34,8 @@ private class MapPoi(
 )
 
 private class MapZoneLbl(
-    val wx: Float,
-    val wz: Float,
+    val lat: Double,
+    val lon: Double,
     val name: String,
     val water: Boolean
 )
@@ -60,27 +60,66 @@ internal object HudAndMapBuilder {
     private const val kFontChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ/-.: 1234567890"
     private val kSeg = intArrayOf(0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F)
 
+    // Phnom Penh map pins. Coordinates verified against OpenStreetMap / Nominatim (Dec 2026).
+    // The airport pin matches the in-game 3D airport at the south-west edge of the OSM map.
     private val kMapPois = arrayOf(
-        MapPoi(11.5564, 104.9282, "INDEPENDENCE MONUMENT", 0.98f, 0.58f, 0.12f),
-        MapPoi(11.5637, 104.9313, "ROYAL PALACE", 0.98f, 0.82f, 0.24f),
-        MapPoi(11.5761, 104.9231, "WAT PHNOM", 0.96f, 0.72f, 0.28f),
-        MapPoi(11.5696, 104.9212, "CENTRAL MARKET", 0.95f, 0.52f, 0.30f),
-        MapPoi(11.5586, 104.9122, "OLYMPIC STADIUM", 0.32f, 0.88f, 0.52f),
-        MapPoi(11.5734, 104.9189, "VATTANAC CAPITAL", 0.32f, 0.82f, 0.98f),
-        MapPoi(11.5658, 104.9291, "NATIONAL MUSEUM", 0.92f, 0.44f, 0.28f),
-        MapPoi(11.5553, 104.9377, "NAGAWORLD", 0.96f, 0.78f, 0.26f),
-        MapPoi(11.5475, 104.9328, "AEON MALL 1", 0.92f, 0.36f, 0.70f),
-        MapPoi(11.5535, 104.9435, "KOH PICH", 0.30f, 0.92f, 0.80f),
-        MapPoi(11.5466, 104.8441, "PHNOM PENH INTL AIRPORT", 0.35f, 0.78f, 0.96f)
+        MapPoi(11.55644, 104.92819, "INDEPENDENCE MONUMENT", 0.98f, 0.58f, 0.12f),
+        MapPoi(11.56377, 104.93015, "ROYAL PALACE", 0.98f, 0.82f, 0.24f),
+        MapPoi(11.57610, 104.92321, "WAT PHNOM", 0.96f, 0.72f, 0.28f),
+        MapPoi(11.56958, 104.92108, "CENTRAL MARKET", 0.96f, 0.54f, 0.24f),
+        MapPoi(11.55839, 104.91217, "OLYMPIC STADIUM", 0.36f, 0.88f, 0.52f),
+        MapPoi(11.57349, 104.91877, "VATTANAC CAPITAL", 0.32f, 0.82f, 0.98f),
+        MapPoi(11.56546, 104.92930, "NATIONAL MUSEUM", 0.96f, 0.66f, 0.24f),
+        MapPoi(11.55563, 104.93723, "NAGAWORLD", 0.98f, 0.76f, 0.24f),
+        MapPoi(11.54808, 104.93259, "AEON MALL 1", 0.92f, 0.36f, 0.70f),
+        MapPoi(11.55250, 104.94050, "KOH PICH", 0.30f, 0.92f, 0.80f),
+        MapPoi(11.54100, 104.90700, "PHNOM PENH AIRPORT", 0.40f, 0.72f, 0.98f),
+        MapPoi(11.55956, 104.93097, "WAT BOTUM", 0.96f, 0.72f, 0.28f),
+        MapPoi(11.56794, 104.92964, "WAT OUNALOM", 0.96f, 0.72f, 0.28f),
+        MapPoi(11.55538, 104.92672, "WAT LANGKA", 0.96f, 0.72f, 0.28f),
+        MapPoi(11.56402, 104.92031, "WAT KOH", 0.96f, 0.72f, 0.28f),
+        MapPoi(11.56213, 104.93483, "CHAKTOMUK HALL", 0.96f, 0.66f, 0.24f),
+        MapPoi(11.54945, 104.91763, "TUOL SLENG MUSEUM", 0.92f, 0.44f, 0.28f),
+        MapPoi(11.54052, 104.91470, "RUSSIAN MARKET", 0.96f, 0.54f, 0.24f),
+        MapPoi(11.56326, 104.91638, "ORUSSEY MARKET", 0.96f, 0.54f, 0.24f),
+        MapPoi(11.56975, 104.92856, "KANDAL MARKET", 0.96f, 0.54f, 0.24f),
+        MapPoi(11.57428, 104.92784, "NIGHT MARKET", 0.96f, 0.54f, 0.24f),
+        MapPoi(11.56752, 104.92090, "SORYA MALL", 0.92f, 0.36f, 0.70f),
+        MapPoi(11.57257, 104.91684, "RAILWAY STATION", 0.40f, 0.72f, 0.98f),
+        MapPoi(11.57495, 104.92526, "POST OFFICE", 0.40f, 0.72f, 0.98f),
+        MapPoi(11.57215, 104.91862, "CANADIA TOWER", 0.32f, 0.82f, 0.98f),
+        MapPoi(11.57384, 104.92082, "EXCHANGE SQUARE", 0.32f, 0.82f, 0.98f),
+        MapPoi(11.57273, 104.90787, "FLATIRON", 0.32f, 0.82f, 0.98f),
+        MapPoi(11.55269, 104.93825, "THE PEAK", 0.32f, 0.82f, 0.98f),
+        MapPoi(11.55306, 104.94027, "MORGAN TOWER", 0.32f, 0.82f, 0.98f),
+        MapPoi(11.55199, 104.93987, "DIAMOND TWIN TOWER", 0.32f, 0.82f, 0.98f),
+        MapPoi(11.55434, 104.93603, "NATIONAL ASSEMBLY", 0.98f, 0.58f, 0.12f),
+        MapPoi(11.55663, 104.93669, "HUN SEN PARK", 0.36f, 0.88f, 0.52f),
+        MapPoi(11.55870, 104.93277, "FRIENDSHIP MONUMENT", 0.98f, 0.58f, 0.12f),
+        MapPoi(11.55650, 104.93000, "SIHANOUK STATUE", 0.98f, 0.58f, 0.12f),
+        MapPoi(11.57180, 104.91460, "TWO DEER PARK", 0.36f, 0.88f, 0.52f),
+        MapPoi(11.58100, 104.92150, "CHROY CHANGVAR BRIDGE", 0.40f, 0.72f, 0.98f),
+        MapPoi(11.58114, 104.91687, "CALMETTE HOSPITAL", 0.92f, 0.36f, 0.40f)
     )
 
+    // Khan / sangkat labels placed on the real administrative areas (OSM boundary centroids).
     private val kMapZones = arrayOf(
-        MapZoneLbl(-200f, -1350f, "DAUN PENH", false),
-        MapZoneLbl(150f, 750f, "BKK 1", false),
-        MapZoneLbl(-1900f, -850f, "TOUL KORK", false),
-        MapZoneLbl(-200f, 1750f, "TOUL TOM POUNG", false),
-        MapZoneLbl(1150f, -1200f, "TONLE SAP RIVER", true),
-        MapZoneLbl(1850f, 200f, "MEKONG RIVER", true)
+        MapZoneLbl(11.56835, 104.92218, "DAUN PENH", false),
+        MapZoneLbl(11.56242, 104.91430, "PRAMPIR MAKARA", false),
+        MapZoneLbl(11.54950, 104.91384, "BOENG KENG KANG", false),
+        MapZoneLbl(11.54202, 104.92598, "CHAMKAR MON", false),
+        MapZoneLbl(11.56910, 104.90705, "TOUL KORK", false),
+        MapZoneLbl(11.55950, 104.91750, "TUOL SVAY PREY", false),
+        MapZoneLbl(11.55150, 104.93050, "TONLE BASSAC", false),
+        MapZoneLbl(11.55220, 104.92500, "BKK 1", false),
+        MapZoneLbl(11.53850, 104.91450, "TUOL TOM POUNG", false),
+        MapZoneLbl(11.56500, 104.90650, "PHSAR DEPOU", false),
+        MapZoneLbl(11.57150, 104.91450, "SRAH CHAK", false),
+        MapZoneLbl(11.57500, 104.91000, "BOENG KAK", false),
+        MapZoneLbl(11.58250, 104.93500, "CHROY CHANGVAR", false),
+        MapZoneLbl(11.57198, 104.93098, "TONLE SAP RIVER", true),
+        MapZoneLbl(11.56546, 104.94166, "MEKONG RIVER", true),
+        MapZoneLbl(11.54200, 104.93600, "BASSAC RIVER", true)
     )
 
     private fun glyphIndex(ch: Char): Int {
@@ -215,28 +254,50 @@ internal object HudAndMapBuilder {
             fun worldToHudX(wx: Float) = (wx - hud.fullMapCenterX) / rZ
             fun worldToHudY(wz: Float) = -(wz - hud.fullMapCenterZ) / rZ
 
-            for (poi in kMapPois) {
-                game.worldFromLatLon(poi.lat, poi.lon, tmpXZ)
-                val mx = worldToHudX(tmpXZ[0])
-                val my = worldToHudY(tmpXZ[1])
-                if (abs(mx) < ax - 0.08f && abs(my) < 0.88f) {
-                    disc(mx, my, 0.024f, poi.r, poi.g, poi.b, 0.98f, 14)
-                    disc(mx, my, 0.010f, 1f, 1f, 1f, 0.98f, 10)
-                    val lw = textWidth(poi.name, 0.0046f)
-                    panel(mx - lw * 0.5f - 0.016f, my + 0.032f, lw + 0.032f, 0.038f, 0.04f, 0.05f, 0.08f, 0.86f)
-                    text(poi.name, mx - lw * 0.5f, my + 0.043f, 0.0046f, poi.r, poi.g, poi.b, 0.98f)
+            run {
+                // Keeps pin labels readable when real Phnom Penh places sit close together.
+                val placedLabels = ArrayList<FloatArray>()
+                for (poi in kMapPois) {
+                    game.worldFromLatLon(poi.lat, poi.lon, tmpXZ)
+                    val mx = worldToHudX(tmpXZ[0])
+                    val my = worldToHudY(tmpXZ[1])
+                    if (abs(mx) < ax - 0.08f && abs(my) < 0.90f) {
+                        disc(mx, my, 0.024f, poi.r, poi.g, poi.b, 0.98f, 14)
+                        disc(mx, my, 0.010f, 1f, 1f, 1f, 0.98f, 10)
+                        val lw = textWidth(poi.name, 0.0046f)
+                        val lx0 = mx - lw * 0.5f - 0.016f
+                        val lx1 = mx + lw * 0.5f + 0.016f
+                        var ly = my + 0.032f
+                        var shifted = 0
+                        while (shifted < 4) {
+                            var hit = false
+                            for (r in placedLabels) {
+                                if (lx0 < r[2] && lx1 > r[0] && ly < r[3] && ly + 0.038f > r[1]) { hit = true; break }
+                            }
+                            if (!hit) break
+                            ly += 0.042f
+                            shifted++
+                        }
+                        if (ly + 0.038f < 0.96f) {
+                            placedLabels.add(floatArrayOf(lx0, ly, lx1, ly + 0.038f))
+                            panel(lx0, ly, lw + 0.032f, 0.038f, 0.04f, 0.05f, 0.08f, 0.86f)
+                            text(poi.name, lx0 + 0.016f, ly + 0.011f, 0.0046f, poi.r, poi.g, poi.b, 0.98f)
+                        }
+                    }
                 }
             }
             for (z in kMapZones) {
-                val mx = worldToHudX(z.wx)
-                val my = worldToHudY(z.wz)
-                if (abs(mx) < ax - 0.10f && abs(my) < 0.88f) {
+                game.worldFromLatLon(z.lat, z.lon, tmpXZ)
+                val mx = worldToHudX(tmpXZ[0])
+                val my = worldToHudY(tmpXZ[1])
+                if (abs(mx) < ax - 0.10f && abs(my) < 0.90f) {
                     val lw = textWidth(z.name, 0.0052f)
+                    panel(mx - lw * 0.5f - 0.010f, my - 0.010f, lw + 0.020f, 0.036f, 0.03f, 0.04f, 0.06f, 0.28f)
                     text(
                         z.name, mx - lw * 0.5f, my, 0.0052f,
                         if (z.water) 0.52f else 0.82f,
                         if (z.water) 0.84f else 0.86f,
-                        if (z.water) 1f else 0.92f, 0.72f
+                        if (z.water) 1f else 0.92f, 0.82f
                     )
                 }
             }

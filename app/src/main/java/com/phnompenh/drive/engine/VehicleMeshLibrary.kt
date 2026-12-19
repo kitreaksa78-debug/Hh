@@ -27,27 +27,40 @@ data class VehicleVariant(
     val isMoto: Boolean = false
 )
 
+// Paint mix seen on Phnom Penh streets: mostly pearl white, silver, black and grey cars,
+// plus champagne-gold Camrys, a few blue and red cars.
 private val kCarPaints = arrayOf(
-    V3(0.84f, 0.14f, 0.16f), V3(0.14f, 0.32f, 0.90f), V3(0.90f, 0.91f, 0.94f),
-    V3(0.12f, 0.13f, 0.16f), V3(0.58f, 0.60f, 0.65f), V3(0.12f, 0.48f, 0.30f),
-    V3(0.90f, 0.68f, 0.14f), V3(0.56f, 0.16f, 0.84f), V3(0.16f, 0.56f, 0.68f),
-    V3(0.74f, 0.16f, 0.52f), V3(0.84f, 0.44f, 0.14f), V3(0.22f, 0.32f, 0.56f),
-    V3(0.80f, 0.76f, 0.62f), V3(0.18f, 0.24f, 0.20f), V3(0.52f, 0.14f, 0.20f),
-    V3(0.10f, 0.26f, 0.52f), V3(0.70f, 0.72f, 0.76f), V3(0.32f, 0.48f, 0.24f),
-    V3(0.92f, 0.80f, 0.18f), V3(0.38f, 0.18f, 0.66f)
+    V3(0.90f, 0.91f, 0.94f), V3(0.10f, 0.11f, 0.14f), V3(0.64f, 0.66f, 0.70f),
+    V3(0.90f, 0.91f, 0.94f), V3(0.32f, 0.34f, 0.38f), V3(0.78f, 0.74f, 0.60f),
+    V3(0.12f, 0.30f, 0.72f), V3(0.92f, 0.92f, 0.93f), V3(0.78f, 0.13f, 0.15f),
+    V3(0.54f, 0.56f, 0.58f), V3(0.90f, 0.91f, 0.94f), V3(0.20f, 0.22f, 0.26f),
+    V3(0.86f, 0.86f, 0.88f), V3(0.42f, 0.44f, 0.48f), V3(0.82f, 0.80f, 0.66f),
+    V3(0.16f, 0.36f, 0.62f), V3(0.70f, 0.71f, 0.74f), V3(0.90f, 0.91f, 0.94f),
+    V3(0.66f, 0.20f, 0.14f), V3(0.24f, 0.26f, 0.30f)
 )
 
-private val kCarArches = intArrayOf(
-    VehicleBodyArch.SEDAN, VehicleBodyArch.SUV, VehicleBodyArch.SPORTS_COUPE, VehicleBodyArch.HATCHBACK,
-    VehicleBodyArch.PICKUP, VehicleBodyArch.TUKTUK, VehicleBodyArch.SEDAN, VehicleBodyArch.SUV,
-    VehicleBodyArch.TAXI, VehicleBodyArch.POLICE, VehicleBodyArch.BUS, VehicleBodyArch.TRUCK
+// Real Phnom Penh traffic mix: motorbikes dominate, then cars, tuk-tuks, SUVs, pickups and a few buses/trucks.
+private val kTrafficBaseModels = intArrayOf(
+    VehicleModel.SEDAN, VehicleModel.TUKTUK, VehicleModel.MOTO, VehicleModel.SEDAN,
+    VehicleModel.SUV, VehicleModel.MOTO, VehicleModel.TUKTUK, VehicleModel.SEDAN,
+    VehicleModel.MOTO, VehicleModel.SUV, VehicleModel.PICKUP, VehicleModel.SEDAN
 )
+
+/**
+ * Vehicle class for a traffic variant id (0..99). Used by both the simulation (spawnTraffic)
+ * and the mesh library, so a car's physics size and its drawn body always match.
+ */
+fun trafficModelForVariant(variantId: Int): Int {
+    val id = ((variantId % 100) + 100) % 100
+    if (id >= 90) return if (id >= 95) VehicleModel.TRUCK else VehicleModel.BUS
+    if (id >= 40) return VehicleModel.MOTO
+    return kTrafficBaseModels[id % kTrafficBaseModels.size]
+}
 
 fun getVehicleVariant(variantId: Int): VehicleVariant {
     val id = ((variantId % 100) + 100) % 100
-    var paint = kCarPaints[(id * 7 + id / 5) % 20]
-    if (id >= 60) {
-        val m = id - 60
+    if (id >= 40 && id < 90) {
+        val m = id - 40
         val motoArch = intArrayOf(
             VehicleBodyArch.UNDERBONE, VehicleBodyArch.UNDERBONE,
             VehicleBodyArch.SCOOTER, VehicleBodyArch.UNDERBONE,
@@ -65,16 +78,17 @@ fun getVehicleVariant(variantId: Int): VehicleVariant {
         val mPaint = khmerMotoPaints[m % khmerMotoPaints.size]
         return VehicleVariant(motoArch[m % motoArch.size], VehicleModel.MOTO, mPaint, true)
     }
-    val arch = kCarArches[id % 12]
-    val baseModel = when (arch) {
-        VehicleBodyArch.SUV -> VehicleModel.SUV
-        VehicleBodyArch.PICKUP -> VehicleModel.PICKUP
-        VehicleBodyArch.TUKTUK -> { paint = V3(0.76f, 0.12f, 0.14f); VehicleModel.TUKTUK }
-        VehicleBodyArch.BUS -> VehicleModel.BUS
-        VehicleBodyArch.TRUCK -> VehicleModel.TRUCK
-        VehicleBodyArch.TAXI -> { paint = V3(0.90f, 0.70f, 0.12f); VehicleModel.SEDAN }
-        VehicleBodyArch.POLICE -> { paint = V3(0.14f, 0.20f, 0.34f); VehicleModel.SEDAN }
-        else -> VehicleModel.SEDAN
+    val baseModel = trafficModelForVariant(id)
+    var paint = kCarPaints[(id * 7 + id / 5) % kCarPaints.size]
+    val arch = when (baseModel) {
+        VehicleModel.SUV -> VehicleBodyArch.SUV
+        VehicleModel.PICKUP -> VehicleBodyArch.PICKUP
+        VehicleModel.TUKTUK -> { paint = V3(0.76f, 0.12f, 0.14f); VehicleBodyArch.TUKTUK }
+        VehicleModel.BUS -> VehicleBodyArch.BUS
+        VehicleModel.TRUCK -> VehicleBodyArch.TRUCK
+        VehicleModel.MOTO -> VehicleBodyArch.UNDERBONE
+        // A few white hatchbacks stand in for the Toyota Prius taxis common in Phnom Penh.
+        else -> if ((id / 12) % 4 == 2) VehicleBodyArch.HATCHBACK else VehicleBodyArch.SEDAN
     }
     return VehicleVariant(arch, baseModel, paint, false)
 }

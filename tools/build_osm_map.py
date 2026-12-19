@@ -296,7 +296,15 @@ class OsmMapBuilder:
             for wx, wz in pts:
                 self.road_pts.append((wx, wz))
                 self.track_bounds(wx, wz)
-            rname = tags.get("name") or tags.get("name:en") or tags.get("name:km") or ""
+            rname = (tags.get("name") or "").strip()
+            r_en = (tags.get("name:en") or "").strip()
+            r_km = (tags.get("name:km") or "").strip()
+            if not rname:
+                rname = r_en or r_km
+            elif r_en and r_en.lower() != rname.lower():
+                # Keep the local (Khmer) name first and append the English name so English
+                # street search and HUD street labels work for Phnom Penh roads.
+                rname = f"{rname} ({r_en})"
             self.roads.append((self.add_name(rname), cls, lanes, flags, first_pt, len(pts)))
             return
 
@@ -448,6 +456,7 @@ class OsmMapBuilder:
         ROOFS_PATH.write_text(json.dumps(self.roofs_meta, separators=(",", ":")), encoding="utf-8")
         PROPS_PATH.write_text(json.dumps(self.props_out, separators=(",", ":")), encoding="utf-8")
         print(f"SUCCESS: Replaced map.ppmap ({len(out):,} bytes), osm_roofs.json ({len(self.roofs_meta)}), osm_props.json ({len(self.props_out)})")
+        print(f"Named roads: {sum(1 for r in self.roads if r[0] > 0)} of {len(self.roads)}")
         return True
 
 

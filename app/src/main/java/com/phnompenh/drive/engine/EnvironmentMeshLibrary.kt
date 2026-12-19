@@ -23,7 +23,8 @@ object PropKind {
     const val SHRUB = 11
     const val KHMER_STALL = 12
     const val FENCE = 13
-    const val COUNT = 14
+    const val CYCLO = 14
+    const val COUNT = 15
 }
 
 class PropInstance(
@@ -400,6 +401,123 @@ class EnvironmentMeshLibrary {
         grp.collision = CollisionBox(V3(0f, 1.15f, 0f), V3(1.2f, 1.15f, 0.95f))
     }
 
+    /** Khmer cyclo (រទេះចាក់ / pedicab): passenger seat in front under a folding hood, driver pedals behind. */
+    private fun buildCycloLODs(grp: LODGroup) {
+        grp.name = "khmer_cyclo"
+        grp.lodDistances[0] = 35f; grp.lodDistances[1] = 75f; grp.lodDistances[2] = 130f
+        val bodyBlue = Materials.carPaint(V3(0.08f, 0.26f, 0.58f))
+        val bodyRed = Materials.carPaint(V3(0.72f, 0.10f, 0.12f))
+        val hoodCream = Materials.fabric(V3(0.86f, 0.80f, 0.62f))
+        val cowhide = Materials.interiorSeat()
+        val rubber = Materials.concrete(V3(0.06f, 0.06f, 0.07f))
+        val trimGold = Materials.gold()
+        for (l in 0 until MeshLODLevel.LOD_COUNT) {
+            val mb = MeshBuilder(grp.lods[l])
+            if (l == MeshLODLevel.LOD3) {
+                mb.setMaterial(bodyBlue)
+                mb.addBox(V3(0f, 0.72f, 0.30f), V3(0.82f, 0.80f, 0.76f))
+                mb.setMaterial(hoodCream)
+                mb.addBox(V3(0f, 1.30f, 0.36f), V3(0.92f, 0.06f, 0.86f))
+                mb.setMaterial(rubber)
+                mb.addBox(V3(-0.42f, 0.32f, 0.62f), V3(0.08f, 0.64f, 0.64f))
+                mb.addBox(V3(0.42f, 0.32f, 0.62f), V3(0.08f, 0.64f, 0.64f))
+                mb.addBox(V3(0f, 0.36f, -0.62f), V3(0.08f, 0.72f, 0.72f))
+                grp.lods[l].computeBounds()
+                continue
+            }
+            val wheelSegs = if (l == MeshLODLevel.LOD0) 12 else 8
+            fun wheel(x: Float, y: Float, z: Float, r: Float, w: Float) {
+                val xf = M4.translate(x, y, z) * M4.rotZ(PI_F * 0.5f)
+                mb.setMaterial(rubber)
+                mb.addCylinder(V3(0f, -w * 0.5f, 0f), r, r, w, wheelSegs, true, true, xf)
+                if (l <= MeshLODLevel.LOD1) {
+                    mb.setMaterial(Materials.chrome())
+                    mb.addCylinder(V3(0f, -w * 0.60f, 0f), r * 0.32f, r * 0.32f, w * 1.20f, wheelSegs, true, true, xf)
+                }
+            }
+            // Two large front wheels beside the passenger cab, one rear wheel under the driver saddle
+            wheel(-0.44f, 0.32f, 0.62f, 0.32f, 0.045f)
+            wheel(0.44f, 0.32f, 0.62f, 0.32f, 0.045f)
+            wheel(0f, 0.36f, -0.62f, 0.36f, 0.07f)
+
+            // Steel chassis rails and front axle
+            mb.setMaterial(Materials.steel())
+            mb.addBox(V3(-0.34f, 0.34f, 0.05f), V3(0.05f, 0.05f, 1.30f))
+            mb.addBox(V3(0.34f, 0.34f, 0.05f), V3(0.05f, 0.05f, 1.30f))
+            mb.addBox(V3(0f, 0.32f, 0.62f), V3(0.88f, 0.045f, 0.05f))
+            mb.addBox(V3(0f, 0.40f, -0.10f), V3(0.14f, 0.12f, 0.90f))
+
+            // Lacquered passenger cab (front) with low side panels
+            mb.setMaterial(bodyBlue)
+            mb.addBeveledBox(V3(0f, 0.43f, 0.38f), V3(0.86f, 0.07f, 0.74f), 0.02f)
+            mb.addBeveledBox(V3(-0.45f, 0.60f, 0.38f), V3(0.05f, 0.42f, 0.72f), 0.02f)
+            mb.addBeveledBox(V3(0.45f, 0.60f, 0.38f), V3(0.05f, 0.42f, 0.72f), 0.02f)
+            mb.addBeveledBox(V3(0f, 0.55f, 0.76f), V3(0.88f, 0.36f, 0.05f), 0.02f)
+            // Khmer-style gold trim along the cab sides
+            mb.setMaterial(trimGold)
+            mb.addBox(V3(-0.48f, 0.82f, 0.38f), V3(0.03f, 0.035f, 0.74f))
+            mb.addBox(V3(0.48f, 0.82f, 0.38f), V3(0.03f, 0.035f, 0.74f))
+            mb.addBox(V3(0f, 0.74f, 0.79f), V3(0.70f, 0.05f, 0.025f))
+            mb.addBox(V3(0f, 0.58f, 0.79f), V3(0.56f, 0.035f, 0.02f))
+
+            // Passenger bench cushion and backrest
+            mb.setMaterial(cowhide)
+            mb.addBeveledBox(V3(0f, 0.58f, 0.44f), V3(0.76f, 0.13f, 0.46f), 0.03f)
+            val backRot = M4.translate(0f, 0.88f, 0.10f) * M4.rotX(-0.14f)
+            mb.addBeveledBox(V3(), V3(0.76f, 0.50f, 0.11f), 0.03f, backRot)
+
+            // Folding canvas hood above the passenger with scalloped valance
+            mb.setMaterial(hoodCream)
+            val hoodZ = 0.40f
+            val hoodLen = 0.86f
+            val archSegs = if (l == MeshLODLevel.LOD0) 4 else 2
+            for (a in 0 until archSegs) {
+                val t = -1f + 2f * (a + 0.5f) / archSegs
+                val x = t * 0.46f
+                val y = 1.44f + 0.10f * (1f - t * t)
+                val xf = M4.translate(x, y, hoodZ) * M4.rotZ(-t * 0.38f)
+                mb.addBeveledBox(V3(), V3(0.96f / archSegs + 0.02f, 0.045f, hoodLen), 0.015f, xf)
+            }
+            if (l <= MeshLODLevel.LOD1) {
+                mb.addBox(V3(-0.47f, 1.34f, hoodZ), V3(0.03f, 0.13f, hoodLen))
+                mb.addBox(V3(0.47f, 1.34f, hoodZ), V3(0.03f, 0.13f, hoodLen))
+                mb.addBox(V3(0f, 1.33f, hoodZ + hoodLen * 0.5f), V3(0.92f, 0.12f, 0.03f))
+                mb.setMaterial(trimGold)
+                mb.addBox(V3(0f, 1.27f, hoodZ + hoodLen * 0.5f + 0.012f), V3(0.90f, 0.03f, 0.02f))
+            }
+            // Chrome hood support rods
+            mb.setMaterial(Materials.chrome())
+            for (sx in floatArrayOf(-0.42f, 0.42f)) {
+                mb.addCylinder(V3(sx, 0.80f, 0.10f), 0.018f, 0.018f, 0.60f, if (l == MeshLODLevel.LOD0) 7 else 5)
+                mb.addCylinder(V3(sx, 0.80f, 0.72f), 0.018f, 0.018f, 0.56f, if (l == MeshLODLevel.LOD0) 7 else 5)
+            }
+
+            // Driver saddle, seat post and handlebar behind the cab
+            mb.setMaterial(bodyRed)
+            mb.addBeveledBox(V3(0f, 0.70f, -0.52f), V3(0.34f, 0.08f, 0.40f), 0.02f)
+            mb.setMaterial(cowhide)
+            mb.addBeveledBox(V3(0f, 1.00f, -0.52f), V3(0.30f, 0.10f, 0.36f), 0.03f)
+            mb.setMaterial(Materials.chrome())
+            mb.addCylinder(V3(0f, 0.72f, -0.20f), 0.028f, 0.028f, 0.44f, if (l == MeshLODLevel.LOD0) 8 else 5)
+            mb.addBox(V3(0f, 1.15f, -0.20f), V3(0.58f, 0.04f, 0.04f))
+            if (l <= MeshLODLevel.LOD1) {
+                mb.setMaterial(Materials.darkTrim())
+                mb.addBox(V3(-0.30f, 1.15f, -0.20f), V3(0.09f, 0.05f, 0.05f))
+                mb.addBox(V3(0.30f, 1.15f, -0.20f), V3(0.09f, 0.05f, 0.05f))
+                // Rear mudguard, carrier rack and red tail light
+                mb.setMaterial(bodyRed)
+                val fenderRot = M4.translate(0f, 0.74f, -0.62f) * M4.rotX(0.18f)
+                mb.addBeveledBox(V3(), V3(0.16f, 0.05f, 0.52f), 0.02f, fenderRot)
+                mb.setMaterial(Materials.steel())
+                mb.addBox(V3(0f, 0.86f, -0.92f), V3(0.40f, 0.04f, 0.26f))
+                mb.setMaterial(Materials.brakeLight())
+                mb.addBox(V3(0f, 0.80f, -1.02f), V3(0.12f, 0.07f, 0.03f))
+            }
+            grp.lods[l].computeBounds()
+        }
+        grp.collision = CollisionBox(V3(0f, 0.80f, 0f), V3(0.52f, 0.80f, 1.10f))
+    }
+
     private fun buildAirplaneLODs(grp: LODGroup) {
         grp.name = "Airplane"
         for (l in 0 until MeshLODLevel.LOD_COUNT) {
@@ -473,6 +591,7 @@ class EnvironmentMeshLibrary {
         buildGrassTuftLODs(props[PropKind.GRASS_TUFT])
         buildShrubLODs(props[PropKind.SHRUB])
         buildKhmerStallLODs(props[PropKind.KHMER_STALL])
+        buildCycloLODs(props[PropKind.CYCLO])
         buildFenceLODs(props[PropKind.FENCE])
         buildAirplaneLODs(airplane)
     }
@@ -1034,6 +1153,53 @@ class EnvironmentMeshLibrary {
         }
         outPowerLines.computeBounds()
         outBridges.computeBounds()
+    }
+
+    /**
+     * Parks Khmer cyclos (រទេះចាក់) on the pavement around the Riverside, old-town markets,
+     * Royal Palace, Wat Phnom, Central Market and Wat Botum, where cyclo drivers wait for fares in real Phnom Penh.
+     * Call after populateFromMap().
+     */
+    fun populateKhmerCyclos(map: MapData, outProps: MutableList<PropInstance>) {
+        // lat, lon, how many cyclos to park around each real anchor
+        val anchors = floatArrayOf(
+            11.5690f, 104.9325f, 6f,   // Sisowath Quay Riverside
+            11.5655f, 104.9328f, 6f,   // Riverside promenade south
+            11.5720f, 104.9297f, 5f,   // Night Market / Old Market
+            11.5600f, 104.9333f, 5f,   // Wat Botum riverside
+            11.5700f, 104.9283f, 6f,   // Phsar Kandal
+            11.5641f, 104.9313f, 5f,   // Royal Palace front
+            11.5752f, 104.9246f, 5f,   // Wat Phnom / Post Office
+            11.5698f, 104.9201f, 6f,   // Central Market
+            11.5559f, 104.9292f, 5f,   // Independence Monument
+            11.5560f, 104.9345f, 4f    // Hun Sen Park / NagaWorld
+        )
+        var rng = 0x2C710CE7L
+        fun rnd(): Float {
+            rng = (rng * 1664525L + 1013904223L) and 0xFFFFFFFFL
+            return (rng and 0xFFFFL).toFloat() / 65535f
+        }
+        val xz = FloatArray(2)
+        val tmp = FloatArray(2)
+        var a = 0
+        while (a + 2 < anchors.size) {
+            map.worldFromLatLon(anchors[a].toDouble(), anchors[a + 1].toDouble(), xz)
+            val want = anchors[a + 2].toInt()
+            var placed = 0
+            var tries = 0
+            while (placed < want && tries < 90) {
+                tries++
+                val ang = rnd() * TWO_PI_F
+                val rad = 8f + rnd() * 26f
+                val x = xz[0] + cos(ang) * rad
+                val z = xz[1] + sin(ang) * rad
+                if (map.inWater(x, z) || map.isOnRoad(x, z, 0.7f)) continue
+                if (insideAnyBuilding(map, x, z, 0.7f, tmp)) continue
+                outProps.add(PropInstance(PropKind.CYCLO, V3(x, map.terrainY(x, z), z), rnd() * TWO_PI_F, 0.96f + rnd() * 0.10f))
+                placed++
+            }
+            a += 3
+        }
     }
 
     /**
