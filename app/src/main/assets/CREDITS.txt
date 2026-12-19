@@ -64,3 +64,26 @@ Map data (c) OpenStreetMap contributors, ODbL 1.0.
     license: Copernicus Sentinel data terms (free, full and open)
     access:  Earth Search STAC (earth-search.aws.element84.com), open COGs on AWS
     changes: per-pixel cloud-free median, NDVI/NDBI/brightness packed into an RGB data texture
+
+[10] landmark atlas (tex/landmark_atlas.png, built by tools/build_landmark_atlas.py)
+    4x4 atlas of 256 px tiles cropped from real Phnom Penh photos and CC0 PBR textures:
+    tile 1 golden palace roof, tile 2 carved gold gable:
+      file:    File:2016 Phnom Penh, Pałac Królewski, Preah Tineang Phhochani (12).jpg
+               File:2016 Phnom Penh, Pałac Królewski, Hor Samritvimean (07).jpg
+      author:  Marcin Konsek
+      license: CC BY-SA 4.0
+      source:  https://commons.wikimedia.org/wiki/File:2016_Phnom_Penh,_Pa%C5%82ac_Kr%C3%B3lewski,_Preah_Tineang_Phhochani_(12).jpg
+               https://commons.wikimedia.org/wiki/File:2016_Phnom_Penh,_Pa%C5%82ac_Kr%C3%B3lewski,_Hor_Samritvimean_(07).jpg
+    tile 3 red roof tiles, tile 5 carved sandstone gable:
+      file:    File:2016 Phnom Penh, Muzeum Narodowe Kambodży (11).jpg
+      author:  Marcin Konsek
+      license: CC BY-SA 4.0
+      source:  https://commons.wikimedia.org/wiki/File:2016_Phnom_Penh,_Muzeum_Narodowe_Kambod%C5%BCy_(11).jpg
+    tile 6 Central Market art-deco facade:
+      file:    File:20171125 Central Market, Phnom Penh 4368 DxO.jpg
+      author:  Jakub Hałun
+      license: CC BY-SA 4.0
+      source:  https://commons.wikimedia.org/wiki/File:20171125_Central_Market,_Phnom_Penh_4368_DxO.jpg
+    tiles 0 and 4: crops of tex/pbr_building_atlas.png (AmbientCG, CC0, see above)
+    tile 8: tex/glass_facade_albedo.png (CC0, see above)
+    changes: cropped, resized to 256 px, lightly sharpened, packed into one 1024x1024 PNG

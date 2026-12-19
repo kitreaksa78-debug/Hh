@@ -36,7 +36,9 @@ data class PbrMat(
     var rough: Float = 0.6f,
     var metal: Float = 0f,
     var ao: Float = 1f,
-    var emissive: Float = 0f
+    var emissive: Float = 0f,
+    /** Tile index (4x4 grid) in tex/landmark_atlas.png; -1 uses the neutral tile 0. */
+    val texTile: Int = -1
 )
 
 object Materials {
@@ -49,13 +51,19 @@ object Materials {
     fun interiorSeat() = PbrMat(V3(0.18f, 0.16f, 0.15f), 0.75f, 0f, 0.70f, 0f)
     fun headlight() = PbrMat(V3(1f, 0.96f, 0.84f), 0.08f, 0.10f, 1f, 2.2f)
     fun brakeLight() = PbrMat(V3(0.95f, 0.10f, 0.08f), 0.12f, 0.10f, 1f, 1.8f)
-    fun concrete(rgb: V3 = V3(0.58f, 0.56f, 0.53f)) = PbrMat(rgb, 0.84f, 0f, 0.94f, 0f)
+    fun concrete(rgb: V3 = V3(0.58f, 0.56f, 0.53f)) = PbrMat(liftTint(rgb, 1.12f), 0.84f, 0f, 0.94f, 0f, texTile = 0)
     fun asphalt() = PbrMat(V3(0.15f, 0.15f, 0.16f), 0.88f, 0f, 0.95f, 0f)
-    fun gold() = PbrMat(V3(0.94f, 0.74f, 0.22f), 0.22f, 0.92f, 1f, 0f)
-    fun terracotta() = PbrMat(V3(0.68f, 0.30f, 0.20f), 0.76f, 0f, 0.94f, 0f)
-    fun wood(rgb: V3 = V3(0.42f, 0.26f, 0.14f)) = PbrMat(rgb, 0.74f, 0f, 0.92f, 0f)
-    fun stone(rgb: V3 = V3(0.66f, 0.62f, 0.55f)) = PbrMat(rgb, 0.82f, 0f, 0.92f, 0f)
+    // Landmark materials sample real Phnom Penh photo tiles from tex/landmark_atlas.png.
+    fun gold() = PbrMat(V3(1f, 0.97f, 0.90f), 0.30f, 0.80f, 1f, 0f, texTile = 2)
+    fun goldRoof() = PbrMat(V3(1f, 0.99f, 0.96f), 0.42f, 0.50f, 1f, 0f, texTile = 1)
+    fun terracotta() = PbrMat(V3(1f, 0.96f, 0.92f), 0.78f, 0f, 0.94f, 0f, texTile = 3)
+    fun khmerCarved() = PbrMat(V3(1f, 1f, 1f), 0.78f, 0f, 0.94f, 0f, texTile = 5)
+    fun artDeco() = PbrMat(V3(1f, 0.97f, 0.93f), 0.72f, 0f, 0.95f, 0f, texTile = 6)
+    fun curtainGlass() = PbrMat(V3(0.95f, 0.98f, 1f), 0.10f, 0.35f, 1f, 0f, texTile = 8)
+    fun wood(rgb: V3 = V3(0.42f, 0.26f, 0.14f)) = PbrMat(liftTint(rgb, 1.12f), 0.74f, 0f, 0.92f, 0f)
+    fun stone(rgb: V3 = V3(0.66f, 0.62f, 0.55f)) = PbrMat(liftTint(rgb, 1.32f), 0.82f, 0f, 0.92f, 0f, texTile = 4)
     fun foliage(rgb: V3 = V3(0.15f, 0.26f, 0.09f)) = PbrMat(rgb, 0.74f, 0f, 0.86f, 0f)
+    private fun liftTint(rgb: V3, k: Float) = V3(min(1f, rgb.x * k), min(1f, rgb.y * k), min(1f, rgb.z * k))
     fun bark() = PbrMat(V3(0.30f, 0.22f, 0.16f), 0.90f, 0f, 0.86f, 0f)
     fun skin(rgb: V3 = V3(0.72f, 0.54f, 0.40f)) = PbrMat(rgb, 0.56f, 0f, 0.96f, 0f)
     fun fabric(rgb: V3) = PbrMat(rgb, 0.86f, 0f, 0.92f, 0f)
@@ -238,6 +246,9 @@ class LODGroup(var name: String = "") {
     }
 }
 
+// World metres covered by one texture tile when MeshBuilder emits UVs.
+private const val TEX_METERS = 2.4f
+
 class MeshBuilder(private val mesh: MeshData) {
     private var mat: PbrMat = PbrMat()
 
@@ -249,14 +260,23 @@ class MeshBuilder(private val mesh: MeshData) {
         mat = mat.copy(ao = ao)
     }
 
-    private fun emitVert(p: V3, n: V3, u: Float, v: Float, aoScale: Float = 1f): Int =
-        mesh.addVertex(
+    private fun emitVert(p: V3, n: V3, u: Float, v: Float, aoScale: Float = 1f): Int {
+        // Landmark atlas: 4x4 grid of 256px photo tiles; every vertex wraps inside its material's tile.
+        val tile = if (mat.texTile >= 0) mat.texTile else 0
+        val col = tile and 3
+        val row = (tile shr 2) and 3
+        val fu = u - floor(u)
+        val fv = v - floor(v)
+        val au = (col + 0.004f + fu * 0.992f) * 0.25f
+        val av = (row + 0.004f + fv * 0.992f) * 0.25f
+        return mesh.addVertex(
             p.x, p.y, p.z,
             n.x, n.y, n.z,
-            u, v,
+            au, av,
             mat.albedo.x, mat.albedo.y, mat.albedo.z,
             mat.rough, mat.metal, clampf(mat.ao * aoScale, 0.05f, 1f), mat.emissive
         )
+    }
 
     fun addTri(
         a: V3, b: V3, c: V3, normal: V3,
@@ -295,12 +315,13 @@ class MeshBuilder(private val mesh: MeshData) {
             return if (xform != null) matTransformDir(xform, n) else n
         }
 
-        addQuad(tp(-h.x, -h.y, h.z), tp(h.x, -h.y, h.z), tp(h.x, h.y, h.z), tp(-h.x, h.y, h.z), tn(0f, 0f, 1f))
-        addQuad(tp(h.x, -h.y, -h.z), tp(-h.x, -h.y, -h.z), tp(-h.x, h.y, -h.z), tp(h.x, h.y, -h.z), tn(0f, 0f, -1f))
-        addQuad(tp(h.x, -h.y, h.z), tp(h.x, -h.y, -h.z), tp(h.x, h.y, -h.z), tp(h.x, h.y, h.z), tn(1f, 0f, 0f))
-        addQuad(tp(-h.x, -h.y, -h.z), tp(-h.x, -h.y, h.z), tp(-h.x, h.y, h.z), tp(-h.x, h.y, -h.z), tn(-1f, 0f, 0f))
-        addQuad(tp(-h.x, h.y, h.z), tp(h.x, h.y, h.z), tp(h.x, h.y, -h.z), tp(-h.x, h.y, -h.z), tn(0f, 1f, 0f))
-        addQuad(tp(-h.x, -h.y, -h.z), tp(h.x, -h.y, -h.z), tp(h.x, -h.y, h.z), tp(-h.x, -h.y, h.z), tn(0f, -1f, 0f))
+        val su = size.x / TEX_METERS; val sv = size.y / TEX_METERS; val sw = size.z / TEX_METERS
+        addQuad(tp(-h.x, -h.y, h.z), tp(h.x, -h.y, h.z), tp(h.x, h.y, h.z), tp(-h.x, h.y, h.z), tn(0f, 0f, 1f), 0f, 0f, su, sv)
+        addQuad(tp(h.x, -h.y, -h.z), tp(-h.x, -h.y, -h.z), tp(-h.x, h.y, -h.z), tp(h.x, h.y, -h.z), tn(0f, 0f, -1f), 0f, 0f, su, sv)
+        addQuad(tp(h.x, -h.y, h.z), tp(h.x, -h.y, -h.z), tp(h.x, h.y, -h.z), tp(h.x, h.y, h.z), tn(1f, 0f, 0f), 0f, 0f, sw, sv)
+        addQuad(tp(-h.x, -h.y, -h.z), tp(-h.x, -h.y, h.z), tp(-h.x, h.y, h.z), tp(-h.x, h.y, -h.z), tn(-1f, 0f, 0f), 0f, 0f, sw, sv)
+        addQuad(tp(-h.x, h.y, h.z), tp(h.x, h.y, h.z), tp(h.x, h.y, -h.z), tp(-h.x, h.y, -h.z), tn(0f, 1f, 0f), 0f, 0f, su, sw)
+        addQuad(tp(-h.x, -h.y, -h.z), tp(h.x, -h.y, -h.z), tp(h.x, -h.y, h.z), tp(-h.x, -h.y, h.z), tn(0f, -1f, 0f), 0f, 0f, su, sw)
     }
 
     fun addBeveledBox(center: V3, size: V3, bevel: Float, xform: M4? = null) {
@@ -321,12 +342,13 @@ class MeshBuilder(private val mesh: MeshData) {
         }
 
         // 6 inset faces
-        addQuad(tp(-ihx, -ihy, h.z), tp(ihx, -ihy, h.z), tp(ihx, ihy, h.z), tp(-ihx, ihy, h.z), tn(0f, 0f, 1f))
-        addQuad(tp(ihx, -ihy, -h.z), tp(-ihx, -ihy, -h.z), tp(-ihx, ihy, -h.z), tp(ihx, ihy, -h.z), tn(0f, 0f, -1f))
-        addQuad(tp(h.x, -ihy, ihz), tp(h.x, -ihy, -ihz), tp(h.x, ihy, -ihz), tp(h.x, ihy, ihz), tn(1f, 0f, 0f))
-        addQuad(tp(-h.x, -ihy, -ihz), tp(-h.x, -ihy, ihz), tp(-h.x, ihy, ihz), tp(-h.x, ihy, -ihz), tn(-1f, 0f, 0f))
-        addQuad(tp(-ihx, h.y, ihz), tp(ihx, h.y, ihz), tp(ihx, h.y, -ihz), tp(-ihx, h.y, -ihz), tn(0f, 1f, 0f))
-        addQuad(tp(-ihx, -h.y, -ihz), tp(ihx, -h.y, -ihz), tp(ihx, -h.y, ihz), tp(-ihx, -h.y, ihz), tn(0f, -1f, 0f))
+        val su = size.x / TEX_METERS; val sv = size.y / TEX_METERS; val sw = size.z / TEX_METERS
+        addQuad(tp(-ihx, -ihy, h.z), tp(ihx, -ihy, h.z), tp(ihx, ihy, h.z), tp(-ihx, ihy, h.z), tn(0f, 0f, 1f), 0f, 0f, su, sv)
+        addQuad(tp(ihx, -ihy, -h.z), tp(-ihx, -ihy, -h.z), tp(-ihx, ihy, -h.z), tp(ihx, ihy, -h.z), tn(0f, 0f, -1f), 0f, 0f, su, sv)
+        addQuad(tp(h.x, -ihy, ihz), tp(h.x, -ihy, -ihz), tp(h.x, ihy, -ihz), tp(h.x, ihy, ihz), tn(1f, 0f, 0f), 0f, 0f, sw, sv)
+        addQuad(tp(-h.x, -ihy, -ihz), tp(-h.x, -ihy, ihz), tp(-h.x, ihy, ihz), tp(-h.x, ihy, -ihz), tn(-1f, 0f, 0f), 0f, 0f, sw, sv)
+        addQuad(tp(-ihx, h.y, ihz), tp(ihx, h.y, ihz), tp(ihx, h.y, -ihz), tp(-ihx, h.y, -ihz), tn(0f, 1f, 0f), 0f, 0f, su, sw)
+        addQuad(tp(-ihx, -h.y, -ihz), tp(ihx, -h.y, -ihz), tp(ihx, -h.y, ihz), tp(-ihx, -h.y, ihz), tn(0f, -1f, 0f), 0f, 0f, su, sw)
 
         // Top 4 edges
         addQuad(tp(-ihx, ihy, h.z), tp(ihx, ihy, h.z), tp(ihx, h.y, ihz), tp(-ihx, h.y, ihz), tn(0f, 0.707f, 0.707f))
@@ -380,6 +402,8 @@ class MeshBuilder(private val mesh: MeshData) {
         val ny = if (slopeLen > 1e-5f) dr / slopeLen else 0f
         val nr = if (slopeLen > 1e-5f) height / slopeLen else 1f
 
+        val uRep = max(1f, kotlin.math.round(TWO_PI_F * (rBottom + rTop) * 0.5f / TEX_METERS))
+        val vRep = max(0.35f, height / TEX_METERS)
         val baseV = mesh.vertCount
         for (i in 0..segments) {
             val u = i.toFloat() / segments
@@ -388,8 +412,8 @@ class MeshBuilder(private val mesh: MeshData) {
             val n = tn(V3(ca * nr, ny, sa * nr))
             val pb = tp(V3(baseCenter.x + ca * rBottom, baseCenter.y, baseCenter.z + sa * rBottom))
             val pt = tp(V3(baseCenter.x + ca * rTop, baseCenter.y + height, baseCenter.z + sa * rTop))
-            emitVert(pb, n, u, 0f)
-            emitVert(pt, n, u, 1f)
+            emitVert(pb, n, u * uRep, 0f)
+            emitVert(pt, n, u * uRep, vRep)
         }
         for (i in 0 until segments) {
             val b0 = baseV + i * 2
@@ -403,14 +427,14 @@ class MeshBuilder(private val mesh: MeshData) {
         if (capTop && rTop > 0.001f) {
             val tc = tp(V3(baseCenter.x, baseCenter.y + height, baseCenter.z))
             val tnTop = tn(V3(0f, 1f, 0f))
-            val cIdx = emitVert(tc, tnTop, 0.5f, 0.5f)
+            val cIdx = emitVert(tc, tnTop, 0f, 0f)
             for (i in 0 until segments) {
                 val a0 = (i.toFloat() / segments) * TWO_PI_F
                 val a1 = ((i + 1).toFloat() / segments) * TWO_PI_F
                 val p0 = tp(V3(baseCenter.x + cos(a0) * rTop, baseCenter.y + height, baseCenter.z + sin(a0) * rTop))
                 val p1 = tp(V3(baseCenter.x + cos(a1) * rTop, baseCenter.y + height, baseCenter.z + sin(a1) * rTop))
-                val v0 = emitVert(p0, tnTop, 0.5f + 0.5f * cos(a0), 0.5f + 0.5f * sin(a0))
-                val v1 = emitVert(p1, tnTop, 0.5f + 0.5f * cos(a1), 0.5f + 0.5f * sin(a1))
+                val v0 = emitVert(p0, tnTop, rTop * cos(a0) / TEX_METERS, rTop * sin(a0) / TEX_METERS)
+                val v1 = emitVert(p1, tnTop, rTop * cos(a1) / TEX_METERS, rTop * sin(a1) / TEX_METERS)
                 mesh.addTriIndices(cIdx, v1, v0)
             }
         }
@@ -418,14 +442,14 @@ class MeshBuilder(private val mesh: MeshData) {
         if (capBottom && rBottom > 0.001f) {
             val bc = tp(baseCenter)
             val bn = tn(V3(0f, -1f, 0f))
-            val cIdx = emitVert(bc, bn, 0.5f, 0.5f)
+            val cIdx = emitVert(bc, bn, 0f, 0f)
             for (i in 0 until segments) {
                 val a0 = (i.toFloat() / segments) * TWO_PI_F
                 val a1 = ((i + 1).toFloat() / segments) * TWO_PI_F
                 val p0 = tp(V3(baseCenter.x + cos(a0) * rBottom, baseCenter.y, baseCenter.z + sin(a0) * rBottom))
                 val p1 = tp(V3(baseCenter.x + cos(a1) * rBottom, baseCenter.y, baseCenter.z + sin(a1) * rBottom))
-                val v0 = emitVert(p0, bn, 0.5f + 0.5f * cos(a0), 0.5f + 0.5f * sin(a0))
-                val v1 = emitVert(p1, bn, 0.5f + 0.5f * cos(a1), 0.5f + 0.5f * sin(a1))
+                val v0 = emitVert(p0, bn, rBottom * cos(a0) / TEX_METERS, rBottom * sin(a0) / TEX_METERS)
+                val v1 = emitVert(p1, bn, rBottom * cos(a1) / TEX_METERS, rBottom * sin(a1) / TEX_METERS)
                 mesh.addTriIndices(cIdx, v0, v1)
             }
         }
@@ -516,6 +540,7 @@ class MeshBuilder(private val mesh: MeshData) {
         fun tp(p: V3): V3 = if (xform != null) matTransformPoint(xform, p) else p
         fun tn(n: V3): V3 = if (xform != null) matTransformDir(xform, n) else n
 
+        val reps = max(1f, kotlin.math.round(PI_F * max(radii.x, max(radii.y, radii.z)) / TEX_METERS))
         val baseV = mesh.vertCount
         for (st in 0..stacks) {
             val v = st.toFloat() / stacks
@@ -528,7 +553,7 @@ class MeshBuilder(private val mesh: MeshData) {
                 val dx = sp * ct; val dy = cp; val dz = sp * stT
                 val pos = tp(V3(center.x + dx * radii.x, center.y + dy * radii.y, center.z + dz * radii.z))
                 val nrm = tn(normalize(V3(dx / max(radii.x, 1e-4f), dy / max(radii.y, 1e-4f), dz / max(radii.z, 1e-4f))))
-                emitVert(pos, nrm, u, v)
+                emitVert(pos, nrm, u * reps, v * reps)
             }
         }
         val stride = slices + 1
@@ -550,6 +575,15 @@ class MeshBuilder(private val mesh: MeshData) {
         fun tp(p: V3): V3 = if (xform != null) matTransformPoint(xform, p) else p
         fun tn(n: V3): V3 = if (xform != null) matTransformDir(xform, n) else n
 
+        var maxRad = 0.1f
+        for (pr in profile) if (pr.first > maxRad) maxRad = pr.first
+        val uRep = max(1f, kotlin.math.round(TWO_PI_F * maxRad / TEX_METERS))
+        val rowLen = FloatArray(profile.size)
+        for (r in 1 until profile.size) {
+            val dr = profile[r].first - profile[r - 1].first
+            val dy = profile[r].second - profile[r - 1].second
+            rowLen[r] = rowLen[r - 1] + sqrt(dr * dr + dy * dy)
+        }
         val baseV = mesh.vertCount
         val rows = profile.size
         for (r in 0 until rows) {
@@ -566,14 +600,14 @@ class MeshBuilder(private val mesh: MeshData) {
             val len = sqrt(dr * dr + dy * dy)
             val nr = if (len > 1e-5f) dy / len else 1f
             val ny = if (len > 1e-5f) -dr / len else 0f
-            val vCoord = r.toFloat() / (rows - 1)
+            val vCoord = rowLen[r] / TEX_METERS
             for (s in 0..segments) {
                 val uCoord = s.toFloat() / segments
                 val a = uCoord * TWO_PI_F
                 val ca = cos(a); val sa = sin(a)
                 val pos = tp(V3(origin.x + ca * rad, origin.y + y, origin.z + sa * rad))
                 val nrm = tn(V3(ca * nr, ny, sa * nr))
-                emitVert(pos, nrm, uCoord, vCoord)
+                emitVert(pos, nrm, uCoord * uRep, vCoord)
             }
         }
         val stride = segments + 1
@@ -600,10 +634,13 @@ class MeshBuilder(private val mesh: MeshData) {
 
         val nLeft = tn(normalize(V3(-ridgeHeight, hx, 0f)))
         val nRight = tn(normalize(V3(ridgeHeight, hx, 0f)))
-        addQuad(tp(-hx, 0f, -hz), tp(-hx, 0f, hz), tp(0f, ridgeHeight, hz), tp(0f, ridgeHeight, -hz), nLeft)
-        addQuad(tp(hx, 0f, hz), tp(hx, 0f, -hz), tp(0f, ridgeHeight, -hz), tp(0f, ridgeHeight, hz), nRight)
-        addTri(tp(-hx, 0f, hz), tp(hx, 0f, hz), tp(0f, ridgeHeight, hz), tn(V3(0f, 0f, 1f)))
-        addTri(tp(hx, 0f, -hz), tp(-hx, 0f, -hz), tp(0f, ridgeHeight, -hz), tn(V3(0f, 0f, -1f)))
+        val uLen = 2f * hz / TEX_METERS
+        val vSlope = sqrt(hx * hx + ridgeHeight * ridgeHeight) / TEX_METERS
+        val uTri = 2f * hx / TEX_METERS
+        addQuad(tp(-hx, 0f, -hz), tp(-hx, 0f, hz), tp(0f, ridgeHeight, hz), tp(0f, ridgeHeight, -hz), nLeft, 0f, 0f, uLen, vSlope)
+        addQuad(tp(hx, 0f, hz), tp(hx, 0f, -hz), tp(0f, ridgeHeight, -hz), tp(0f, ridgeHeight, hz), nRight, 0f, 0f, uLen, vSlope)
+        addTri(tp(-hx, 0f, hz), tp(hx, 0f, hz), tp(0f, ridgeHeight, hz), tn(V3(0f, 0f, 1f)), 0f, 0f, uTri, 0f, uTri * 0.5f, ridgeHeight / TEX_METERS)
+        addTri(tp(hx, 0f, -hz), tp(-hx, 0f, -hz), tp(0f, ridgeHeight, -hz), tn(V3(0f, 0f, -1f)), 0f, 0f, uTri, 0f, uTri * 0.5f, ridgeHeight / TEX_METERS)
     }
 }
 

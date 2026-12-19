@@ -529,7 +529,7 @@ class PhnomPenhRenderer(
     // Textures
     private var facadeTex = 0
     private var asphaltTex = 0; private var asphaltNormTex = 0; private var grassTex = 0
-    private var foliageTex = 0; private var monumentTex = 0; private var glassFacadeTex = 0; private var cambodianFlagTex = 0; private var buildingPbrTex = 0
+    private var foliageTex = 0; private var monumentTex = 0; private var glassFacadeTex = 0; private var cambodianFlagTex = 0; private var buildingPbrTex = 0; private var landmarkAtlasTex = 0
     private var pbrNormTex = 0; private var pbrSurfTex = 0
 
     // Buffers
@@ -1263,6 +1263,7 @@ class PhnomPenhRenderer(
         grassTex = loadTextureAsset("tex/grass_albedo.png", true)
         foliageTex = loadTextureAsset("tex/foliage_albedo.png", true)
         monumentTex = loadTextureAsset("tex/monument_stone_albedo.png", true)
+        landmarkAtlasTex = loadTextureAsset("tex/landmark_atlas.png", true)
         cambodianFlagTex = loadTextureAsset("tex/cambodian_flag.png", true)
         glassFacadeTex = loadTextureAsset("tex/glass_facade_albedo.png", true)
         buildingPbrTex = loadTextureAsset("tex/pbr_building_atlas.png", true)
@@ -2877,7 +2878,15 @@ class PhnomPenhRenderer(
             if (dist > 1400f) continue
             val lod = lm.lodGroup.selectLOD(dist)
             val model = M4.translate(lm.worldPos) * M4.rotY(lm.yaw)
-            if (monumentTex != 0) {
+            if (landmarkAtlasTex != 0) {
+                // Photo texture atlas (4x4 tiles): Royal Palace gold roof, carved gables, red roof tiles,
+                // Central Market art-deco facade, sandstone relief, glass, stone blocks.
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, landmarkAtlasTex)
+                GLES30.glUniform1i(uPbrAlbedoTex, 3)
+                GLES30.glUniform1f(uPbrAlbedoMode, 4f)
+                GLES30.glUniform1f(uPbrUsePaint, 0f)
+            } else if (monumentTex != 0) {
                 GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, monumentTex)
                 GLES30.glUniform1i(uPbrAlbedoTex, 3)

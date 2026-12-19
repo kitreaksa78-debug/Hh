@@ -22,6 +22,7 @@ An open-world driving and exploration Android app set across a real **OpenStreet
 - `app/src/main/java/com/phnompenh/drive/engine/` — Kotlin port of math, `.ppmap` parser & spatial grids (`MapData.kt`), physics/traffic/pedestrian simulation (`GameSimulation.kt`), `.ppmesh` skeletal character rig (`CharacterRig.kt`), procedural vehicles (`VehicleMeshLibrary.kt`), landmarks (`LandmarkLibrary.kt`), and street props/bridges (`EnvironmentMeshLibrary.kt`).
 - `app/src/main/java/com/phnompenh/drive/gl/` — OpenGL ES 3.0 GLSL shaders (`Shaders.kt`), texture/atlas decoding (`TextureLoader.kt`), chunked world geometry (`WorldGeometryBuilder.kt`), HUD & interactive map (`HudAndMapBuilder.kt`), and frame renderer/touch controller (`PhnomPenhRenderer.kt`).
 - `app/src/main/assets/` — Bundled map (`map.ppmap`), human mesh (`human_real.ppmesh`), audio (`khmer_radio.m4a`), textures (`tex/`), and attribution (`CREDITS.txt`).
+- **Landmark photo textures** — `app/src/main/assets/tex/landmark_atlas.png` (4×4 tile atlas built by `tools/build_landmark_atlas.py` from Wikimedia Commons photos of the Royal Palace, National Museum and Central Market plus CC0 PBR tiles). It textures landmark meshes: golden palace roof tiles, carved gold gables, carved sandstone, red terracotta roof tiles, Central Market art-deco facade, glass curtain walls and ashlar stone, with UVs tiled every 2.4 m by `MeshBuilder` and sampled in PBR albedo mode 4.
 
 ## Building & Testing
 
