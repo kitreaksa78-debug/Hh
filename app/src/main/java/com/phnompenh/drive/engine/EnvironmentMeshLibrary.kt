@@ -24,7 +24,12 @@ object PropKind {
     const val KHMER_STALL = 12
     const val FENCE = 13
     const val CYCLO = 14
-    const val COUNT = 15
+    const val SUGAR_PALM = 15
+    const val FRANGIPANI = 16
+    const val FLAMBOYANT = 17
+    const val BANANA = 18
+    const val BAMBOO = 19
+    const val COUNT = 20
 }
 
 class PropInstance(
@@ -113,6 +118,202 @@ class EnvironmentMeshLibrary {
             grp.lods[l].computeBounds()
         }
         grp.collision = CollisionBox(V3(0f, 3f, 0f), V3(0.32f, 3f, 0.32f))
+    }
+
+    /** Borassus flabellifer (ត្នោត) - Cambodia's national sugar palm: bare ringed trunk with a round fan-leaf crown. */
+    private fun buildSugarPalmLODs(grp: LODGroup) {
+        grp.name = "SugarPalm3D"
+        grp.lodDistances[0] = 75f; grp.lodDistances[1] = 165f; grp.lodDistances[2] = 340f
+        val trunkDark = PbrMat(V3(0.24f, 0.20f, 0.16f), 0.92f, 0f, 0.86f, 0f)
+        val trunkRing = PbrMat(V3(0.32f, 0.27f, 0.21f), 0.92f, 0f, 0.86f, 0f)
+        val frondDark = Materials.foliage(V3(0.12f, 0.29f, 0.11f))
+        val frondLight = Materials.foliage(V3(0.22f, 0.41f, 0.15f))
+        val frondDry = Materials.foliage(V3(0.44f, 0.34f, 0.16f))
+        for (l in 0 until MeshLODLevel.LOD_COUNT) {
+            val mb = MeshBuilder(grp.lods[l])
+            val seg = if (l <= 1) 6 else 4
+            val h = 9.6f
+            mb.setMaterial(trunkDark)
+            mb.addCylinder(V3(), 0.34f, 0.25f, h, seg)
+            if (l <= MeshLODLevel.LOD1) {
+                mb.setMaterial(trunkRing)
+                for (r in 0 until 8) {
+                    val rr = 0.325f - r * 0.0085f
+                    mb.addCylinder(V3(), rr, rr - 0.02f, 0.16f, seg, false, false, M4.translate(0f, 1.1f + r * 1.04f, 0f))
+                }
+            }
+            val fans = when (l) { 0 -> 20; 1 -> 14; 2 -> 9; else -> 6 }
+            for (f in 0 until fans) {
+                val yaw = (f.toFloat() / fans) * TWO_PI_F + (f % 3) * 0.33f
+                val tilt = -0.12f + (f % 5) * 0.52f
+                val len = 2.45f + (f % 3) * 0.28f
+                val mat = when { f % 7 == 6 -> frondDry; f % 2 == 0 -> frondDark; else -> frondLight }
+                mb.setMaterial(mat)
+                val xf = M4.translate(0f, h - 0.15f, 0f) * (M4.rotY(yaw) * M4.rotX(tilt))
+                mb.addBeveledBox(V3(0f, 0.06f, len * 0.50f), V3(1.35f, 0.05f, len * 0.96f), 0.02f, xf)
+                if (l <= MeshLODLevel.LOD1) {
+                    mb.addBeveledBox(V3(-0.86f, 0.03f, len * 0.36f), V3(0.62f, 0.04f, len * 0.64f), 0.015f, xf * M4.rotY(0.55f))
+                    mb.addBeveledBox(V3(0.86f, 0.03f, len * 0.36f), V3(0.62f, 0.04f, len * 0.64f), 0.015f, xf * M4.rotY(-0.55f))
+                }
+            }
+            grp.lods[l].computeBounds()
+        }
+        grp.collision = CollisionBox(V3(0f, 4.8f, 0f), V3(0.40f, 4.8f, 0.40f))
+    }
+
+    /** Frangipani / plumeria (ដើមចំប៉ី): gnarled low tree with white-pink-gold blossoms, common in pagoda grounds. */
+    private fun buildFrangipaniLODs(grp: LODGroup) {
+        grp.name = "Frangipani3D"
+        grp.lodDistances[0] = 48f; grp.lodDistances[1] = 115f; grp.lodDistances[2] = 240f
+        val bark = PbrMat(V3(0.46f, 0.42f, 0.36f), 0.86f, 0f, 0.9f, 0f)
+        val leafA = Materials.foliage(V3(0.15f, 0.39f, 0.13f))
+        val leafB = Materials.foliage(V3(0.22f, 0.48f, 0.16f))
+        val flowerWhite = Materials.foliage(V3(0.98f, 0.96f, 0.90f))
+        val flowerPink = Materials.foliage(V3(0.98f, 0.60f, 0.64f))
+        val flowerGold = Materials.foliage(V3(0.99f, 0.86f, 0.30f))
+        for (l in 0 until MeshLODLevel.LOD_COUNT) {
+            val mb = MeshBuilder(grp.lods[l])
+            mb.setMaterial(bark)
+            mb.addCylinder(V3(), 0.26f, 0.20f, 1.9f, if (l <= 1) 7 else 5)
+            if (l <= MeshLODLevel.LOD1) {
+                for (b in 0 until 4) {
+                    val a = b * 1.5707963f + 0.5f
+                    val rot = M4.translate(0f, 1.7f, 0f) * (M4.rotY(a) * M4.rotZ(-0.75f))
+                    mb.addCylinder(V3(), 0.12f, 0.06f, 1.5f, 5, true, true, rot)
+                }
+            }
+            val sl = when (l) { 0 -> 8; 1 -> 6; else -> 4 }
+            val st = when (l) { 0 -> 6; 1 -> 4; else -> 3 }
+            mb.setMaterial(leafA)
+            mb.addEllipsoid(V3(0f, 3.45f, 0f), V3(2.35f, 0.85f, 2.35f), sl, st)
+            mb.setMaterial(leafB)
+            for (k in 0 until 3) {
+                val a = k * 2.0944f + 0.4f
+                mb.addEllipsoid(V3(cos(a) * 1.25f, 3.15f, sin(a) * 1.25f), V3(1.25f, 0.72f, 1.25f), sl, st)
+            }
+            if (l <= MeshLODLevel.LOD1) {
+                val fl = if (l == 0) 14 else 7
+                for (f in 0 until fl) {
+                    val a = f * 2.39996f
+                    val r = 0.35f + (f % 5) * 0.46f
+                    val dy = 0.85f * sqrt(max(0f, 1f - (r / 2.35f) * (r / 2.35f))) + 0.10f
+                    mb.setMaterial(when (f % 3) { 0 -> flowerWhite; 1 -> flowerPink; else -> flowerGold })
+                    mb.addEllipsoid(V3(cos(a) * r, 3.45f + dy, sin(a) * r), V3(0.30f, 0.17f, 0.30f), 4, 3)
+                }
+            }
+            grp.lods[l].computeBounds()
+        }
+        grp.collision = CollisionBox(V3(0f, 1.8f, 0f), V3(0.30f, 1.8f, 0.30f))
+    }
+
+    /** Delonix regia (ដើមអង្គរក្រោម / flame tree): umbrella canopy covered in red-orange flowers along boulevards. */
+    private fun buildFlamboyantLODs(grp: LODGroup) {
+        grp.name = "FlamboyantTree3D"
+        grp.lodDistances[0] = 72f; grp.lodDistances[1] = 165f; grp.lodDistances[2] = 350f
+        val bark = PbrMat(V3(0.34f, 0.28f, 0.22f), 0.9f, 0f, 0.88f, 0f)
+        val leafA = Materials.foliage(V3(0.13f, 0.35f, 0.12f))
+        val leafB = Materials.foliage(V3(0.20f, 0.44f, 0.15f))
+        val flowerA = Materials.foliage(V3(0.90f, 0.20f, 0.10f))
+        val flowerB = Materials.foliage(V3(0.98f, 0.40f, 0.12f))
+        for (l in 0 until MeshLODLevel.LOD_COUNT) {
+            val mb = MeshBuilder(grp.lods[l])
+            val seg = if (l <= 1) 7 else 5
+            mb.setMaterial(bark)
+            mb.addCylinder(V3(), 0.42f, 0.28f, 3.2f, seg)
+            if (l <= MeshLODLevel.LOD1) {
+                for (b in 0 until 4) {
+                    val a = b * 1.5707963f + 0.35f
+                    val rot = M4.translate(0f, 3.0f, 0f) * (M4.rotY(a) * M4.rotZ(-0.95f))
+                    mb.addCylinder(V3(), 0.20f, 0.09f, 2.6f, 5, true, true, rot)
+                }
+            }
+            val sl = when (l) { 0 -> 9; 1 -> 6; else -> 4 }
+            val st = when (l) { 0 -> 6; 1 -> 4; else -> 3 }
+            mb.setMaterial(leafA)
+            mb.addEllipsoid(V3(0f, 5.1f, 0f), V3(4.3f, 1.35f, 4.3f), sl, st)
+            mb.setMaterial(leafB)
+            for (k in 0 until 4) {
+                val a = k * 1.5707963f + 0.6f
+                mb.addEllipsoid(V3(cos(a) * 2.3f, 4.7f, sin(a) * 2.3f), V3(2.2f, 1.1f, 2.2f), sl, st)
+            }
+            if (l <= MeshLODLevel.LOD1) {
+                val fl = if (l == 0) 22 else 10
+                for (f in 0 until fl) {
+                    val a = f * 2.39996f
+                    val r = 0.5f + (f % 6) * 0.62f
+                    val dy = 1.35f * sqrt(max(0f, 1f - (r / 4.3f) * (r / 4.3f))) + 0.12f
+                    mb.setMaterial(if (f % 2 == 0) flowerA else flowerB)
+                    mb.addEllipsoid(V3(cos(a) * r, 5.1f + dy, sin(a) * r), V3(0.78f, 0.34f, 0.78f), 5, 3)
+                }
+            }
+            grp.lods[l].computeBounds()
+        }
+        grp.collision = CollisionBox(V3(0f, 3f, 0f), V3(0.5f, 3f, 0.5f))
+    }
+
+    /** Banana clump (ដើមចេក): broad paddle leaves grown beside almost every Khmer house and in back yards. */
+    private fun buildBananaLODs(grp: LODGroup) {
+        grp.name = "BananaClump3D"
+        grp.lodDistances[0] = 40f; grp.lodDistances[1] = 95f; grp.lodDistances[2] = 190f
+        val stem = PbrMat(V3(0.36f, 0.42f, 0.20f), 0.82f, 0f, 0.9f, 0f)
+        val leafA = Materials.foliage(V3(0.22f, 0.52f, 0.14f))
+        val leafB = Materials.foliage(V3(0.30f, 0.60f, 0.17f))
+        val leafDry = Materials.foliage(V3(0.52f, 0.44f, 0.16f))
+        for (l in 0 until MeshLODLevel.LOD_COUNT) {
+            val mb = MeshBuilder(grp.lods[l])
+            val stems = if (l <= 1) 3 else 2
+            for (s in 0 until stems) {
+                val sx = (s - (stems - 1) * 0.5f) * 0.75f
+                val sz = if (s % 2 == 0) 0.30f else -0.35f
+                val h = 1.5f + (s % 2) * 0.45f
+                mb.setMaterial(stem)
+                mb.addCylinder(V3(sx, 0f, sz), 0.13f, 0.10f, h, 5)
+                val leaves = when (l) { 0 -> 7; 1 -> 5; 2 -> 4; else -> 3 }
+                for (f in 0 until leaves) {
+                    val yaw = f * (TWO_PI_F / leaves) + s * 0.7f
+                    val tilt = 0.30f + (f % 3) * 0.42f
+                    val len = 1.9f + (f % 2) * 0.25f
+                    mb.setMaterial(if (f % 5 == 4) leafDry else if (f % 2 == 0) leafA else leafB)
+                    val xf = M4.translate(sx, h - 0.1f, sz) * (M4.rotY(yaw) * M4.rotX(tilt))
+                    mb.addBeveledBox(V3(0f, 0.02f, len * 0.5f), V3(0.62f, 0.035f, len), 0.015f, xf)
+                    if (l <= MeshLODLevel.LOD1) mb.addBeveledBox(V3(0f, 0.02f, len * 0.85f), V3(0.42f, 0.03f, len * 0.45f), 0.012f, xf * M4.rotX(0.35f))
+                }
+            }
+            grp.lods[l].computeBounds()
+        }
+        grp.collision = CollisionBox(V3(0f, 1f, 0f), V3(0.6f, 1f, 0.6f))
+    }
+
+    /** Bamboo grove (ឫស្សី): tall clumping culms with feathery leaf sprays, on the city fringe. */
+    private fun buildBambooLODs(grp: LODGroup) {
+        grp.name = "BambooClump3D"
+        grp.lodDistances[0] = 58f; grp.lodDistances[1] = 135f; grp.lodDistances[2] = 270f
+        val culm = PbrMat(V3(0.42f, 0.50f, 0.20f), 0.62f, 0f, 0.9f, 0f)
+        val leafA = Materials.foliage(V3(0.20f, 0.46f, 0.13f))
+        val leafB = Materials.foliage(V3(0.28f, 0.56f, 0.17f))
+        for (l in 0 until MeshLODLevel.LOD_COUNT) {
+            val mb = MeshBuilder(grp.lods[l])
+            val n = when (l) { 0 -> 12; 1 -> 8; 2 -> 5; else -> 3 }
+            val lf = when (l) { 0 -> 5; 1 -> 4; 2 -> 2; else -> 1 }
+            for (c in 0 until n) {
+                val a = c * 2.39996f
+                val r = 0.15f + (c % 4) * 0.26f
+                val bx = cos(a) * r; val bz = sin(a) * r
+                val h = 6.2f + (c % 3) * 1.15f
+                val lean = 0.06f + (c % 4) * 0.045f
+                val xf = M4.translate(bx, 0f, bz) * (M4.rotY(a) * M4.rotZ(lean))
+                mb.setMaterial(culm)
+                mb.addCylinder(V3(), 0.075f, 0.045f, h, 5, false, false, xf)
+                for (k in 0 until lf) {
+                    val t = 0.58f + k * (0.40f / max(1, lf))
+                    mb.setMaterial(if ((c + k) % 2 == 0) leafA else leafB)
+                    val lxf = xf * (M4.translate(0f, h * t, 0f) * (M4.rotY(a + k * 1.7f) * M4.rotX(0.75f)))
+                    mb.addBeveledBox(V3(0f, 0.03f, 0.62f), V3(0.34f, 0.04f, 1.15f), 0.015f, lxf)
+                }
+            }
+            grp.lods[l].computeBounds()
+        }
+        grp.collision = CollisionBox(V3(0f, 3f, 0f), V3(0.8f, 3f, 0.8f))
     }
 
     private fun buildShrubLODs(grp: LODGroup) {
@@ -593,6 +794,11 @@ class EnvironmentMeshLibrary {
         buildKhmerStallLODs(props[PropKind.KHMER_STALL])
         buildCycloLODs(props[PropKind.CYCLO])
         buildFenceLODs(props[PropKind.FENCE])
+        buildSugarPalmLODs(props[PropKind.SUGAR_PALM])
+        buildFrangipaniLODs(props[PropKind.FRANGIPANI])
+        buildFlamboyantLODs(props[PropKind.FLAMBOYANT])
+        buildBananaLODs(props[PropKind.BANANA])
+        buildBambooLODs(props[PropKind.BAMBOO])
         buildAirplaneLODs(airplane)
     }
 
@@ -1200,6 +1406,182 @@ class EnvironmentMeshLibrary {
             }
             a += 3
         }
+    }
+
+    /**
+     * Location-aware Phnom Penh vegetation, placed after populateFromMap()/populateKhmerCyclos().
+     * Species follow the real city: Borassus sugar palms (ត្នោត) on boulevards and the outskirts,
+     * flame trees (ដើមអង្គរក្រោម) and frangipani (ចំប៉ី) around pagodas, parks and the Royal Palace,
+     * banana clumps (ចេក) in residential yards and bamboo groves (ឫស្សី) on the fringe.
+     */
+    fun populateKhmerVegetation(map: MapData, outProps: MutableList<PropInstance>) {
+        var rng = 0x53A2F00DL
+        fun rnd(): Float {
+            rng = (rng * 1664525L + 1013904223L) and 0xFFFFFFFFL
+            return (rng and 0xFFFFL).toFloat() / 65535f
+        }
+        val xz = FloatArray(2)
+        val tmp = FloatArray(2)
+        var added = 0
+        val budget = 3200
+
+        fun place(kind: Int, x: Float, z: Float, scale: Float, r: Float, roadMargin: Float): Boolean {
+            if (added >= budget) return false
+            if (map.inWater(x, z)) return false
+            if (map.onBridge(x, z)) return false
+            if (map.isOnRoad(x, z, r + roadMargin)) return false
+            if (insideAnyBuilding(map, x, z, r + 0.6f, tmp)) return false
+            outProps.add(PropInstance(kind, V3(x, map.terrainY(x, z), z), rnd() * TWO_PI_F, scale))
+            added++
+            return true
+        }
+
+        // 1) Pagoda grounds, Royal Palace / Silver Pagoda, National Museum, parks and stadium greens
+        // lat, lon, outer radius (m), inner clear radius (m), target tree count
+        val zones = floatArrayOf(
+            11.5761f, 104.9232f, 125f, 58f, 55f,   // Wat Phnom hill
+            11.5638f, 104.9301f, 118f, 46f, 70f,   // Royal Palace & Silver Pagoda
+            11.5655f, 104.9293f, 80f, 34f, 34f,    // National Museum
+            11.5596f, 104.9310f, 85f, 30f, 40f,    // Wat Botum
+            11.5679f, 104.9296f, 75f, 28f, 34f,    // Wat Ounalom
+            11.5640f, 104.9203f, 65f, 24f, 26f,    // Wat Koh
+            11.5554f, 104.9267f, 75f, 28f, 34f,    // Wat Langka
+            11.5564f, 104.9282f, 110f, 46f, 60f,   // Independence Monument park
+            11.5566f, 104.9367f, 90f, 20f, 48f,    // Hun Sen Park
+            11.5585f, 104.9120f, 160f, 88f, 80f,   // Olympic Stadium grounds
+            11.5480f, 104.9326f, 80f, 28f, 40f     // Aeon Mall / Koh Pich gardens
+        )
+        var zi = 0
+        while (zi + 4 < zones.size) {
+            map.worldFromLatLon(zones[zi].toDouble(), zones[zi + 1].toDouble(), xz)
+            val rOut = zones[zi + 2]; val rIn = zones[zi + 3]; val want = zones[zi + 4].toInt()
+            val cx = xz[0]; val cz = xz[1]
+            var placed = 0; var tries = 0
+            while (placed < want && tries < want * 18) {
+                tries++
+                val a = rnd() * TWO_PI_F
+                val rr = sqrt(rIn * rIn + rnd() * (rOut * rOut - rIn * rIn))
+                val x = cx + cos(a) * rr; val z = cz + sin(a) * rr
+                val roll = rnd()
+                val kind = when {
+                    roll < 0.24f -> PropKind.SUGAR_PALM
+                    roll < 0.56f -> PropKind.FRANGIPANI
+                    roll < 0.84f -> PropKind.TREE
+                    else -> PropKind.PALM_TREE
+                }
+                val sc = when (kind) {
+                    PropKind.SUGAR_PALM -> 0.88f + rnd() * 0.22f
+                    PropKind.FRANGIPANI -> 0.92f + rnd() * 0.38f
+                    PropKind.TREE -> 1.15f + rnd() * 0.45f
+                    else -> 1.0f + rnd() * 0.25f
+                }
+                val clear = if (kind == PropKind.TREE) 1.5f else 0.9f
+                if (place(kind, x, z, sc, clear, 2.2f)) placed++
+            }
+            zi += 5
+        }
+
+        // 2) Named boulevards: sugar palm pairs and flame trees along the kerb (Norodom, Sihanouk, Monivong, Russian Blvd, ...)
+        val avenueKeys = arrayOf(
+            // English aliases (present when tools/build_osm_map.py builds the map at CI time)
+            "NORODOM", "SIHANOUK", "MONIVONG", "RUSSIAN", "KAMPUCHEA KROM", "MAO TSE",
+            "PASTEUR", "SISOWATH", "SIVUTHA", "CHARLES DE GAULLE", "NEHRU", "CONFEDERATION",
+            "NATIONAL HIGHWAY", "PREAH TRASAPAK", "OKNHA",
+            // Khmer road names (always present in the bundled map.ppmap)
+            "\u1793\u179a\u17c4\u178f\u17d2\u178f\u1798", "\u179f\u17b8\u17a0\u1793\u17bb", "\u1798\u17bb\u1793\u17b8\u179c\u1784\u17d2\u179f",
+            "\u179a\u17bb\u179f\u17d2\u179f\u17ca\u17b8", "\u1780\u1798\u17d2\u1796\u17bb\u1787\u17b6\u1780\u17d2\u179a\u17c4\u1798", "\u1798\u17c9\u17c5\u179f\u17c1\u1791\u17bb\u1784",
+            "\u1794\u17c9\u17b6\u179f\u17d2\u1791\u17b6\u179a", "\u179f\u17ca\u17b8\u179f\u17bb\u179c\u178f\u17d2\u1790\u17b7", "\u179f\u17ca\u17b8\u179c\u17bb\u178f\u17d2\u1790\u17b6",
+            "\u178a\u17ba\u17a0\u17d2\u1782\u17c4\u179b", "\u178e\u17c1\u179a\u17bc", "\u1795\u17d2\u179b\u17bc\u179c\u1787\u17b6\u178f\u17b7"
+        )
+        for (ri in map.roads.indices) {
+            val r = map.roads[ri]
+            if (r.ptCount < 2 || (r.flags and 1) != 0) continue
+            if (r.cls > RoadClass.TERTIARY) continue
+            if (r.nameOff < 0) continue
+            val nm = map.name(r.nameOff).uppercase()
+            if (nm.isEmpty()) continue
+            var isAvenue = false
+            for (k in avenueKeys.indices) if (nm.contains(avenueKeys[k])) { isAvenue = true; break }
+            if (!isAvenue) continue
+            val halfW = map.roadWidth(r.cls) * 0.5f
+            val sideOff = halfW + 3.7f
+            for (pi in 0 until r.ptCount - 1) {
+                val i0 = r.firstPt + pi; val i1 = i0 + 1
+                val ax = map.roadPtsX[i0]; val az = map.roadPtsZ[i0]
+                val bx = map.roadPtsX[i1]; val bz = map.roadPtsZ[i1]
+                val dx = bx - ax; val dz = bz - az
+                val segLen = hypot(dx, dz)
+                if (segLen < 6f) continue
+                val nx = -dz / segLen; val nz = dx / segLen
+                var s = 8f + ((ri + pi) % 3) * 12f
+                while (s < segLen) {
+                    val t = s / segLen
+                    val lx = ax + dx * t + nx * sideOff; val lz = az + dz * t + nz * sideOff
+                    val rx = ax + dx * t - nx * sideOff; val rz = az + dz * t - nz * sideOff
+                    val roll = rnd()
+                    if (roll < 0.50f) {
+                        val sc = 0.92f + rnd() * 0.22f
+                        place(PropKind.SUGAR_PALM, lx, lz, sc, 0.8f, 1.2f)
+                        place(PropKind.SUGAR_PALM, rx, rz, sc * (0.94f + rnd() * 0.1f), 0.8f, 1.2f)
+                    } else if (roll < 0.76f) {
+                        place(PropKind.FLAMBOYANT, lx, lz, 0.82f + rnd() * 0.30f, 1.2f, 1.5f)
+                        place(PropKind.FLAMBOYANT, rx, rz, 0.82f + rnd() * 0.30f, 1.2f, 1.5f)
+                    } else if (roll < 0.90f) {
+                        place(PropKind.PALM_TREE, lx, lz, 0.9f + rnd() * 0.22f, 0.8f, 1.2f)
+                        place(PropKind.PALM_TREE, rx, rz, 0.9f + rnd() * 0.22f, 0.8f, 1.2f)
+                    } else {
+                        place(PropKind.FRANGIPANI, lx, lz, 0.9f + rnd() * 0.28f, 0.9f, 1.2f)
+                        place(PropKind.TREE, rx, rz, 1.05f + rnd() * 0.35f, 1.5f, 1.5f)
+                    }
+                    s += 40f
+                }
+            }
+        }
+
+        // 4) Suburban and rural fringe: sugar palms, bamboo groves and banana gardens
+        for (i in 0 until 2800) {
+            val a = rnd() * TWO_PI_F
+            val rad = 1150f + rnd() * 1550f
+            val x = cos(a) * rad; val z = sin(a) * rad
+            val roll = rnd()
+            when {
+                roll < 0.46f -> place(PropKind.SUGAR_PALM, x, z, 1.0f + rnd() * 0.35f, 0.9f, 2.5f)
+                roll < 0.72f -> place(PropKind.BAMBOO, x, z, 0.9f + rnd() * 0.45f, 1.6f, 1.5f)
+                roll < 0.90f -> place(PropKind.BANANA, x, z, 0.9f + rnd() * 0.4f, 1.0f, 1.0f)
+                else -> place(PropKind.TREE, x, z, 1.1f + rnd() * 0.5f, 1.6f, 2.0f)
+            }
+        }
+
+        // 3) Residential lanes: banana clumps, frangipani and coconut palms in house yards
+        for (ri in map.roads.indices) {
+            val r = map.roads[ri]
+            if (r.ptCount < 2 || (r.flags and 1) != 0) continue
+            if (r.cls < RoadClass.RESIDENTIAL) continue
+            val halfW = map.roadWidth(r.cls) * 0.5f
+            for (pi in 0 until r.ptCount - 1) {
+                val i0 = r.firstPt + pi; val i1 = i0 + 1
+                val ax = map.roadPtsX[i0]; val az = map.roadPtsZ[i0]
+                val bx = map.roadPtsX[i1]; val bz = map.roadPtsZ[i1]
+                val dx = bx - ax; val dz = bz - az
+                val segLen = hypot(dx, dz)
+                if (segLen < 8f) continue
+                val nx = -dz / segLen; val nz = dx / segLen
+                var s = 7f + (ri % 5) * 2.5f
+                while (s < segLen) {
+                    val t = s / segLen
+                    val side = if (((s + ri * 3f).toInt() and 2) == 0) 1f else -1f
+                    val off = halfW + 4.2f + rnd() * 4.5f
+                    val x = ax + dx * t + nx * off * side
+                    val z = az + dz * t + nz * off * side
+                    val roll = rnd()
+                    if (roll < 0.44f) place(PropKind.BANANA, x, z, 0.85f + rnd() * 0.35f, 0.8f, 0.8f)
+                    else if (roll < 0.64f) place(PropKind.FRANGIPANI, x, z, 0.78f + rnd() * 0.30f, 0.9f, 0.9f)
+                    else if (roll < 0.82f) place(PropKind.PALM_TREE, x, z, 0.82f + rnd() * 0.25f, 0.8f, 0.9f)
+                    s += 15f + rnd() * 15f
+                }
+            }
+        }
+
     }
 
     /**

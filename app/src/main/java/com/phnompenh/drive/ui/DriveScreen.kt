@@ -186,6 +186,16 @@ fun DriveScreen(
                 mainHandler.post {
                     isReady = ready
                     errorMessage = err
+                    if (ready && err == null) {
+                        try {
+                            android.widget.Toast.makeText(
+                                context,
+                                "Live view: http://" + com.phnompenh.drive.gl.LiveViewServer.localIpAddress() + ":8099/",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        } catch (_: Throwable) {
+                        }
+                    }
                 }
             },
             onRadioChanged = onRadioChanged,

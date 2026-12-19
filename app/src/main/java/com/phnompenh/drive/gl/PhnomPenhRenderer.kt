@@ -428,6 +428,20 @@ class PhnomPenhRenderer(
     private val hudState = HudState()
     private val upload = DirectUploadScratch()
 
+    // In-app live view HTTP server (GET /, /stream.mjpg, /frame.jpg, /api/status)
+    private val liveView = LiveViewServer(8099) { liveStatusJson() }
+    private var liveCaptureAt = 0L
+    private var liveRgba = ByteArray(0)
+    private var liveFps = 0f
+    private var liveFpsFrame = 0L
+    private var liveFpsNs = 0L
+
+    init {
+        liveView.start()
+    }
+
+    fun liveViewUrl(): String = "http://" + LiveViewServer.localIpAddress() + ":" + liveView.port + "/"
+
     private var width = 1
     private var height = 1
     private var frame = 0L
@@ -1907,6 +1921,39 @@ class PhnomPenhRenderer(
         }
         GLES30.glDisable(GLES30.GL_BLEND)
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+        maybePushLiveFrame()
+    }
+
+    private fun liveStatusJson(): String {
+        val now = System.nanoTime()
+        val dt = (now - liveFpsNs) / 1_000_000_000.0
+        if (liveFpsNs == 0L) {
+            liveFpsFrame = frame; liveFpsNs = now
+        } else if (dt > 0.4) {
+            liveFps = ((frame - liveFpsFrame) / dt).toFloat().coerceIn(0f, 240f)
+            liveFpsFrame = frame; liveFpsNs = now
+        }
+        val g = game
+        return "{\"x\":${g.px},\"y\":${g.py},\"z\":${g.pz},\"heading\":${g.heading}," +
+            "\"speed\":${g.speed},\"onFoot\":${g.onFoot},\"camYaw\":${g.camYaw}," +
+            "\"timeOfDay\":${g.timeOfDay},\"fps\":${liveFps.toInt()},\"frame\":$frame," +
+            "\"width\":$width,\"height\":$height,\"ready\":$ready,\"props\":${propInstances.size}}"
+    }
+
+    /** Streams a downscaled JPEG of the current frame to live-view clients (only while someone is watching). */
+    private fun maybePushLiveFrame() {
+        if (!ready || !liveView.hasClients()) return
+        val now = System.nanoTime()
+        if (now - liveCaptureAt < 280_000_000L) return
+        liveCaptureAt = now
+        val w = width; val h = height
+        if (w < 16 || h < 16) return
+        val need = w * h * 4
+        if (liveRgba.size != need) liveRgba = ByteArray(need)
+        val buf = java.nio.ByteBuffer.wrap(liveRgba)
+        GLES30.glPixelStorei(GLES30.GL_PACK_ALIGNMENT, 1)
+        GLES30.glReadPixels(0, 0, w, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
+        liveView.pushFrame(liveRgba.copyOf(), w, h)
     }
 
     private fun drawActiveRoute3D() {
@@ -2630,6 +2677,7 @@ class PhnomPenhRenderer(
         val bridges = MeshData()
         envLib.populateFromMap(game.map, propInstances, powerLines, bridges)
         envLib.populateKhmerCyclos(game.map, propInstances)
+        envLib.populateKhmerVegetation(game.map, propInstances)
         applyBakedOsmProps(readAssetOrNull("osm_props.json"))
         if (sentVegGrid != null) {
             val beforeProps = propInstances.size
@@ -2638,6 +2686,14 @@ class PhnomPenhRenderer(
                 ::sampleSentinelVeg, ::sampleSentinelBuilt
             )
             Log.i(TAG, "Sentinel-2 auto-placed ${propInstances.size - beforeProps} real vegetation trees/shrubs")
+        }
+        // Keep the prop list bounded for frame time: drop surplus grass tufts and shrubs first, never trees/lamps/stalls.
+        if (propInstances.size > 65_000) {
+            val it = propInstances.iterator()
+            while (it.hasNext() && propInstances.size > 65_000) {
+                val k = it.next().kind
+                if (k == PropKind.GRASS_TUFT || k == PropKind.SHRUB) it.remove()
+            }
         }
         envLib.buildPowerLinesFromProps(propInstances, powerLines, game.map)
         uploadGpuMesh(powerLines, powerLinesGpu)
@@ -2666,8 +2722,11 @@ class PhnomPenhRenderer(
         }
         for (p in propInstances) {
             when (p.kind) {
-                PropKind.TREE, PropKind.PALM_TREE -> {
+                PropKind.TREE, PropKind.PALM_TREE, PropKind.SUGAR_PALM, PropKind.FLAMBOYANT -> {
                     game.staticObstacles.add(com.phnompenh.drive.engine.StaticObstacle(p.pos.x, p.pos.z, 0.45f * p.scale, 8f, false))
+                }
+                PropKind.FRANGIPANI, PropKind.BANANA, PropKind.BAMBOO -> {
+                    game.staticObstacles.add(com.phnompenh.drive.engine.StaticObstacle(p.pos.x, p.pos.z, 0.42f * p.scale, 3f, false))
                 }
                 PropKind.STREET_LAMP -> {
                     game.staticObstacles.add(com.phnompenh.drive.engine.StaticObstacle(p.pos.x, p.pos.z, 0.28f, 6f, false))
@@ -2954,6 +3013,8 @@ class PhnomPenhRenderer(
             val dist = sqrt(dist2)
             val windAmp = when (p.kind) {
                 PropKind.TREE, PropKind.PALM_TREE -> if (dist2 < 120f * 120f) 0.075f else 0f
+                PropKind.SUGAR_PALM, PropKind.FLAMBOYANT, PropKind.BAMBOO -> if (dist2 < 120f * 120f) 0.055f else 0f
+                PropKind.FRANGIPANI, PropKind.BANANA -> if (dist2 < 80f * 80f) 0.05f else 0f
                 PropKind.SHRUB, PropKind.GRASS_TUFT -> if (dist2 < 75f * 75f) 0.045f else 0f
                 else -> 0f
             }
