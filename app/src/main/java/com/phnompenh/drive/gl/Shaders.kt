@@ -113,15 +113,25 @@ void main() {
   } else {
     vec4 t = texture(uTex, vUV);
     if (t.a < uAlphaTest) discard;
-    vec3 wallCol = mix(t.rgb * vTint, vTint * 0.94 + vec3(0.06), 0.22);
-    vec3 glassCol = mix(vec3(0.03, 0.06, 0.11), t.rgb * mix(vec3(1.0), vTint, 0.12), 0.36);
-    winMask = t.a;
-    float frameEdge = smoothstep(0.14, 0.24, winMask) * (1.0 - smoothstep(0.28, 0.42, winMask));
-    c = mix(wallCol, glassCol, smoothstep(0.24, 0.74, winMask));
-    c = mix(c, mix(vec3(0.92, 0.94, 0.97), vTint * 1.10, 0.25), frameEdge * 0.72);
+    if (vUV.y > 0.5) {
+      // Photo facade bay (bottom atlas row): the tile already shows wall, frames, glazing and doors.
+      // Alpha marks the glass so it still gets sky reflection and night window glow.
+      vec3 photoCol = t.rgb * vTint * 1.0;
+      vec3 photoGlass = mix(photoCol, vec3(0.05, 0.09, 0.14), 0.30);
+      c = mix(photoCol, photoGlass, smoothstep(0.30, 0.80, t.a) * 0.65);
+      winMask = t.a * 0.62;
+    } else {
+      vec3 wallCol = mix(t.rgb * vTint, vTint * 0.94 + vec3(0.06), 0.22);
+      vec3 glassCol = mix(vec3(0.03, 0.06, 0.11), t.rgb * mix(vec3(1.0), vTint, 0.12), 0.36);
+      winMask = t.a;
+      float frameEdge = smoothstep(0.14, 0.24, winMask) * (1.0 - smoothstep(0.28, 0.42, winMask));
+      c = mix(wallCol, glassCol, smoothstep(0.24, 0.74, winMask));
+      c = mix(c, mix(vec3(0.92, 0.94, 0.97), vTint * 1.10, 0.25), frameEdge * 0.72);
+    }
   }
 
   if (!isRoadSurface && vUV.x >= 0.0) {
+    if (vUV.y <= 0.5) {
     vec2 detailCoord = (abs(N.y) > 0.60) ? vWorld.xz * 0.28 : vec2(vWorld.x + vWorld.z, vWorld.y) * 0.30;
     vec3 surf = texture(uSurfTex, detailCoord + vUV * 1.8).rgb;
     vec3 macroSurf = texture(uSurfTex, vWorld.xz * 0.042 + vec2(vWorld.y * 0.06)).rgb;
@@ -174,6 +184,7 @@ void main() {
       c = mix(c, trimCol, slabBand * 0.72 * wallOnly);
       c = mix(c, trimCol, pilaster * 0.48 * wallOnly);
       c *= mix(1.0, underLedgeAO, wallOnly) * (1.0 - pilasterShadow * 0.10 * wallOnly);
+    }
     }
   }
 

@@ -87,3 +87,11 @@ Map data (c) OpenStreetMap contributors, ODbL 1.0.
     tiles 0 and 4: crops of tex/pbr_building_atlas.png (AmbientCG, CC0, see above)
     tile 8: tex/glass_facade_albedo.png (CC0, see above)
     changes: cropped, resized to 256 px, lightly sharpened, packed into one 1024x1024 PNG
+
+[11] building facade atlas (tex/facade_atlas.pptex, built by tools/build_facade_atlas.py)
+    4096x1024 atlas, 8x2 tiles of 512 px, generated procedurally by this project's own script
+    (numpy + Pillow): concrete, trim, gold, stone, glass, metal, clay roof tile, corrugated zinc
+    (tile 8..15) and eight Phnom Penh facade bays (0..7: shophouse, open shopfront, blue glass
+    curtain wall, colonial heritage, modern townhouse, red brick, teal glass curtain wall,
+    closed roller-shutter shopfront). No third-party photos are used; the artwork is released
+    under CC0 1.0 (public domain).

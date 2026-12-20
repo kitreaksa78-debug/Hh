@@ -1422,41 +1422,42 @@ internal object WorldGeometryBuilder {
             val isCommercialMid = height > 18f && !isHighRise
             val isIndustrial = b.kind == BuildingKind.INDUSTRIAL
             val archStyle = ((bh ushr 3) % 6L).toInt()
+            // Photo facade tiles (indices 0..7 in the atlas):
+            // 0 Khmer shophouse bay, 1 open shopfront, 2 blue glass curtain wall, 3 heritage colonial bay,
+            // 4 modern townhouse bay, 5 red brick bay, 6 teal glass curtain wall, 7 closed roller-shutter shopfront.
             val tile = when {
-                b.wallMat == "glass" -> if (isHighRise || (bh and 1L) == 0L) 2 else 6
-                isTemple -> 5
-                isIndustrial -> 7
-                isHighRise -> when (((bh ushr 2) % 3L).toInt()) {
-                    0 -> 6
-                    1 -> 2
-                    else -> 1
+                isHighRise -> if ((bh2 and 1L) == 0L) 2 else 6
+                b.wallMat == "glass" -> if ((bh and 1L) == 0L) 2 else 6
+                isTemple -> 0
+                isIndustrial -> 4
+                isCommercialMid -> when (((bh ushr 2) % 4L).toInt()) {
+                    0 -> 0
+                    1 -> 4
+                    2 -> 3
+                    else -> 2
                 }
-                isCommercialMid -> when (((bh ushr 2) % 5L).toInt()) {
-                    0 -> 1 // Balcony apartment facade
-                    1 -> 4 // Shuttered heritage/urban facade
-                    2 -> 0 // Phnom Penh shophouse grilled windows
-                    3 -> 2 // Office glass grid
-                    else -> 6
-                }
-                isGovHeritage || inHeritageZone -> when (((bh ushr 4) % 3L).toInt()) {
-                    0 -> 4
+                isGovHeritage -> 3
+                inHeritageZone -> when (archStyle) {
+                    0, 3 -> 3
                     1 -> 0
-                    else -> 1
+                    else -> 4
                 }
                 else -> when (archStyle) {
-                    0 -> 0 // Classic Phnom Penh shophouse grilled windows + AC unit
-                    1 -> 1 // Modern townhouse / apartment balcony
-                    2 -> 4 // French-Khmer shuttered villa / house
-                    3 -> 3 // Commercial shuttered window
+                    0 -> 0
+                    1 -> 4
+                    2 -> 0
+                    3 -> 5
                     4 -> if ((bh2 and 1L) == 0L) 0 else 4
-                    else -> if ((bh and 1L) == 0L) 1 else 0
+                    else -> if ((bh and 1L) == 0L) 5 else 0
                 }
             }
             val altUpperTile = when (tile) {
-                0 -> if ((bh2 and 1L) == 0L) 1 else 4
-                1 -> if ((bh2 and 1L) == 0L) 2 else 0
-                4 -> if ((bh2 and 1L) == 0L) 0 else 1
+                0 -> if ((bh2 and 1L) == 0L) 4 else 3
+                3 -> if ((bh2 and 1L) == 0L) 0 else 3
+                4 -> if ((bh2 and 1L) == 0L) 0 else 4
+                5 -> if ((bh2 and 1L) == 0L) 0 else 5
                 2 -> 6
+                6 -> 2
                 else -> tile
             }
 
@@ -1467,6 +1468,14 @@ internal object WorldGeometryBuilder {
                 (isNamedHouse || (!isShop && b.kind != BuildingKind.APARTMENT && b.kind != BuildingKind.HOTEL && height <= 10.5f && footprintArea in 48f..340f && ((bh ushr 5) % 3L) != 0L))
             val isShophouse = !isTemple && !isHighRise && !isIndustrial && !isVilla && !isGovHeritage &&
                 (b.kind == BuildingKind.APARTMENT || b.kind == BuildingKind.HOTEL || isShop || (height in 6.5f..22f && footprintArea in 36f..420f))
+            // Street-level facade: open shopfront or closed roller shutter on shop/commercial fronts.
+            val groundTile = when {
+                isHighRise || isTemple || isGovHeritage || isVilla -> tile
+                isIndustrial || b.kind == BuildingKind.MARKET -> 7
+                isShop || b.kind == BuildingKind.SHOP || b.kind == BuildingKind.APARTMENT || b.kind == BuildingKind.HOTEL ->
+                    if (((bh2 ushr 2) and 1L) == 0L) 1 else 7
+                else -> tile
+            }
             var isConvexPoly = n in 3..6
             if (isConvexPoly) {
                 var sign = 0
@@ -1591,6 +1600,21 @@ internal object WorldGeometryBuilder {
             }
             val goldCol = V3(1.0f, 0.84f, 0.28f)
 
+            // Photo facades keep their own photo colours; the building paint colour only adds a gentle cast.
+            fun facadeCast(c: V3): V3 {
+                if (tile == 2 || tile == 6) return V3(1f, 1f, 1f)
+                val lum = 0.299f * c.x + 0.587f * c.y + 0.114f * c.z
+                if (lum < 0.05f) return V3(1f, 1f, 1f)
+                val k = 0.22f
+                return V3(
+                    clampf(1f + (c.x / lum - 1f) * k, 0.82f, 1.22f),
+                    clampf(1f + (c.y / lum - 1f) * k, 0.82f, 1.22f),
+                    clampf(1f + (c.z / lum - 1f) * k, 0.82f, 1.22f)
+                )
+            }
+            val facadeTintCol = facadeCast(finalWallCol)
+            val facadeTintGround = facadeCast(finalGroundWallCol)
+
             fun faceC(
                 wx0: Float, wz0: Float, wx1: Float, wz1: Float, y0: Float, y1: Float,
                 nx: Float, nz: Float, off: Float, t: Int, lt: Float, col: V3, flipU: Boolean = false
@@ -1607,10 +1631,12 @@ internal object WorldGeometryBuilder {
             }
 
             fun face(wx0: Float, wz0: Float, wx1: Float, wz1: Float, y0: Float, y1: Float, nx: Float, nz: Float, off: Float, t: Int, lt: Float, useGroundCol: Boolean = false, flipU: Boolean = false) {
-                val col = when (t) {
-                    kTrim -> trimCol
-                    kGold -> goldCol
-                    kRoofFlat, kRoofTile, kRoofZinc -> finalRoofCol
+                val col = when {
+                    t == kTrim -> trimCol
+                    t == kGold -> goldCol
+                    t == kRoofFlat || t == kRoofTile || t == kRoofZinc -> finalRoofCol
+                    // Photo facade tiles (0..7) carry their own colours: only a mild paint-colour cast is applied.
+                    t < 8 -> if (useGroundCol) facadeTintGround else facadeTintCol
                     else -> if (useGroundCol) finalGroundWallCol else finalWallCol
                 }
                 faceC(wx0, wz0, wx1, wz1, y0, y1, nx, nz, off, t, lt, col, flipU)
@@ -1781,12 +1807,7 @@ internal object WorldGeometryBuilder {
                     val t1 = (sg + 1).toFloat() / segs
                     val sx0 = wx0 + (wx1 - wx0) * t0; val sz0 = wz0 + (wz1 - wz0) * t0
                     val sx1 = wx0 + (wx1 - wx0) * t1; val sz1 = wz0 + (wz1 - wz0) * t1
-                    val isCornerSolid = segs >= 3 && when (pierMode) {
-                        1 -> (sg == 0 || sg == segs - 1)
-                        2 -> (sg % 3 == 1)
-                        3 -> (sg % 2 == 1 && !isHighRise)
-                        else -> false
-                    }
+                    val isCornerSolid = false
                     val flipBayU = mirrorAltBay && ((sg and 1) == 1)
 
                     // Vertical architectural mullions / pilasters between bays
@@ -1795,7 +1816,7 @@ internal object WorldGeometryBuilder {
                         val pilOut = if (isHighRise) 0.11f else 0.08f
                         val px0 = sx0 - ex * pilHalf; val pz0 = sz0 - ez * pilHalf
                         val px1 = sx0 + ex * pilHalf; val pz1 = sz0 + ez * pilHalf
-                        val pilCol = if (isHighRise) trimCol else groundWallCol
+                        val pilCol = trimCol
                         wallBox3D(px0, pz0, px1, pz1, ex, ez, nx, nz, 0f, pilOut, 0f, height, kConcrete, light * 0.94f, pilCol)
                     }
 
@@ -1838,24 +1859,15 @@ internal object WorldGeometryBuilder {
                             else -> fh * sillFrac
                         }
                         val winHi = y1 - max(0.24f, fh * headFrac)
-                        if (winLo - y0 > 0.08f) {
-                            face(sx0, sz0, sx1, sz1, y0, winLo, nx, nz, 0f, kConcrete, light * 0.92f, useGroundCol = isGround)
+                        // Photo facade: one bay tile covers the whole storey (wall, windows, doors).
+                        val faceTile = when {
+                            isGround -> groundTile
+                            topFloorBand && f == floors - 1 && !isTemple -> altUpperTile
+                            (f and 1) == 1 && ((bh2 ushr 2) and 1L) != 0L && !isTemple -> altUpperTile
+                            else -> tile
                         }
+                        face(sx0, sz0, sx1, sz1, y0, y1, nx, nz, 0f, faceTile, light, useGroundCol = isGround, flipU = flipBayU)
                         if (winHi - winLo > 0.25f) {
-                            val faceTile = when {
-                                isCornerSolid && !isGround -> kConcrete
-                                isGround && (isShop || isCommercialMid || isHighRise) ->
-                                    if (isHighRise || isCommercialMid || (bh and 1L) == 0L) kGlass else 3
-                                topFloorBand && f == floors - 1 && !isTemple -> altUpperTile
-                                (f and 1) == 1 && ((bh2 ushr 2) and 1L) != 0L && !isTemple -> altUpperTile
-                                else -> tile
-                            }
-                            val recess = when {
-                                isCornerSolid && !isGround -> 0f
-                                hasBalcony -> -0.24f
-                                else -> winRecess
-                            }
-                            face(sx0, sz0, sx1, sz1, winLo, winHi, nx, nz, recess, faceTile, light, useGroundCol = isGround, flipU = flipBayU)
                             // Realistic 3D window sill + upper lintel hood on houses & shophouses
                             if (!hasBalcony && !isCornerSolid && !isHighRise && !isTemple && bayLen >= 2.0f) {
                                 val sillH = 0.09f
@@ -1875,14 +1887,10 @@ internal object WorldGeometryBuilder {
                                 wallBox3D(dx0 - ex * 0.18f, dz0 - ez * 0.18f, dx1 + ex * 0.18f, dz1 + ez * 0.18f, ex, ez, nx, nz, 0f, 0.58f, 0f, 0.34f, kConcrete, light * 0.88f, stepCol)
                                 slopedAwning3D(dx0 - ex * 0.28f, dz0 - ez * 0.28f, dx1 + ex * 0.28f, dz1 + ez * 0.28f, nx, nz, 0.85f, 2.75f, 2.42f, light, roofCol)
                             }
-                        } else {
-                            face(sx0, sz0, sx1, sz1, winLo, y1, nx, nz, 0f, kConcrete, light * 0.92f, useGroundCol = isGround)
                         }
                         val bandOut = if (isHighRise && f < 2) 0.16f else trimOut
-                        face(sx0, sz0, sx1, sz1, winHi, y1, nx, nz, bandOut, kTrim, light * 0.90f)
                         ledge(sx0, sz0, sx1, sz1, y1, nx, nz, bandOut, kTrim, lightTop)
                         ledge(sx0, sz0, sx1, sz1, winHi, nx, nz, bandOut, kTrim, lightDown)
-
                         // 3D Balcony (យ៉ាប) with floor slab & parapet/railing
                         if (hasBalcony) {
                             val bDepth = 0.68f + hFrac(bh2, 14) * 0.24f
