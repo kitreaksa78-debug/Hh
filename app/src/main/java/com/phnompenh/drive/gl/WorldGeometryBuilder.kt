@@ -1267,24 +1267,25 @@ internal object WorldGeometryBuilder {
             val col = t and 7
             uvTmp[0] = col * 0.125f + 0.0016f
             uvTmp[2] = (col + 1) * 0.125f - 0.0016f
-            if (t < 8) {
-                // Bottom-to-top match for upright wall tiles stored top-down in facade_atlas
-                uvTmp[1] = 0.9984f
-                uvTmp[3] = 0.5016f
+            if (t < 16) {
+                // Facade rows (t 0..7 = bottom row, t 8..15 = middle row) stored top-down in facade_atlas.
+                val row = 2 - (t shr 3)
+                uvTmp[1] = (row + 1) * 0.3333333f - 0.0016f
+                uvTmp[3] = row * 0.3333333f + 0.0016f
             } else {
-                uvTmp[1] = 0.4984f
+                uvTmp[1] = 0.3333333f - 0.0016f
                 uvTmp[3] = 0.0016f
             }
         }
 
-        val kConcrete = 8
-        val kTrim = 9
-        val kGold = 10
-        val kRoofFlat = 11
-        val kGlass = 12
-        val kMetal = 13
-        val kRoofTile = 14
-        val kRoofZinc = 15
+        val kConcrete = 16
+        val kTrim = 17
+        val kGold = 18
+        val kRoofFlat = 19
+        val kGlass = 20
+        val kMetal = 21
+        val kRoofTile = 22
+        val kRoofZinc = 23
 
         map.grid.forEachInCell(cx, cz) { index ->
             if (glbFitTmp != null && computeGlbBuildingFit(map, index, px, pz, glbFitTmp)) {
@@ -1422,52 +1423,65 @@ internal object WorldGeometryBuilder {
             val isCommercialMid = height > 18f && !isHighRise
             val isIndustrial = b.kind == BuildingKind.INDUSTRIAL
             val archStyle = ((bh ushr 3) % 6L).toInt()
-            // Photo facade tiles (indices 0..7 in the atlas):
-            // 0 Khmer shophouse bay, 1 open shopfront, 2 blue glass curtain wall, 3 heritage colonial bay,
-            // 4 modern townhouse bay, 5 red brick bay, 6 teal glass curtain wall, 7 closed roller-shutter shopfront.
-            val tile = when {
-                isHighRise -> if ((bh2 and 1L) == 0L) 2 else 6
-                b.wallMat == "glass" -> if ((bh and 1L) == 0L) 2 else 6
-                isTemple -> 0
-                isIndustrial -> 4
-                isCommercialMid -> when (((bh ushr 2) % 4L).toInt()) {
-                    0 -> 0
-                    1 -> 4
-                    2 -> 3
-                    else -> 2
-                }
-                isGovHeritage -> 3
-                inHeritageZone -> when (archStyle) {
-                    0, 3 -> 3
-                    1 -> 0
-                    else -> 4
-                }
-                else -> when (archStyle) {
-                    0 -> 0
-                    1 -> 4
-                    2 -> 0
-                    3 -> 5
-                    4 -> if ((bh2 and 1L) == 0L) 0 else 4
-                    else -> if ((bh and 1L) == 0L) 5 else 0
-                }
-            }
-            val altUpperTile = when (tile) {
-                0 -> if ((bh2 and 1L) == 0L) 4 else 3
-                3 -> if ((bh2 and 1L) == 0L) 0 else 3
-                4 -> if ((bh2 and 1L) == 0L) 0 else 4
-                5 -> if ((bh2 and 1L) == 0L) 0 else 5
-                2 -> 6
-                6 -> 2
-                else -> tile
-            }
-
-            val shadeBase = blockTint(index)
             val isShop = b.kind == BuildingKind.SHOP || b.kind == BuildingKind.MARKET ||
                 (!isTemple && !isNamedHouse && !isHighRise && !isIndustrial && footprintArea in 50f..260f && height in 5.8f..15.5f && ((bh ushr 2) and 1L) == 0L)
             val isVilla = !isTemple && !isHighRise && !isCommercialMid && !isIndustrial &&
                 (isNamedHouse || (!isShop && b.kind != BuildingKind.APARTMENT && b.kind != BuildingKind.HOTEL && height <= 10.5f && footprintArea in 48f..340f && ((bh ushr 5) % 3L) != 0L))
             val isShophouse = !isTemple && !isHighRise && !isIndustrial && !isVilla && !isGovHeritage &&
                 (b.kind == BuildingKind.APARTMENT || b.kind == BuildingKind.HOTEL || isShop || (height in 6.5f..22f && footprintArea in 36f..420f))
+            // Photo facade tiles (indices 0..15 in the atlas):
+            // 0 Khmer shophouse bay, 1 open shopfront, 2 blue glass curtain wall, 3 heritage colonial bay,
+            // 4 modern townhouse bay, 5 red brick bay, 6 teal glass curtain wall, 7 closed roller-shutter shopfront,
+            // 8 Khmer wooden stilt house, 9 Khmer villa (blue shutters), 10 modern tube house, 11 terracotta villa,
+            // 12 ochre heritage shophouse, 13 green wooden house, 14 grey concrete townhouse, 15 blue shophouse.
+            val villaTiles = intArrayOf(9, 11, 13, 12, 8, 15, 10, 14)
+            val shopTiles = intArrayOf(0, 12, 15, 10, 14, 4, 3, 5)
+            val houseTiles = intArrayOf(8, 9, 11, 13, 14, 10, 15, 12)
+            val hSel = ((bh ushr 11) % 8L).toInt()
+            val tile = when {
+                isHighRise -> if ((bh2 and 1L) == 0L) 2 else 6
+                b.wallMat == "glass" -> if ((bh and 1L) == 0L) 2 else 6
+                isTemple -> 0
+                isIndustrial -> 14
+                isCommercialMid -> when (((bh ushr 2) % 6L).toInt()) {
+                    0 -> 0
+                    1 -> 4
+                    2 -> 3
+                    3 -> 10
+                    4 -> 14
+                    else -> 2
+                }
+                isGovHeritage -> 3
+                inHeritageZone -> when (archStyle) {
+                    0, 3 -> 3
+                    1 -> 12
+                    2 -> 9
+                    4 -> 0
+                    else -> 4
+                }
+                isVilla -> villaTiles[hSel]
+                isShop || isShophouse -> shopTiles[hSel]
+                else -> houseTiles[hSel]
+            }
+            val altUpperTile = when (tile) {
+                0 -> if ((bh2 and 1L) == 0L) 4 else 3
+                3 -> if ((bh2 and 1L) == 0L) 12 else 3
+                4 -> if ((bh2 and 1L) == 0L) 14 else 4
+                5 -> if ((bh2 and 1L) == 0L) 11 else 5
+                2 -> 6
+                6 -> 2
+                8 -> 13
+                13 -> 8
+                9 -> 11
+                11 -> 9
+                10 -> 14
+                14 -> 10
+                12 -> 9
+                15 -> 12
+                else -> tile
+            }
+
+            val shadeBase = blockTint(index)
             // Street-level facade: open shopfront or closed roller shutter on shop/commercial fronts.
             val groundTile = when {
                 isHighRise || isTemple || isGovHeritage || isVilla -> tile
@@ -1635,8 +1649,8 @@ internal object WorldGeometryBuilder {
                     t == kTrim -> trimCol
                     t == kGold -> goldCol
                     t == kRoofFlat || t == kRoofTile || t == kRoofZinc -> finalRoofCol
-                    // Photo facade tiles (0..7) carry their own colours: only a mild paint-colour cast is applied.
-                    t < 8 -> if (useGroundCol) facadeTintGround else facadeTintCol
+                    // Photo facade tiles (0..15) carry their own colours: only a mild paint-colour cast is applied.
+                    t < 16 -> if (useGroundCol) facadeTintGround else facadeTintCol
                     else -> if (useGroundCol) finalGroundWallCol else finalWallCol
                 }
                 faceC(wx0, wz0, wx1, wz1, y0, y1, nx, nz, off, t, lt, col, flipU)

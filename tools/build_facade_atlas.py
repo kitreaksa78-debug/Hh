@@ -636,16 +636,238 @@ def facade_closed_shutter():
     return t.img()
 
 
+# ---------------------------------------------------------------- Khmer house facades (8..15)
+
+def _planks(t, base, seed, plank_h=30):
+    """Horizontal timber plank wall (Khmer wooden house)."""
+    b = np.array(base, np.float32)
+    n = noise(6, seed, 3) - 0.5
+    t.rgb[:, :] = np.clip(b[None, None, :] * (1.0 + n[:, :, None] * 0.28), 0, 1)
+    for y in range(0, S, plank_h):
+        t.rgb[y:y + 3, :, :] *= 0.62
+        t.rgb[y + 3:y + 5, :, :] *= 1.07
+    rng = np.random.default_rng(seed + 5)
+    for x in range(0, S, 96):
+        j = x + int(rng.integers(0, 16))
+        t.rgb[:, j:j + 2, :] *= 0.72
+
+
+def facade_wood_house():
+    """F8: Khmer wooden stilt house bay, teak planks, carved frieze, louvred shutters."""
+    t = Tile()
+    _planks(t, (0.52, 0.34, 0.19), 1001, 30)
+    t.rect(0, 0, S, 14, (0.35, 0.22, 0.12))
+    t.rect(0, S - 16, S, S, (0.33, 0.21, 0.12))
+    t.bevel_rect(0, 20, S, 62, (0.40, 0.25, 0.14), hi=1.10, lo=0.78, t=2)
+    for x in range(22, S - 24, 42):
+        t.bevel_rect(x, 33, x + 24, 50, (0.82, 0.66, 0.32), hi=1.12, lo=0.80, t=1)
+    for x0, x1 in ((0, 18), (S - 18, S)):
+        t.bevel_rect(x0, 14, x1, S - 16, (0.86, 0.84, 0.78), hi=1.05, lo=0.82, t=2)
+    for i, cx in enumerate((132, 380)):
+        x0, x1, y0, y1 = cx - 86, cx + 86, 110, 340
+        t.shadow(x0 - 6, y0 - 6, x1 + 8, y1 + 12, 0.34, 5)
+        t.frame(x0, y0, x1, y1, (0.80, 0.78, 0.72), t=14)
+        if i == 0:
+            t.glass(x0 + 14, y0 + 14, x1 - 14, y1 - 14, (0.42, 0.55, 0.62), (0.12, 0.18, 0.22), seed=1011, alpha=225)
+            t.curtain(x0 + 14, y0 + 14, x1 - 14, y0 + 86, base=(0.86, 0.82, 0.72), folds=5)
+            t.bevel_rect(cx - 5, y0 + 14, cx + 5, y1 - 14, (0.78, 0.76, 0.70), t=1)
+        else:
+            t.louver(x0 + 14, y0 + 14, cx - 3, y1 - 14, (0.62, 0.40, 0.20), slat=12, gap=4, alpha=0)
+            t.louver(cx + 3, y0 + 14, x1 - 14, y1 - 14, (0.60, 0.38, 0.19), slat=12, gap=4, alpha=0)
+            t.bevel_rect(cx - 4, y0 + 16, cx + 4, y1 - 16, (0.46, 0.28, 0.14), t=1)
+        t.bevel_rect(x0 - 10, y1, x1 + 10, y1 + 16, (0.86, 0.84, 0.78), hi=1.06, lo=0.82, t=2)
+        t.grime(x0, y1 + 16, x1, min(S, y1 + 90), amount=0.26, seed=1012 + i, down=True)
+    t.grime(0, 66, S, 220, amount=0.18, seed=1015, down=True)
+    return t.img()
+
+
+def facade_khmer_villa():
+    """F9: Khmer villa bay, warm cream render, white pilasters, blue louvred shutters."""
+    t = Tile()
+    t.stucco((0.93, 0.88, 0.75), 1101, grain=0.03, blotch=0.04, streak=0.04)
+    for x0, x1 in ((0, 26), (S - 26, S)):
+        t.rect_noise(x0, 0, x1, S, (0.94, 0.93, 0.88), 1102 + x0, 0.03)
+    t.shadow(26, 0, 36, S, 0.20, 5)
+    t.shadow(S - 36, 0, S - 26, S, 0.20, 5)
+    t.bevel_rect(0, 0, S, 30, (0.95, 0.94, 0.89), hi=1.05, lo=0.84, t=2)
+    t.shadow(0, 30, S, 50, 0.30, 5)
+    t.bevel_rect(0, 470, S, S, (0.82, 0.80, 0.74), hi=1.04, lo=0.84, t=2)
+    t.shadow(0, 452, S, 470, 0.22, 4)
+    for cx in (140, 372):
+        x0, x1, y0, y1 = cx - 82, cx + 82, 86, 356
+        t.shadow(x0 - 8, y0 - 8, x1 + 8, y1 + 12, 0.32, 5)
+        t.frame(x0, y0, x1, y1, (0.94, 0.93, 0.88), t=16)
+        t.bevel_rect(cx - 16, y0 - 14, cx + 16, y0 + 8, (0.95, 0.94, 0.89), t=2)
+        t.louver(x0 + 16, y0 + 16, cx - 3, y1 - 16, (0.22, 0.33, 0.52), slat=13, gap=4, alpha=0)
+        t.louver(cx + 3, y0 + 16, x1 - 16, y1 - 16, (0.21, 0.31, 0.50), slat=13, gap=4, alpha=0)
+        t.bevel_rect(cx - 4, y0 + 16, cx + 4, y1 - 16, (0.16, 0.24, 0.40), t=1)
+        t.bevel_rect(x0 - 10, y1 - 2, x1 + 10, y1 + 18, (0.95, 0.94, 0.90), hi=1.06, lo=0.82, t=2)
+        t.grime(x0, y1 + 20, x1, min(S, y1 + 100), amount=0.22, seed=1110 + cx, down=True)
+    t.grime(0, 40, S, 240, amount=0.14, seed=1115, down=True)
+    return t.img()
+
+
+def facade_tube_house():
+    """F10: Khmer tube house (ផ្ទះល្វែង), grey render, sliding glass balcony door."""
+    t = Tile()
+    t.stucco((0.84, 0.85, 0.84), 1201, grain=0.02, blotch=0.03, streak=0.03)
+    t.rect_noise(0, 0, S, 20, (0.28, 0.30, 0.32), 1202, 0.04)
+    t.rect_noise(0, 484, S, S, (0.40, 0.41, 0.42), 1203, 0.04)
+    x0, y0, x1, y1 = 36, 56, 328, 420
+    t.shadow(x0 - 6, y0 - 6, x1 + 8, y1 + 10, 0.30, 5)
+    t.frame(x0, y0, x1, y1, (0.20, 0.22, 0.25), t=14, hi=1.22, lo=0.72)
+    t.glass(x0 + 14, y0 + 14, x0 + 140, y1 - 14, (0.40, 0.56, 0.70), (0.12, 0.22, 0.32), seed=1204, alpha=240)
+    t.curtain(x0 + 14, y0 + 14, x0 + 140, y1 - 14, base=(0.82, 0.80, 0.74), folds=5)
+    t.glass(x0 + 148, y0 + 14, x1 - 14, y1 - 14, (0.36, 0.52, 0.68), (0.11, 0.20, 0.30), seed=1205, alpha=240)
+    t.bevel_rect(x0 + 140, y0 + 12, x0 + 148, y1 - 12, (0.20, 0.22, 0.25), t=1)
+    t.rect_noise(x0, 330, x1, 338, (0.20, 0.22, 0.25), 1206, 0.04)
+    for bx in range(x0 + 8, x1 - 4, 18):
+        t.rect(bx, 338, bx + 3, 420, (0.24, 0.26, 0.29))
+    t.rect_noise(x0, 416, x1, 424, (0.22, 0.24, 0.27), 1207, 0.04)
+    sx0, sx1 = 372, 478
+    t.shadow(sx0 - 6, y0 - 6, sx1 + 6, y1 + 10, 0.28, 5)
+    t.frame(sx0, y0, sx1, y1, (0.20, 0.22, 0.25), t=12, hi=1.22, lo=0.72)
+    t.glass(sx0 + 12, y0 + 12, sx1 - 12, y1 - 12, (0.40, 0.56, 0.70), (0.14, 0.24, 0.34), seed=1208, alpha=240)
+    t.bevel_rect(x0 - 8, y1 + 2, x1 + 8, y1 + 18, (0.70, 0.70, 0.68), hi=1.05, lo=0.82, t=2)
+    t.bevel_rect(sx0 - 6, y1 + 2, sx1 + 6, y1 + 16, (0.70, 0.70, 0.68), hi=1.05, lo=0.82, t=2)
+    t.shadow(sx0, y1 + 24, sx1, y1 + 80, 0.24, 5)
+    t.bevel_rect(sx0 + 6, y1 + 30, sx1 - 6, y1 + 78, (0.84, 0.85, 0.85), hi=1.06, lo=0.80, t=2)
+    for yy in range(y1 + 38, y1 + 70, 6):
+        t.rgb[yy:yy + 2, sx0 + 12:sx1 - 12, :] *= 0.62
+    return t.img()
+
+
+def facade_terracotta_villa():
+    """F11: Khmer terracotta-orange villa bay with cream cornice and dark wood frames."""
+    t = Tile()
+    t.stucco((0.88, 0.55, 0.34), 1301, grain=0.035, blotch=0.05, streak=0.05)
+    t.bevel_rect(0, 0, S, 30, (0.95, 0.93, 0.87), hi=1.05, lo=0.84, t=2)
+    t.shadow(0, 30, S, 46, 0.28, 5)
+    t.bevel_rect(0, 246, S, 262, (0.94, 0.92, 0.86), hi=1.04, lo=0.86, t=2)
+    t.bevel_rect(0, 478, S, S, (0.80, 0.76, 0.68), hi=1.04, lo=0.84, t=2)
+    for cx in (132, 380):
+        x0, x1, y0, y1 = cx - 80, cx + 80, 92, 338
+        t.shadow(x0 - 8, y0 - 8, x1 + 8, y1 + 12, 0.32, 5)
+        t.frame(x0, y0, x1, y1, (0.24, 0.16, 0.11), t=14, hi=1.20, lo=0.74)
+        t.glass(x0 + 14, y0 + 14, x1 - 14, y1 - 14, (0.44, 0.56, 0.64), (0.13, 0.19, 0.24), seed=1310 + cx, alpha=230)
+        t.curtain(x0 + 14, y0 + 14, x1 - 14, y0 + 88, base=(0.86, 0.80, 0.70), folds=5)
+        t.bevel_rect(cx - 5, y0 + 14, cx + 5, y1 - 14, (0.24, 0.16, 0.11), t=1)
+        t.bevel_rect(x0 - 10, y1 - 2, x1 + 10, y1 + 16, (0.95, 0.93, 0.88), hi=1.06, lo=0.82, t=2)
+        t.grime(x0, y1 + 18, x1, min(S, y1 + 90), amount=0.24, seed=1315 + cx, down=True)
+    t.bevel_rect(238, 62, 274, 108, (0.94, 0.92, 0.86), hi=1.06, lo=0.82, t=2)
+    t.rect(246, 72, 266, 98, (0.18, 0.26, 0.40))
+    return t.img()
+
+
+def facade_ochre_shophouse():
+    """F12: Ochre heritage shophouse bay with three tall green louvred windows."""
+    t = Tile()
+    t.stucco((0.88, 0.68, 0.28), 1401, grain=0.035, blotch=0.05, streak=0.06)
+    for x0, x1 in ((0, 18), (S - 18, S)):
+        t.rect_noise(x0, 0, x1, S, (0.94, 0.92, 0.86), 1402 + x0, 0.03)
+    t.bevel_rect(0, 0, S, 26, (0.94, 0.92, 0.86), hi=1.05, lo=0.82, t=2)
+    t.shadow(0, 26, S, 44, 0.30, 5)
+    t.bevel_rect(0, 480, S, S, (0.86, 0.84, 0.76), hi=1.04, lo=0.84, t=2)
+    t.shadow(0, 462, S, 480, 0.20, 4)
+    for cx in (96, 256, 416):
+        x0, x1, y0, y1 = cx - 62, cx + 62, 84, 372
+        t.shadow(x0 - 7, y0 - 7, x1 + 7, y1 + 10, 0.32, 5)
+        t.frame(x0, y0, x1, y1, (0.93, 0.91, 0.85), t=14)
+        t.louver(x0 + 14, y0 + 14, cx - 3, y1 - 14, (0.20, 0.40, 0.28), slat=13, gap=4, alpha=0)
+        t.louver(cx + 3, y0 + 14, x1 - 14, y1 - 14, (0.19, 0.38, 0.27), slat=13, gap=4, alpha=0)
+        t.bevel_rect(cx - 4, y0 + 14, cx + 4, y1 - 14, (0.15, 0.30, 0.22), t=1)
+        t.bevel_rect(x0 - 8, y1 - 2, x1 + 8, y1 + 14, (0.94, 0.92, 0.86), hi=1.06, lo=0.82, t=2)
+        t.grime(x0, y1 + 16, x1, min(S, y1 + 80), amount=0.24, seed=1420 + cx, down=True)
+    return t.img()
+
+
+def facade_green_wood_house():
+    """F13: Sage-green painted Khmer wooden house with white trim and glass windows."""
+    t = Tile()
+    _planks(t, (0.36, 0.54, 0.42), 1501, 32)
+    t.rect(0, 0, S, 14, (0.20, 0.32, 0.25))
+    t.rect(0, S - 16, S, S, (0.18, 0.28, 0.22))
+    t.bevel_rect(0, 22, S, 60, (0.88, 0.88, 0.82), hi=1.05, lo=0.82, t=2)
+    for x0, x1 in ((0, 20), (S - 20, S)):
+        t.bevel_rect(x0, 14, x1, S - 16, (0.90, 0.90, 0.85), hi=1.05, lo=0.84, t=2)
+    for cx in (140, 372):
+        x0, x1, y0, y1 = cx - 82, cx + 82, 108, 330
+        t.shadow(x0 - 7, y0 - 7, x1 + 7, y1 + 12, 0.32, 5)
+        t.frame(x0, y0, x1, y1, (0.90, 0.90, 0.85), t=15)
+        t.glass(x0 + 15, y0 + 15, x1 - 15, y1 - 15, (0.44, 0.56, 0.62), (0.12, 0.18, 0.22), seed=1510 + cx, alpha=225)
+        t.bevel_rect(cx - 5, y0 + 15, cx + 5, y1 - 15, (0.88, 0.88, 0.82), t=1)
+        t.bevel_rect(x0 - 10, y1, x1 + 10, y1 + 16, (0.92, 0.92, 0.86), hi=1.06, lo=0.82, t=2)
+        t.grime(x0, y1 + 18, x1, min(S, y1 + 80), amount=0.22, seed=1515 + cx, down=True)
+    return t.img()
+
+
+def facade_concrete_townhouse():
+    """F14: Phnom Penh grey concrete townhouse, raw cement render, dark aluminium glazing."""
+    t = Tile()
+    t.stucco((0.69, 0.70, 0.69), 1601, grain=0.045, blotch=0.06, streak=0.07)
+    for y in (200, 400):
+        t.rgb[y:y + 2, :, :] *= 0.82
+        t.rgb[y + 2:y + 4, :, :] *= 1.03
+    t.rect_noise(0, 0, S, 16, (0.55, 0.56, 0.56), 1602, 0.05)
+    t.rect_noise(0, 474, S, S, (0.48, 0.49, 0.49), 1603, 0.05)
+    x0, y0, x1, y1 = 62, 84, 378, 340
+    t.shadow(x0 - 6, y0 - 6, x1 + 8, y1 + 10, 0.30, 5)
+    t.frame(x0, y0, x1, y1, (0.20, 0.22, 0.24), t=14, hi=1.22, lo=0.72)
+    t.glass(x0 + 14, y0 + 14, x0 + 150, y1 - 14, (0.42, 0.56, 0.68), (0.13, 0.22, 0.30), seed=1604, alpha=240)
+    t.glass(x0 + 158, y0 + 14, x1 - 14, y1 - 14, (0.38, 0.52, 0.64), (0.12, 0.20, 0.28), seed=1605, alpha=240)
+    t.bevel_rect(x0 + 150, y0 + 12, x0 + 158, y1 - 12, (0.20, 0.22, 0.24), t=1)
+    sx0, sx1 = 420, 490
+    t.shadow(sx0 - 6, y0 - 6, sx1 + 6, y1 + 10, 0.28, 5)
+    t.frame(sx0, y0, sx1, y1, (0.20, 0.22, 0.24), t=12, hi=1.22, lo=0.72)
+    t.glass(sx0 + 12, y0 + 12, sx1 - 12, y1 - 12, (0.38, 0.52, 0.64), (0.12, 0.20, 0.28), seed=1606, alpha=240)
+    t.bevel_rect(x0 - 8, y1 + 2, x1 + 8, y1 + 18, (0.58, 0.58, 0.57), hi=1.05, lo=0.82, t=2)
+    t.bevel_rect(sx0 - 6, y1 + 2, sx1 + 6, y1 + 16, (0.58, 0.58, 0.57), hi=1.05, lo=0.82, t=2)
+    t.grime(x0, y1 + 18, x1, min(S, y1 + 110), amount=0.26, seed=1607, down=True)
+    return t.img()
+
+
+def facade_blue_shophouse():
+    """F15: Light-blue Khmer shophouse bay with white trim, louvred shutters and fascia."""
+    t = Tile()
+    t.stucco((0.56, 0.72, 0.84), 1701, grain=0.035, blotch=0.045, streak=0.05)
+    t.bevel_rect(0, 0, S, 34, (0.94, 0.94, 0.90), hi=1.05, lo=0.84, t=2)
+    t.shadow(0, 34, S, 50, 0.28, 5)
+    t.bevel_rect(0, 474, S, S, (0.82, 0.82, 0.78), hi=1.04, lo=0.84, t=2)
+    for x0, x1 in ((0, 18), (S - 18, S)):
+        t.rect_noise(x0, 0, x1, S, (0.93, 0.93, 0.89), 1702 + x0, 0.03)
+    for cx in (136, 376):
+        x0, x1, y0, y1 = cx - 84, cx + 84, 96, 340
+        t.shadow(x0 - 7, y0 - 7, x1 + 7, y1 + 12, 0.32, 5)
+        t.frame(x0, y0, x1, y1, (0.94, 0.94, 0.90), t=14)
+        t.louver(x0 + 14, y0 + 14, cx - 3, y1 - 14, (0.44, 0.28, 0.15), slat=12, gap=4, alpha=0)
+        t.louver(cx + 3, y0 + 14, x1 - 14, y1 - 14, (0.42, 0.26, 0.14), slat=12, gap=4, alpha=0)
+        t.bevel_rect(cx - 4, y0 + 14, cx + 4, y1 - 14, (0.34, 0.21, 0.12), t=1)
+        t.bevel_rect(x0 - 10, y1 - 2, x1 + 10, y1 + 16, (0.95, 0.95, 0.91), hi=1.06, lo=0.82, t=2)
+        t.grime(x0, y1 + 18, x1, min(S, y1 + 90), amount=0.24, seed=1710 + cx, down=True)
+    t.rect_noise(70, 384, 442, 450, (0.14, 0.34, 0.58), 1720, 0.05)
+    t.rect(70, 384, 442, 390, (0.90, 0.74, 0.30))
+    t.rect(70, 444, 442, 450, (0.90, 0.74, 0.30))
+    t.rect(120, 404, 200, 418, (0.92, 0.90, 0.82))
+    t.rect(230, 400, 300, 422, (0.92, 0.90, 0.82))
+    t.rect(330, 404, 392, 418, (0.92, 0.90, 0.82))
+    return t.img()
+
+
 def build(out_path):
     mats = [mat_concrete(), mat_trim(), mat_gold(), mat_stone(), mat_glass(), mat_metal(), mat_rooftile(), mat_zinc()]
     facades = [facade_shophouse(), facade_shopfront(), facade_blue_glass(), facade_heritage(),
-               facade_modern(), facade_brick(), facade_teal_glass(), facade_closed_shutter()]
-    W, H = 8 * S, 2 * S
+               facade_modern(), facade_brick(), facade_teal_glass(), facade_closed_shutter(),
+               facade_wood_house(), facade_khmer_villa(), facade_tube_house(), facade_terracotta_villa(),
+               facade_ochre_shophouse(), facade_green_wood_house(), facade_concrete_townhouse(), facade_blue_shophouse()]
+    # 3 rows: row 0 (top) materials 16..23, row 1 facades 8..15, row 2 (bottom) facades 0..7
+    W, H = 8 * S, 3 * S
     atlas = np.zeros((H, W, 4), np.uint8)
     for i, tile in enumerate(mats):
         atlas[0:S, i * S:(i + 1) * S, :] = tile
-    for i, tile in enumerate(facades):
+    for i, tile in enumerate(facades[8:16]):
         atlas[S:2 * S, i * S:(i + 1) * S, :] = tile
+    for i, tile in enumerate(facades[0:8]):
+        atlas[2 * S:3 * S, i * S:(i + 1) * S, :] = tile
     with open(out_path, "wb") as f:
         f.write(b"PPTX0001")
         f.write(int(W).to_bytes(2, "little"))
@@ -664,6 +886,6 @@ if __name__ == "__main__":
     prev.save("/tmp/facade_atlas_preview.png")
     # per-tile previews
     os.makedirs("/tmp/facade_tiles", exist_ok=True)
-    for t in range(16):
+    for t in range(24):
         r, c = divmod(t, 8)
         Image.fromarray(at[r * S:(r + 1) * S, c * S:(c + 1) * S, :3]).save(f"/tmp/facade_tiles/t{t}.png")

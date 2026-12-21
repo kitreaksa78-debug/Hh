@@ -1161,14 +1161,40 @@ class EnvironmentMeshLibrary {
             if (seg.elevated) {
                 brBuilder.setMaterial(Materials.concrete(V3(0.52f, 0.53f, 0.54f)))
                 brBuilder.addBox(V3(0f, -0.275f, 0f), V3(seg.halfW * 2.10f, 0.55f, len3d + 0.4f), rot)
+                // Asphalt road deck, lane lines and concrete parapet on top of the bridge box girder
+                val roadW = min(seg.halfW * 2f - 0.42f, seg.halfW * 1.86f)
+                brBuilder.setMaterial(Materials.asphalt())
+                brBuilder.addBox(V3(0f, 0.012f, 0f), V3(roadW, 0.024f, len3d + 0.25f), rot)
+                val paintWhite = PbrMat(V3(0.93f, 0.93f, 0.90f), 0.72f, 0f, 0.94f, 0f)
+                val paintYellow = PbrMat(V3(0.92f, 0.74f, 0.16f), 0.72f, 0f, 0.94f, 0f)
+                brBuilder.setMaterial(paintWhite)
+                val edgeX = roadW * 0.5f - 0.30f
+                brBuilder.addBox(V3(-edgeX, 0.030f, 0f), V3(0.12f, 0.008f, len3d), rot)
+                brBuilder.addBox(V3(edgeX, 0.030f, 0f), V3(0.12f, 0.008f, len3d), rot)
+                if (roadW >= 7.0f) {
+                    val laneX = roadW * 0.25f
+                    var dz = -len3d * 0.5f + 1.0f
+                    while (dz + 3.4f < len3d * 0.5f) {
+                        brBuilder.addBox(V3(-laneX, 0.030f, dz + 1.7f), V3(0.12f, 0.008f, 3.4f), rot)
+                        brBuilder.addBox(V3(laneX, 0.030f, dz + 1.7f), V3(0.12f, 0.008f, 3.4f), rot)
+                        dz += 9.0f
+                    }
+                }
+                brBuilder.setMaterial(paintYellow)
+                brBuilder.addBox(V3(-0.20f, 0.030f, 0f), V3(0.10f, 0.008f, len3d), rot)
+                brBuilder.addBox(V3(0.20f, 0.030f, 0f), V3(0.10f, 0.008f, len3d), rot)
+                // Low concrete parapet under the steel rail
+                brBuilder.setMaterial(Materials.concrete(V3(0.60f, 0.60f, 0.58f)))
+                brBuilder.addBox(V3(-seg.halfW, 0.20f, 0f), V3(0.24f, 0.40f, len3d), rot)
+                brBuilder.addBox(V3(seg.halfW, 0.20f, 0f), V3(0.24f, 0.40f, len3d), rot)
                 if (seg.ya > 1.2f && (bi % 2 == 0)) {
                     brBuilder.setMaterial(Materials.concrete(V3(0.58f, 0.58f, 0.56f)))
                     brBuilder.addCylinder(V3(seg.ax, 0f, seg.az), 0.75f, 0.65f, seg.ya - 0.1f, 8)
                 }
             }
             brBuilder.setMaterial(Materials.steel())
-            brBuilder.addBox(V3(-seg.halfW, 0.42f, 0f), V3(0.18f, 0.80f, len3d), rot)
-            brBuilder.addBox(V3(seg.halfW, 0.42f, 0f), V3(0.18f, 0.80f, len3d), rot)
+            brBuilder.addBox(V3(-seg.halfW, 0.48f, 0f), V3(0.18f, 0.80f, len3d), rot)
+            brBuilder.addBox(V3(seg.halfW, 0.48f, 0f), V3(0.18f, 0.80f, len3d), rot)
         }
 
         // Landscaped royal palms, leafy trees, and park benches circling Independence Monument plaza (r = 30m..40m)

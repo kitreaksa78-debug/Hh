@@ -113,8 +113,8 @@ void main() {
   } else {
     vec4 t = texture(uTex, vUV);
     if (t.a < uAlphaTest) discard;
-    if (vUV.y > 0.5) {
-      // Photo facade bay (bottom atlas row): the tile already shows wall, frames, glazing and doors.
+    if (vUV.y > 0.3333) {
+      // Photo facade bay (middle & bottom atlas rows): the tile already shows wall, frames, glazing and doors.
       // Alpha marks the glass so it still gets sky reflection and night window glow.
       vec3 photoCol = t.rgb * vTint * 1.0;
       vec3 photoGlass = mix(photoCol, vec3(0.05, 0.09, 0.14), 0.30);
@@ -131,7 +131,7 @@ void main() {
   }
 
   if (!isRoadSurface && vUV.x >= 0.0) {
-    if (vUV.y <= 0.5) {
+    if (vUV.y <= 0.3333) {
     vec2 detailCoord = (abs(N.y) > 0.60) ? vWorld.xz * 0.28 : vec2(vWorld.x + vWorld.z, vWorld.y) * 0.30;
     vec3 surf = texture(uSurfTex, detailCoord + vUV * 1.8).rgb;
     vec3 macroSurf = texture(uSurfTex, vWorld.xz * 0.042 + vec2(vWorld.y * 0.06)).rgb;
