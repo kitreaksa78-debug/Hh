@@ -1312,7 +1312,7 @@ fun removeLandmarkOverlappingBuildings(game: Game, map: MapData): Int {
 
     if (removed > 0) {
         map.buildings = kept
-        map.grid.build(map.buildings, map.buildPtsX, map.buildPtsZ, 50f)
+        map.grid.build(map.buildings, map.buildPtsX, map.buildPtsZ, 32f)
     }
     return removed
 }

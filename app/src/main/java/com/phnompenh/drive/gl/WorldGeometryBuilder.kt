@@ -1507,15 +1507,23 @@ internal object WorldGeometryBuilder {
                     }
                 }
             }
+            // House-scale buildings use one of the 5,200 catalogue models with real 3D shape fields.
+            val geoHouse = !isHighRise && !isTemple && !isGovHeritage && !isIndustrial && !isCommercialMid &&
+                height in 3.0f..14.0f && footprintArea <= 700f
+            val hmRoofForm = if (geoHouse && isConvexPoly) houseModel.roofForm else -1
             val osmFlatRoof = b.roofShape == "flat"
             val osmPitchedRoof = b.roofShape in listOf("gabled", "hipped", "pyramidal", "dome", "skillion", "mansard")
-            val hasPitchedRoof = !isTemple && !osmFlatRoof && isConvexPoly && (
-                osmPitchedRoof || (
-                    !isHighRise && height <= 13.5f &&
-                    (isVilla || isGovHeritage || isIndustrial || b.kind == BuildingKind.MARKET ||
-                        (footprintArea < 360f && (bh % 5L != 0L)))
+            val hasPitchedRoof = if (hmRoofForm >= 0) {
+                hmRoofForm != 3 && hmRoofForm != 8
+            } else {
+                !isTemple && !osmFlatRoof && isConvexPoly && (
+                    osmPitchedRoof || (
+                        !isHighRise && height <= 13.5f &&
+                        (isVilla || isGovHeritage || isIndustrial || b.kind == BuildingKind.MARKET ||
+                            (footprintArea < 360f && (bh % 5L != 0L)))
+                    )
                 )
-            )
+            }
 
             val wallCol: V3
             val groundWallCol: V3
@@ -1780,19 +1788,38 @@ internal object WorldGeometryBuilder {
             val doorH = min(2.65f, max(2.15f, fh - 0.24f))
             val wallThick = 0.35f
             val ceilY = min(fh - 0.10f, 3.25f)
-            val feat = houseModel.featureMask
-            // Front edge for optional 3D house porch / veranda (longest ground-floor wall facing a street)
+            val hmWallForm = if (geoHouse) houseModel.wallForm else 0
+            val hmBalcony = if (geoHouse) houseModel.balconyStyle else 0
+            val hmCanopy = if (geoHouse) houseModel.canopyStyle else 0
+            val hmOrnament = if (geoHouse) houseModel.ornament else 0
+            val hasGoldEave = (hmOrnament and 4) != 0
+            val hasQuoins = (hmOrnament and 1) != 0
+            val hasFinials = (hmOrnament and 2) != 0
+            // Front edge (longest wall) for entrance canopy / bay windows
             var frontEdgeK = -1
             var frontEdgeLen = 0f
-            if (!isHighRise && !isTemple && !isGovHeritage && !isShop && !isIndustrial &&
-                height >= 3.2f && footprintArea >= 36f && (feat and 1) != 0 && (index % 4 == 0)
-            ) {
+            if (geoHouse && (hmCanopy > 0 || hmWallForm == 3) && height >= 3.2f && footprintArea >= 36f) {
                 for (kk in 0 until n) {
                     val k2 = (kk + 1) % n
                     val el = hypot(px.data[k2] - px.data[kk], pz.data[k2] - pz.data[kk])
                     if (el > frontEdgeLen) { frontEdgeLen = el; frontEdgeK = kk }
                 }
                 if (frontEdgeLen < 3.8f) frontEdgeK = -1
+            }
+            var perimeter = 0f
+            for (kk in 0 until n) {
+                val k2 = (kk + 1) % n
+                perimeter += hypot(px.data[k2] - px.data[kk], pz.data[k2] - pz.data[kk])
+            }
+            if (perimeter < 1f) perimeter = 1f
+            // Bay budget keeps giant footprints and dense cells compact.
+            val maxBays = when {
+                isHighRise -> 42
+                isTemple -> 44
+                footprintArea > 1200f || perimeter > 240f -> 14
+                footprintArea > 600f || perimeter > 140f -> 24
+                footprintArea > 300f -> 42
+                else -> 72
             }
 
             for (k in 0 until n) {
@@ -1811,7 +1838,8 @@ internal object WorldGeometryBuilder {
                 }
                 val ndl = max(0f, nx * SUN_DIR.x + nz * SUN_DIR.z)
                 val light = (0.64f + 0.36f * ndl) * shadeBase
-                val segs = clampf(ceil(len / bayTarget), 1f, 10f).toInt()
+                val segBudget = max(1, (maxBays * len / perimeter).toInt())
+                val segs = min(clampf(ceil(len / bayTarget), 1f, 10f).toInt(), segBudget)
                 val awningCol = when (houseModel.awningStyle) {
                     0 -> tintJitter(V3(0.84f, 0.22f, 0.18f), bh2, 0.05f, 0.10f) // Khmer crimson
                     1 -> tintJitter(V3(0.16f, 0.44f, 0.78f), bh2, 0.05f, 0.10f) // Cobalt blue
@@ -1827,28 +1855,71 @@ internal object WorldGeometryBuilder {
                 val awningY1 = awningY0 + 0.24f + hFrac(bh2, 52) * 0.16f
                 val awningOut = 0.95f + hFrac(bh2, 56) * 0.65f
 
-                // 3D model feature: timber porch / veranda with posts and sloped canopy on houses
-                if (k == frontEdgeK) {
+                // 3D model shape: entrance canopy / porch (flat, gable porch, or Khmer portico)
+                if (k == frontEdgeK && hmCanopy > 0) {
                     val porchHalf = min(1.55f, frontEdgeLen * 0.28f)
                     val midX = (wx0 + wx1) * 0.5f; val midZ = (wz0 + wz1) * 0.5f
                     val pA_X = midX - ex * porchHalf; val pA_Z = midZ - ez * porchHalf
                     val pB_X = midX + ex * porchHalf; val pB_Z = midZ + ez * porchHalf
                     val pDepth = 1.05f + hFrac(bh2, 44) * 0.35f
-                    val postH = min(2.35f, max(1.7f, fh - 0.25f))
-                    val postCol = if ((feat and 4) != 0) V3(0.42f, 0.26f, 0.14f) else trimCol
+                    val postH = min(2.45f, max(1.7f, fh - 0.25f))
+                    val postCol = if (hmCanopy == 3) trimCol else V3(0.42f, 0.26f, 0.14f)
                     val deckCol = V3(0.72f, 0.70f, 0.66f)
-                    wallBox3D(pA_X, pA_Z, pB_X, pB_Z, ex, ez, nx, nz, 0f, pDepth, 0f, 0.16f, kConcrete, light * 0.90f, deckCol)
+                    val postW = if (hmCanopy == 3) 0.11f else 0.07f
                     val postDX = nx * (pDepth - 0.16f); val postDZ = nz * (pDepth - 0.16f)
-                    wallBox3D(pA_X + postDX - ex * 0.07f, pA_Z + postDZ - ez * 0.07f, pA_X + postDX + ex * 0.07f, pA_Z + postDZ + ez * 0.07f, ex, ez, nx, nz, 0f, 0.15f, 0.16f, postH, kConcrete, light * 0.90f, postCol)
-                    wallBox3D(pB_X + postDX - ex * 0.07f, pB_Z + postDZ - ez * 0.07f, pB_X + postDX + ex * 0.07f, pB_Z + postDZ + ez * 0.07f, ex, ez, nx, nz, 0f, 0.15f, 0.16f, postH, kConcrete, light * 0.90f, postCol)
-                    val canopyCol = if ((feat and 4) != 0) awningCol else roofCol
-                    slopedAwning3D(pA_X - ex * 0.16f, pA_Z - ez * 0.16f, pB_X + ex * 0.16f, pB_Z + ez * 0.16f, nx, nz, pDepth + 0.20f, postH + 0.26f, postH - 0.02f, light, canopyCol)
+                    wallBox3D(pA_X, pA_Z, pB_X, pB_Z, ex, ez, nx, nz, 0f, pDepth, 0f, 0.16f, kConcrete, light * 0.90f, deckCol)
+                    wallBox3D(pA_X + postDX - ex * postW, pA_Z + postDZ - ez * postW, pA_X + postDX + ex * postW, pA_Z + postDZ + ez * postW, ex, ez, nx, nz, 0f, 0.15f, 0.16f, postH, kConcrete, light * 0.90f, postCol)
+                    wallBox3D(pB_X + postDX - ex * postW, pB_Z + postDZ - ez * postW, pB_X + postDX + ex * postW, pB_Z + postDZ + ez * postW, ex, ez, nx, nz, 0f, 0.15f, 0.16f, postH, kConcrete, light * 0.90f, postCol)
+                    when (hmCanopy) {
+                        1 -> {
+                            wallBox3D(pA_X - ex * 0.18f, pA_Z - ez * 0.18f, pB_X + ex * 0.18f, pB_Z + ez * 0.18f, ex, ez, nx, nz, 0f, pDepth + 0.18f, postH, postH + 0.18f, kTrim, lightTop, trimCol)
+                        }
+                        2 -> {
+                            slopedAwning3D(pA_X - ex * 0.16f, pA_Z - ez * 0.16f, pB_X + ex * 0.16f, pB_Z + ez * 0.16f, nx, nz, pDepth + 0.20f, postH + 0.30f, postH + 0.02f, light, roofCol)
+                        }
+                        else -> {
+                            // Khmer portico: stepped canopy, gold edge trim and cap finial
+                            wallBox3D(pA_X - ex * 0.22f, pA_Z - ez * 0.22f, pB_X + ex * 0.22f, pB_Z + ez * 0.22f, ex, ez, nx, nz, 0f, pDepth + 0.30f, postH, postH + 0.20f, kTrim, lightTop, trimCol)
+                            wallBox3D(pA_X - ex * 0.10f, pA_Z - ez * 0.10f, pB_X + ex * 0.10f, pB_Z + ez * 0.10f, ex, ez, nx, nz, 0f, pDepth + 0.14f, postH + 0.20f, postH + 0.42f, kTrim, lightTop, trimCol)
+                            wallBox3D(pA_X - ex * 0.22f, pA_Z - ez * 0.22f, pB_X + ex * 0.22f, pB_Z + ez * 0.22f, ex, ez, nx, nz, pDepth + 0.24f, pDepth + 0.34f, postH - 0.02f, postH + 0.03f, kTrim, lightTop, goldCol)
+                            val fx0 = midX + nx * (pDepth + 0.14f); val fz0 = midZ + nz * (pDepth + 0.14f)
+                            wallBox3D(fx0 - ex * 0.09f, fz0 - ez * 0.09f, fx0 + ex * 0.09f, fz0 + ez * 0.09f, ex, ez, nx, nz, 0f, 0.16f, postH + 0.42f, postH + 0.80f, kTrim, lightTop, goldCol)
+                        }
+                    }
                 }
-                // 3D model feature: vertical corner quoins / pilasters on houses
-                if ((feat and 4) != 0 && !isHighRise && !isTemple && !isGovHeritage && !isIndustrial && height >= 3.0f && (index % 4 == 1)) {
+                // 3D model shape: vertical corner quoins on houses
+                if (hasQuoins && hmWallForm != 2 && height >= 3.0f) {
                     val qTop = max(0.8f, height - 0.26f)
                     wallBox3D(wx0 - ex * 0.02f, wz0 - ez * 0.02f, wx0 + ex * 0.22f, wz0 + ez * 0.22f, ex, ez, nx, nz, 0f, 0.06f, 0.34f, qTop, kTrim, light * 0.94f, trimCol)
                     wallBox3D(wx1 - ex * 0.22f, wz1 - ez * 0.22f, wx1 + ex * 0.02f, wz1 + ez * 0.02f, ex, ez, nx, nz, 0f, 0.06f, 0.34f, qTop, kTrim, light * 0.94f, trimCol)
+                }
+
+                // 3D model wall shape features
+                if (hmWallForm == 1) {
+                    // Raised plinth + projecting cornice crown
+                    wallBox3D(wx0, wz0, wx1, wz1, ex, ez, nx, nz, 0f, 0.08f, 0f, 0.44f, kConcrete, light * 0.88f, groundWallCol)
+                    wallBox3D(wx0, wz0, wx1, wz1, ex, ez, nx, nz, 0f, 0.16f, height - 0.22f, height + 0.02f, kTrim, lightTop, trimCol)
+                } else if (hmWallForm == 4) {
+                    // Horizontal floor belt courses along every storey line
+                    for (bf in 1 until floors) {
+                        val by = bf * fh
+                        wallBox3D(wx0, wz0, wx1, wz1, ex, ez, nx, nz, 0f, 0.16f, by - 0.09f, by + 0.09f, kTrim, light * 0.95f, trimCol)
+                    }
+                } else if (hmWallForm == 3 && k == frontEdgeK) {
+                    // Projecting bay windows on the upper floors of the front wall
+                    val bw = min(1.9f, max(1.1f, frontEdgeLen * 0.30f))
+                    val bmX = (wx0 + wx1) * 0.5f; val bmZ = (wz0 + wz1) * 0.5f
+                    val bx0 = bmX - ex * bw * 0.5f; val bz0 = bmZ - ez * bw * 0.5f
+                    val bx1 = bmX + ex * bw * 0.5f; val bz1 = bmZ + ez * bw * 0.5f
+                    for (bf in 1 until floors) {
+                        val by0 = bf * fh + 0.55f
+                        val by1 = (bf + 1) * fh - 0.35f
+                        if (by1 - by0 > 0.6f) {
+                            wallBox3D(bx0, bz0, bx1, bz1, ex, ez, nx, nz, 0f, 0.52f, by0, by1, kConcrete, light * 0.94f, trimCol)
+                            faceC(bx0 + ex * 0.20f, bz0 + ez * 0.20f, bx1 - ex * 0.20f, bz1 - ez * 0.20f, by0 + 0.16f, by1 - 0.12f, nx, nz, 0.52f, kGlass, light * 0.98f, V3(0.62f, 0.78f, 0.90f))
+                            wallBox3D(bx0, bz0, bx1, bz1, ex, ez, nx, nz, 0f, 0.60f, by0 - 0.07f, by0, kTrim, lightTop, trimCol)
+                        }
+                    }
                 }
 
                 val bayLen = len / segs
@@ -1915,8 +1986,14 @@ internal object WorldGeometryBuilder {
                             }
                             continue
                         }
-                        val hasBalcony = !isGround && !isCornerSolid && isShophouse && bayLen >= 2.4f &&
-                            (f < floors - 1 || (bh and 1L) == 0L) && (((sg + f + (bh and 3L).toInt()) % 2) == 0 || segs <= 2)
+                        val hasBalcony = if (geoHouse) {
+                            !isGround && hmBalcony != 0 && bayLen >= 2.4f &&
+                                (f < floors - 1 || (bh and 1L) == 0L) &&
+                                (((sg + f + (bh and 3L).toInt()) % 2) == 0 || segs <= 2)
+                        } else {
+                            !isGround && !isCornerSolid && isShophouse && bayLen >= 2.4f &&
+                                (f < floors - 1 || (bh and 1L) == 0L) && (((sg + f + (bh and 3L).toInt()) % 2) == 0 || segs <= 2)
+                        }
                         val winLo = y0 + when {
                             isGround && isShop -> 0.12f
                             hasBalcony -> 0.16f
@@ -1963,10 +2040,18 @@ internal object WorldGeometryBuilder {
                             val bx1 = sx1 - ex * 0.16f; val bz1 = sz1 - ez * 0.16f
                             wallBox3D(bx0, bz0, bx1, bz1, ex, ez, nx, nz, 0f, bDepth, y0, y0 + 0.15f, kTrim, light * 0.95f, trimCol)
                             val railTop = y0 + 0.96f
-                            if ((bh and 2L) == 0L) {
+                            val bStyle = if (geoHouse) hmBalcony else if ((bh and 2L) == 0L) 1 else 2
+                            if (bStyle != 2) {
                                 // Solid Khmer concrete balcony parapet + top coping
                                 wallBox3D(bx0, bz0, bx1, bz1, ex, ez, nx, nz, bDepth - 0.10f, bDepth, y0 + 0.15f, railTop, kConcrete, light * 0.92f, wallCol)
                                 wallBox3D(bx0, bz0, bx1, bz1, ex, ez, nx, nz, bDepth - 0.13f, bDepth + 0.03f, railTop, railTop + 0.07f, kTrim, lightTop, trimCol)
+                                if (bStyle == 3) {
+                                    // Planter box with greenery on the parapet
+                                    val plX0 = bx0 + ex * 0.10f; val plZ0 = bz0 + ez * 0.10f
+                                    val plX1 = bx1 - ex * 0.10f; val plZ1 = bz1 - ez * 0.10f
+                                    wallBox3D(plX0, plZ0, plX1, plZ1, ex, ez, nx, nz, bDepth - 0.02f, bDepth + 0.16f, railTop + 0.07f, railTop + 0.26f, kConcrete, light * 0.94f, V3(0.40f, 0.30f, 0.22f))
+                                    wallBox3D(plX0 + ex * 0.06f, plZ0 + ez * 0.06f, plX1 - ex * 0.06f, plZ1 - ez * 0.06f, ex, ez, nx, nz, bDepth, bDepth + 0.22f, railTop + 0.26f, railTop + 0.50f, kConcrete, light * 0.96f, V3(0.20f, 0.48f, 0.20f))
+                                }
                             } else {
                                 // Sleek dark metal handrail + mid bar
                                 wallBox3D(bx0, bz0, bx1, bz1, ex, ez, nx, nz, bDepth - 0.07f, bDepth, railTop - 0.07f, railTop, kMetal, light * 0.88f, ironRailCol)
@@ -2039,48 +2124,59 @@ internal object WorldGeometryBuilder {
                 if (!hasPitchedRoof) {
                     val ph = min(1.05f, max(0.32f, fh * (0.16f + hFrac(bh, 40) * 0.16f)))
                     val parapetTile = if (((bh2 ushr 10) and 1L) == 0L) kTrim else kConcrete
+                    val capTile = if (hasGoldEave) kGold else kTrim
                     face(wx0, wz0, wx1, wz1, height, height + ph, nx, nz, 0f, parapetTile, light * 0.96f)
-                    ledge(wx0, wz0, wx1, wz1, height + ph, nx, nz, 0.20f, kTrim, lightTop)
-                    ledge(wx0, wz0, wx1, wz1, height + ph, nx, nz, -0.20f, kTrim, lightTop)
+                    ledge(wx0, wz0, wx1, wz1, height + ph, nx, nz, 0.20f, capTile, lightTop)
+                    ledge(wx0, wz0, wx1, wz1, height + ph, nx, nz, -0.20f, capTile, lightTop)
                 }
             }
 
-            if (hasPitchedRoof) {
-                tileUV(effectivePitchedRoofTile)
-                val ru0 = uvTmp[0]; val rv0 = uvTmp[1]; val ru1 = uvTmp[2]; val rv1 = uvTmp[3]
-                val spanX = max(1f, maxBx - minBx)
-                val spanZ = max(1f, maxBz - minBz)
-                val pitchFactor = 0.18f + hFrac(bh, 48) * 0.18f
-                val ridgeH = if (b.roofHeight > 0.2f) clampf(b.roofHeight, 0.6f, 8.5f) else clampf(min(spanX, spanZ) * pitchFactor, 1.15f, 3.85f)
-                val ridgeY = height + ridgeH
-                val eaveY = height - (0.06f + hFrac(bh, 52) * 0.08f)
-                val eaveDist = 0.28f + hFrac(bh, 56) * 0.12f
-                val alongX = spanX >= spanZ
-                val ridgeSpread = 0.28f + hFrac(bh2, 12) * 0.24f
-                val ridgeHalf = if (b.roofShape == "pyramidal" || b.roofShape == "dome") 0f else max(0f, abs(spanX - spanZ) * ridgeSpread)
+            val roofSpanX = max(1f, maxBx - minBx)
+            val roofSpanZ = max(1f, maxBz - minBz)
+            val roofAlongX = roofSpanX >= roofSpanZ
+            val roofSpanAlong = if (roofAlongX) roofSpanX else roofSpanZ
+            val roofSpanAcross = if (roofAlongX) roofSpanZ else roofSpanX
+            val roofPitch = 0.18f + hFrac(bh, 48) * 0.18f
+            val roofBaseRidgeH = if (b.roofHeight > 0.2f) clampf(b.roofHeight, 0.6f, 8.5f) else clampf(min(roofSpanX, roofSpanZ) * roofPitch, 1.15f, 3.85f)
+            val roofEaveY = height - (0.06f + hFrac(bh, 52) * 0.08f)
+            val roofEaveDist = 0.26f + hFrac(bh, 56) * 0.12f
+            val roofTileId = effectivePitchedRoofTile
+            val roofBaseCol = finalRoofCol
+            var ridgeTopY = -1f
+            var ridgeHalfOut = 0f
+            var ridgeAlongXOut = roofAlongX
 
+            fun emitRoofShell(
+                scale: Float, yEave: Float, yRidge: Float, ridgeHalf: Float,
+                tileId: Int, eaveOver: Float, goldEave: Boolean, col: V3
+            ) {
+                tileUV(tileId)
+                val ru0 = uvTmp[0]; val rv0 = uvTmp[1]; val ru1 = uvTmp[2]; val rv1 = uvTmp[3]
                 for (k in 0 until n) {
                     val k2 = (k + 1) % n
-                    val wx0 = px.data[k]; val wz0 = pz.data[k]
-                    val wx1 = px.data[k2]; val wz1 = pz.data[k2]
+                    val wx0 = cxs + (px.data[k] - cxs) * scale
+                    val wz0 = czs + (pz.data[k] - czs) * scale
+                    val wx1 = cxs + (px.data[k2] - cxs) * scale
+                    val wz1 = czs + (pz.data[k2] - czs) * scale
                     val edx = wx1 - wx0; val edz = wz1 - wz0
                     val elen = hypot(edx, edz)
                     if (elen < 0.2f) continue
                     var rnx = -edz / elen; var rnz = edx / elen
-                    if (rnx * ((wx0 + wx1) * 0.5f - cxs) + rnz * ((wz0 + wz1) * 0.5f - czs) < 0f) {
-                        rnx = -rnx; rnz = -rnz
-                    }
+                    if (rnx * ((wx0 + wx1) * 0.5f - cxs) + rnz * ((wz0 + wz1) * 0.5f - czs) < 0f) { rnx = -rnx; rnz = -rnz }
                     val uex = edx / elen; val uez = edz / elen
-                    val ex0 = wx0 + rnx * eaveDist - uex * eaveDist
-                    val ez0 = wz0 + rnz * eaveDist - uez * eaveDist
-                    val ex1 = wx1 + rnx * eaveDist + uex * eaveDist
-                    val ez1 = wz1 + rnz * eaveDist + uez * eaveDist
+                    val ex0 = wx0 + rnx * eaveOver - uex * eaveOver
+                    val ez0 = wz0 + rnz * eaveOver - uez * eaveOver
+                    val ex1 = wx1 + rnx * eaveOver + uex * eaveOver
+                    val ez1 = wz1 + rnz * eaveOver + uez * eaveOver
                     val rLt = (0.76f + 0.24f * max(0.18f, rnx * SUN_DIR.x + rnz * SUN_DIR.z + 0.35f * SUN_DIR.y)) * shadeBase
-                    faceC(ex0, ez0, ex1, ez1, eaveY - 0.14f, eaveY, rnx, rnz, 0f, kTrim, rLt * 0.88f, trimCol)
-                    val rr = rLt * finalRoofCol.x; val rg = rLt * finalRoofCol.y; val rb = rLt * finalRoofCol.z
-
+                    if (goldEave) {
+                        faceC(ex0, ez0, ex1, ez1, yEave - 0.14f, yEave, rnx, rnz, 0f, kGold, rLt * 0.92f, goldCol)
+                    } else {
+                        faceC(ex0, ez0, ex1, ez1, yEave - 0.14f, yEave, rnx, rnz, 0f, kTrim, rLt * 0.88f, trimCol)
+                    }
+                    val rr = rLt * col.x; val rg = rLt * col.y; val rb = rLt * col.z
                     val rx0: Float; val rz0: Float; val rx1: Float; val rz1: Float
-                    if (alongX) {
+                    if (roofAlongX) {
                         rx0 = clampf(wx0, cxs - ridgeHalf, cxs + ridgeHalf)
                         rx1 = clampf(wx1, cxs - ridgeHalf, cxs + ridgeHalf)
                         rz0 = czs; rz1 = czs
@@ -2098,35 +2194,228 @@ internal object WorldGeometryBuilder {
                         val qrx0 = rx0 + (rx1 - rx0) * f0; val qrz0 = rz0 + (rz1 - rz0) * f0
                         val qrx1 = rx0 + (rx1 - rx0) * f1; val qrz1 = rz0 + (rz1 - rz0) * f1
                         if (abs(qrx1 - qrx0) + abs(qrz1 - qrz0) > 0.08f) {
-                            mesh.tri8(qex0, eaveY, qez0, ru0, rv0, qex1, eaveY, qez1, ru1, rv0, qrx1, ridgeY, qrz1, ru1, rv1, rr, rg, rb)
-                            mesh.tri8(qex0, eaveY, qez0, ru0, rv0, qrx1, ridgeY, qrz1, ru1, rv1, qrx0, ridgeY, qrz0, ru0, rv1, rr, rg, rb)
+                            mesh.tri8(qex0, yEave, qez0, ru0, rv0, qex1, yEave, qez1, ru1, rv0, qrx1, yRidge, qrz1, ru1, rv1, rr, rg, rb)
+                            mesh.tri8(qex0, yEave, qez0, ru0, rv0, qrx1, yRidge, qrz1, ru1, rv1, qrx0, yRidge, qrz0, ru0, rv1, rr, rg, rb)
                         } else {
                             val ruMid = (ru0 + ru1) * 0.5f
-                            mesh.tri8(qex0, eaveY, qez0, ru0, rv0, qex1, eaveY, qez1, ru1, rv0, qrx0, ridgeY, qrz0, ruMid, rv1, rr, rg, rb)
+                            mesh.tri8(qex0, yEave, qez0, ru0, rv0, qex1, yEave, qez1, ru1, rv0, qrx0, yRidge, qrz0, ruMid, rv1, rr, rg, rb)
                         }
                     }
                 }
-                // 3D model feature: Khmer roof finials (chofah) on the ridge ends of pitched roofs
-                if ((feat and 2) != 0 && !isHighRise && !isIndustrial && (index % 4 == 2)) {
-                    val finCol = V3(0.96f, 0.78f, 0.24f)
-                    fun addRidgeFinial(fx: Float, fz: Float, h: Float) {
-                        val fh2 = 0.085f
-                        faceC(fx - fh2, fz - fh2, fx + fh2, fz - fh2, ridgeY, ridgeY + h, 0f, -1f, 0f, kTrim, lightTop, finCol)
-                        faceC(fx + fh2, fz - fh2, fx + fh2, fz + fh2, ridgeY, ridgeY + h, 1f, 0f, 0f, kTrim, lightTop, finCol)
-                        faceC(fx + fh2, fz + fh2, fx - fh2, fz + fh2, ridgeY, ridgeY + h, 0f, 1f, 0f, kTrim, lightTop, finCol)
-                        faceC(fx - fh2, fz + fh2, fx - fh2, fz - fh2, ridgeY, ridgeY + h, -1f, 0f, 0f, kTrim, lightTop, finCol)
-                        cap(fx - fh2, fz - fh2, fx + fh2, fz + fh2, ridgeY + h, kTrim, lightTop, finCol)
-                    }
-                    if (alongX) {
-                        if (ridgeHalf > 0.30f) {
-                            addRidgeFinial(cxs - ridgeHalf + 0.12f, czs, 0.62f)
-                            addRidgeFinial(cxs + ridgeHalf - 0.12f, czs, 0.62f)
-                        } else addRidgeFinial(cxs, czs, 0.85f)
+            }
+
+            fun emitRoofFrustum(
+                scaleBottom: Float, yBottom: Float, scaleTop: Float, yTop: Float,
+                tileId: Int, eaveOver: Float, goldEave: Boolean, col: V3
+            ) {
+                tileUV(tileId)
+                val ru0 = uvTmp[0]; val rv0 = uvTmp[1]; val ru1 = uvTmp[2]; val rv1 = uvTmp[3]
+                for (k in 0 until n) {
+                    val k2 = (k + 1) % n
+                    val bx0 = cxs + (px.data[k] - cxs) * scaleBottom
+                    val bz0 = czs + (pz.data[k] - czs) * scaleBottom
+                    val bx1 = cxs + (px.data[k2] - cxs) * scaleBottom
+                    val bz1 = czs + (pz.data[k2] - czs) * scaleBottom
+                    val edx = bx1 - bx0; val edz = bz1 - bz0
+                    val elen = hypot(edx, edz)
+                    if (elen < 0.2f) continue
+                    var rnx = -edz / elen; var rnz = edx / elen
+                    if (rnx * ((bx0 + bx1) * 0.5f - cxs) + rnz * ((bz0 + bz1) * 0.5f - czs) < 0f) { rnx = -rnx; rnz = -rnz }
+                    val uex = edx / elen; val uez = edz / elen
+                    val ox0 = bx0 + rnx * eaveOver - uex * eaveOver
+                    val oz0 = bz0 + rnz * eaveOver - uez * eaveOver
+                    val ox1 = bx1 + rnx * eaveOver + uex * eaveOver
+                    val oz1 = bz1 + rnz * eaveOver + uez * eaveOver
+                    val tx0 = cxs + (px.data[k] - cxs) * scaleTop
+                    val tz0 = czs + (pz.data[k] - czs) * scaleTop
+                    val tx1 = cxs + (px.data[k2] - cxs) * scaleTop
+                    val tz1 = czs + (pz.data[k2] - czs) * scaleTop
+                    val rLt = (0.76f + 0.24f * max(0.18f, rnx * SUN_DIR.x + rnz * SUN_DIR.z + 0.35f * SUN_DIR.y)) * shadeBase
+                    if (goldEave) {
+                        faceC(ox0, oz0, ox1, oz1, yBottom - 0.12f, yBottom, rnx, rnz, 0f, kGold, rLt * 0.90f, goldCol)
                     } else {
-                        if (ridgeHalf > 0.30f) {
-                            addRidgeFinial(cxs, czs - ridgeHalf + 0.12f, 0.62f)
-                            addRidgeFinial(cxs, czs + ridgeHalf - 0.12f, 0.62f)
-                        } else addRidgeFinial(cxs, czs, 0.85f)
+                        faceC(ox0, oz0, ox1, oz1, yBottom - 0.12f, yBottom, rnx, rnz, 0f, kTrim, rLt * 0.86f, trimCol)
+                    }
+                    val rr = rLt * col.x; val rg = rLt * col.y; val rb = rLt * col.z
+                    mesh.tri8(ox0, yBottom, oz0, ru0, rv0, ox1, yBottom, oz1, ru1, rv0, tx1, yTop, tz1, ru1, rv1, rr, rg, rb)
+                    mesh.tri8(ox0, yBottom, oz0, ru0, rv0, tx1, yTop, tz1, ru1, rv1, tx0, yTop, tz0, ru0, rv1, rr, rg, rb)
+                }
+            }
+
+            fun emitCrossWing(
+                wcX: Float, wcZ: Float, halfX: Float, halfZ: Float, ridgeZ: Boolean,
+                yEave: Float, yRidge: Float, tileId: Int, col: V3
+            ) {
+                tileUV(tileId)
+                val u0 = uvTmp[0]; val v0 = uvTmp[1]; val u1 = uvTmp[2]; val v1 = uvTmp[3]
+                val rLt = (0.84f + 0.16f * SUN_DIR.y) * shadeBase
+                val rC = rLt * col.x; val gC = rLt * col.y; val bC = rLt * col.z
+                if (ridgeZ) {
+                    val zA = wcZ - halfZ; val zB = wcZ + halfZ
+                    mesh.tri8(wcX, yRidge, zA, u0, v1, wcX, yRidge, zB, u0, v1, wcX + halfX, yEave, zB, u1, v0, rC * 0.92f, gC * 0.92f, bC * 0.92f)
+                    mesh.tri8(wcX, yRidge, zA, u0, v1, wcX + halfX, yEave, zB, u1, v0, wcX + halfX, yEave, zA, u1, v0, rC * 0.92f, gC * 0.92f, bC * 0.92f)
+                    mesh.tri8(wcX, yRidge, zB, u0, v1, wcX, yRidge, zA, u0, v1, wcX - halfX, yEave, zA, u1, v0, rC, gC, bC)
+                    mesh.tri8(wcX, yRidge, zB, u0, v1, wcX - halfX, yEave, zA, u1, v0, wcX - halfX, yEave, zB, u1, v0, rC, gC, bC)
+                } else {
+                    val xA = wcX - halfX; val xB = wcX + halfX
+                    mesh.tri8(xB, yRidge, wcZ, u0, v1, xA, yRidge, wcZ, u0, v1, xA, yEave, wcZ + halfZ, u1, v0, rC * 0.92f, gC * 0.92f, bC * 0.92f)
+                    mesh.tri8(xB, yRidge, wcZ, u0, v1, xA, yEave, wcZ + halfZ, u1, v0, xB, yEave, wcZ + halfZ, u1, v0, rC * 0.92f, gC * 0.92f, bC * 0.92f)
+                    mesh.tri8(xA, yRidge, wcZ, u0, v1, xB, yRidge, wcZ, u0, v1, xB, yEave, wcZ - halfZ, u1, v0, rC, gC, bC)
+                    mesh.tri8(xA, yRidge, wcZ, u0, v1, xB, yEave, wcZ - halfZ, u1, v0, xA, yEave, wcZ - halfZ, u1, v0, rC, gC, bC)
+                }
+            }
+
+            fun emitShedRoof(col: V3, tileId: Int) {
+                triangulate(px, pz, idxScratch, tris)
+                tileUV(tileId)
+                val ru0 = uvTmp[0]; val rv0 = uvTmp[1]; val ru1 = uvTmp[2]; val rv1 = uvTmp[3]
+                val rise = clampf(min(roofSpanX, roofSpanZ) * 0.24f, 0.9f, 2.4f)
+                val yLow = height - 0.02f
+                fun shedY(vx: Float, vz: Float): Float {
+                    val t = if (roofAlongX) clampf((vx - minBx) / roofSpanX, 0f, 1f) else clampf((vz - minBz) / roofSpanZ, 0f, 1f)
+                    return yLow + t * rise
+                }
+                var t = 0
+                while (t + 2 < tris.size) {
+                    for (c in 0 until 3) {
+                        val i = tris.data[t + c]
+                        val vx = px.data[i]; val vz = pz.data[i]
+                        val yy = shedY(vx, vz)
+                        val ux = clampf((vx - minBx) / roofSpanX, 0f, 1f)
+                        val vzN = clampf((vz - minBz) / roofSpanZ, 0f, 1f)
+                        mesh.push8(vx, yy, vz, ru0 + ux * (ru1 - ru0), rv0 + vzN * (rv1 - rv0), lightTop * col.x, lightTop * col.y, lightTop * col.z)
+                    }
+                    t += 3
+                }
+                for (k in 0 until n) {
+                    val k2 = (k + 1) % n
+                    val wx0 = px.data[k]; val wz0 = pz.data[k]
+                    val wx1 = px.data[k2]; val wz1 = pz.data[k2]
+                    val edx = wx1 - wx0; val edz = wz1 - wz0
+                    val elen = hypot(edx, edz)
+                    if (elen < 0.3f) continue
+                    var nx = -edz / elen; var nz = edx / elen
+                    if (nx * ((wx0 + wx1) * 0.5f - cxs) + nz * ((wz0 + wz1) * 0.5f - czs) < 0f) { nx = -nx; nz = -nz }
+                    val y0 = shedY(wx0, wz0); val y1 = shedY(wx1, wz1)
+                    val rr = lightTop * col.x * 0.85f; val rg = lightTop * col.y * 0.85f; val rb = lightTop * col.z * 0.85f
+                    val fu0 = ru0; val fv0 = rv0
+                    mesh.tri8(wx0 + nx * 0.04f, height - 0.04f, wz0 + nz * 0.04f, fu0, fv0, wx1 + nx * 0.04f, height - 0.04f, wz1 + nz * 0.04f, fu0, fv0, wx1 + nx * 0.04f, y1, wz1 + nz * 0.04f, fu0, fv0, rr, rg, rb)
+                    mesh.tri8(wx0 + nx * 0.04f, height - 0.04f, wz0 + nz * 0.04f, fu0, fv0, wx1 + nx * 0.04f, y1, wz1 + nz * 0.04f, fu0, fv0, wx0 + nx * 0.04f, y0, wz0 + nz * 0.04f, fu0, fv0, rr, rg, rb)
+                }
+                ridgeTopY = height + rise
+                ridgeAlongXOut = roofAlongX
+            }
+
+            fun emitDome(cx: Float, cz: Float, rad: Float, baseY: Float, domeH: Float, sides: Int, tileId: Int, col: V3) {
+                tileUV(tileId)
+                val u0 = uvTmp[0]; val v0 = uvTmp[1]; val u1 = uvTmp[2]; val v1 = uvTmp[3]
+                val levels = 4
+                val drumH = domeH * 0.28f
+                val rr = lightTop * col.x; val rg = lightTop * col.y; val rb = lightTop * col.z
+                for (side in 0 until sides) {
+                    val a0 = 6.2831853f * side / sides; val a1 = 6.2831853f * (side + 1) / sides
+                    val x0 = cx + cos(a0) * rad; val z0 = cz + sin(a0) * rad
+                    val x1 = cx + cos(a1) * rad; val z1 = cz + sin(a1) * rad
+                    mesh.tri8(x0, baseY, z0, u0, v0, x1, baseY, z1, u1, v0, x1, baseY + drumH, z1, u1, v1, rr, rg, rb)
+                    mesh.tri8(x0, baseY, z0, u0, v0, x1, baseY + drumH, z1, u1, v1, x0, baseY + drumH, z0, u0, v1, rr, rg, rb)
+                }
+                var prevR = rad
+                var prevY = baseY + drumH
+                for (lv in 1..levels) {
+                    val frac = lv.toFloat() / levels
+                    val nr = rad * cos(frac * 1.30f)
+                    val ny = baseY + drumH + (domeH - drumH) * (sin(frac * 1.25f) / sin(1.25f))
+                    val lit = (0.70f + 0.30f * (1f - frac)) * shadeBase
+                    val cr = lit * col.x; val cg = lit * col.y; val cb = lit * col.z
+                    for (side in 0 until sides) {
+                        val a0 = 6.2831853f * side / sides; val a1 = 6.2831853f * (side + 1) / sides
+                        val x0 = cx + cos(a0) * prevR; val z0 = cz + sin(a0) * prevR
+                        val x1 = cx + cos(a1) * prevR; val z1 = cz + sin(a1) * prevR
+                        val x2 = cx + cos(a0) * nr; val z2 = cz + sin(a0) * nr
+                        val x3 = cx + cos(a1) * nr; val z3 = cz + sin(a1) * nr
+                        mesh.tri8(x0, prevY, z0, u0, v0, x1, prevY, z1, u1, v0, x3, ny, z3, u1, v1, cr, cg, cb)
+                        mesh.tri8(x0, prevY, z0, u0, v0, x3, ny, z3, u1, v1, x2, ny, z2, u0, v1, cr, cg, cb)
+                    }
+                    prevR = nr; prevY = ny
+                }
+                val fr = 0.16f
+                faceC(cx - fr, cz - fr, cx + fr, cz - fr, prevY, prevY + 0.65f, 0f, -1f, 0f, kGold, lightTop, goldCol)
+                faceC(cx + fr, cz - fr, cx + fr, cz + fr, prevY, prevY + 0.65f, 1f, 0f, 0f, kGold, lightTop, goldCol)
+                faceC(cx + fr, cz + fr, cx - fr, cz + fr, prevY, prevY + 0.65f, 0f, 1f, 0f, kGold, lightTop, goldCol)
+                faceC(cx - fr, cz + fr, cx - fr, cz - fr, prevY, prevY + 0.65f, -1f, 0f, 0f, kGold, lightTop, goldCol)
+                cap(cx - fr, cz - fr, cx + fr, cz + fr, prevY + 0.65f, kGold, lightTop, goldCol)
+            }
+
+            if (hasPitchedRoof) {
+                val form = if (hmRoofForm >= 0) hmRoofForm else 0
+                if (geoHouse && form == 4) {
+                    // Mansard: steep lower skirt + upper hip cap
+                    val lowerH = roofBaseRidgeH * 0.62f
+                    val upperY = height + lowerH
+                    emitRoofFrustum(1f, height, 0.70f, upperY, roofTileId, roofEaveDist, hasGoldEave, roofBaseCol)
+                    val capHalf = max(0.15f, abs(roofSpanX - roofSpanZ) * 0.21f)
+                    val capRidge = upperY + roofBaseRidgeH * 0.72f
+                    emitRoofShell(0.70f, upperY, capRidge, capHalf, roofTileId, 0.08f, false, roofBaseCol)
+                    ridgeTopY = capRidge
+                    ridgeHalfOut = capHalf
+                    ridgeAlongXOut = roofAlongX
+                } else if (geoHouse && form == 6) {
+                    // Stepped Khmer tiered roof
+                    val rise = roofBaseRidgeH * 1.30f
+                    val y0 = height
+                    emitRoofFrustum(1f, y0, 0.82f, y0 + rise * 0.34f, roofTileId, roofEaveDist, true, roofBaseCol)
+                    emitRoofFrustum(0.82f, y0 + rise * 0.34f, 0.60f, y0 + rise * 0.64f, roofTileId, 0.05f, true, roofBaseCol)
+                    emitRoofShell(0.60f, y0 + rise * 0.64f, y0 + rise, 0f, roofTileId, 0.05f, true, roofBaseCol)
+                    ridgeTopY = y0 + rise
+                    ridgeHalfOut = 0f
+                    ridgeAlongXOut = roofAlongX
+                } else if (geoHouse && form == 7) {
+                    // Mono-pitch shed roof
+                    emitShedRoof(roofBaseCol, roofTileId)
+                } else {
+                    val ridgeH = if (geoHouse && form == 1) roofBaseRidgeH * 1.15f else roofBaseRidgeH
+                    val ridgeHalf = when {
+                        !geoHouse -> if (b.roofShape == "pyramidal" || b.roofShape == "dome") 0f else max(0f, abs(roofSpanX - roofSpanZ) * (0.28f + hFrac(bh2, 12) * 0.24f))
+                        form == 1 -> 0f
+                        form == 2 -> roofSpanAlong * 0.40f
+                        form == 5 -> abs(roofSpanX - roofSpanZ) * 0.34f
+                        else -> max(roofSpanAcross * 0.14f, abs(roofSpanX - roofSpanZ) * 0.46f) // hip
+                    }
+                    val yRidge = height + ridgeH
+                    emitRoofShell(1f, roofEaveY, yRidge, ridgeHalf, roofTileId, roofEaveDist, hasGoldEave, roofBaseCol)
+                    ridgeTopY = yRidge
+                    ridgeHalfOut = ridgeHalf
+                    ridgeAlongXOut = roofAlongX
+                    if (geoHouse && form == 5) {
+                        // Perpendicular cross-gable wing
+                        if (roofAlongX) {
+                            emitCrossWing(cxs + roofSpanX * 0.20f, czs, roofSpanZ * 0.34f, roofSpanAlong * 0.22f, true, height + ridgeH * 0.08f, height + ridgeH + 0.38f, roofTileId, roofBaseCol)
+                        } else {
+                            emitCrossWing(cxs, czs + roofSpanZ * 0.20f, roofSpanAlong * 0.22f, roofSpanX * 0.34f, false, height + ridgeH * 0.08f, height + ridgeH + 0.38f, roofTileId, roofBaseCol)
+                        }
+                    }
+                }
+                // Khmer roof finials (chofah) on the ridge of catalogue houses
+                if (hasFinials && ridgeTopY > 0f) {
+                    val finCol = V3(0.96f, 0.78f, 0.24f)
+                    fun addRidgeFinial(fx: Float, fz: Float, h: Float, baseY: Float) {
+                        val fh2 = 0.085f
+                        faceC(fx - fh2, fz - fh2, fx + fh2, fz - fh2, baseY, baseY + h, 0f, -1f, 0f, kTrim, lightTop, finCol)
+                        faceC(fx + fh2, fz - fh2, fx + fh2, fz + fh2, baseY, baseY + h, 1f, 0f, 0f, kTrim, lightTop, finCol)
+                        faceC(fx + fh2, fz + fh2, fx - fh2, fz + fh2, baseY, baseY + h, 0f, 1f, 0f, kTrim, lightTop, finCol)
+                        faceC(fx - fh2, fz + fh2, fx - fh2, fz - fh2, baseY, baseY + h, -1f, 0f, 0f, kTrim, lightTop, finCol)
+                        cap(fx - fh2, fz - fh2, fx + fh2, fz + fh2, baseY + h, kTrim, lightTop, finCol)
+                    }
+                    if (ridgeAlongXOut) {
+                        if (ridgeHalfOut > 0.30f) {
+                            addRidgeFinial(cxs - ridgeHalfOut + 0.12f, czs, 0.62f, ridgeTopY)
+                            addRidgeFinial(cxs + ridgeHalfOut - 0.12f, czs, 0.62f, ridgeTopY)
+                        } else addRidgeFinial(cxs, czs, 0.95f, ridgeTopY)
+                    } else {
+                        if (ridgeHalfOut > 0.30f) {
+                            addRidgeFinial(cxs, czs - ridgeHalfOut + 0.12f, 0.62f, ridgeTopY)
+                            addRidgeFinial(cxs, czs + ridgeHalfOut - 0.12f, 0.62f, ridgeTopY)
+                        } else addRidgeFinial(cxs, czs, 0.95f, ridgeTopY)
                     }
                 }
             } else if (!isTemple) {
@@ -2162,6 +2451,28 @@ internal object WorldGeometryBuilder {
                 faceC(x1, z1, x0, z1, y0, y1, 0f, 1f, 0f, t, baseLight * 1.02f, col)
                 faceC(x0, z1, x0, z0, y0, y1, -1f, 0f, 0f, t, baseLight * 0.82f, col)
                 cap(x0, z0, x1, z1, y1, t, lightTop, col)
+            }
+
+            // 3D model wall shape: corner tower with pyramidal cap
+            if (geoHouse && hmWallForm == 2 && footprintArea >= 55f) {
+                val tvx = px.data[0]; val tvz = pz.data[0]
+                val inX = cxs - tvx; val inZ = czs - tvz
+                val inLen = hypot(inX, inZ).coerceAtLeast(1f)
+                val tx = tvx + inX / inLen * 0.66f; val tz = tvz + inZ / inLen * 0.66f
+                val tw = 1.24f
+                val tH = height + 1.0f
+                addBox3(tx, tz, tw, tw, 0f, tH, kConcrete, wallCol)
+                addBox3(tx, tz, tw + 0.22f, tw + 0.22f, tH, tH + 0.20f, kTrim, trimCol)
+                val capH = if (hmRoofForm == 8) 1.15f else 0.85f
+                val apexY = tH + 0.20f + capH
+                val hs = tw * 0.55f
+                tileUV(if (hmRoofForm == 8) kRoofTile else effectivePitchedRoofTile)
+                val tu0 = uvTmp[0]; val tv0 = uvTmp[1]; val tu1 = uvTmp[2]; val tv1 = uvTmp[3]
+                val cr = lightTop * roofCol.x; val cg = lightTop * roofCol.y; val cb = lightTop * roofCol.z
+                mesh.tri8(tx - hs, tH + 0.20f, tz - hs, tu0, tv0, tx + hs, tH + 0.20f, tz - hs, tu1, tv0, tx, apexY, tz, tu1, tv1, cr, cg, cb)
+                mesh.tri8(tx + hs, tH + 0.20f, tz - hs, tu0, tv0, tx + hs, tH + 0.20f, tz + hs, tu1, tv0, tx, apexY, tz, tu1, tv1, cr, cg, cb)
+                mesh.tri8(tx + hs, tH + 0.20f, tz + hs, tu0, tv0, tx - hs, tH + 0.20f, tz + hs, tu1, tv0, tx, apexY, tz, tu1, tv1, cr, cg, cb)
+                mesh.tri8(tx - hs, tH + 0.20f, tz + hs, tu0, tv0, tx - hs, tH + 0.20f, tz - hs, tu1, tv0, tx, apexY, tz, tu1, tv1, cr, cg, cb)
             }
 
             fun addAntenna(ax: Float, az: Float, baseY: Float, mastH: Float, style: Int) {
@@ -2333,6 +2644,19 @@ internal object WorldGeometryBuilder {
                 }
             }
 
+            // 3D model roof shape: dome roof on flat-roof catalogue houses
+            if (geoHouse && houseModel.roofForm == 8) {
+                val dSpanX = max(2.5f, maxBx - minBx)
+                val dSpanZ = max(2.5f, maxBz - minBz)
+                val domeRad = clampf(min(dSpanX, dSpanZ) * 0.32f, 1.1f, 2.8f)
+                emitDome(cxs, czs, domeRad, height + 0.25f, clampf(domeRad * 1.45f, 1.6f, 4.2f), 10, kRoofTile, roofCol)
+            }
+
+            // Flat parapet houses with finial ornament get a gold roof spire
+            if (geoHouse && houseModel.roofForm == 3 && hasFinials) {
+                addBox3(cxs, czs, 0.24f, 0.24f, height + 0.30f, height + 1.35f, kTrim, goldCol)
+            }
+
             // Add rooftop crown, structures & antennas so buildings are never plain flat boxes
             if (!isTemple && !hasPitchedRoof && height > 4.5f) {
                 val spanX = max(2.5f, maxBx - minBx)
@@ -2468,10 +2792,20 @@ internal object WorldGeometryBuilder {
                 // Add rooftop ridge ornament / TV antenna on pitched-roof villas & houses
                 val spanX = max(1f, maxBx - minBx)
                 val spanZ = max(1f, maxBz - minBz)
-                val pitchFactor = 0.18f + hFrac(bh, 48) * 0.18f
-                val ridgeH = clampf(min(spanX, spanZ) * pitchFactor, 1.15f, 3.85f)
-                val ridgeY = height + ridgeH
-                addBox3(cxs, czs, if (spanX >= spanZ) min(spanX * 0.55f, 4.2f) else 0.28f, if (spanX >= spanZ) 0.28f else min(spanZ * 0.55f, 4.2f), ridgeY - 0.04f, ridgeY + 0.20f, kTrim, trimCol)
+                if (!geoHouse) {
+                    val pitchFactor = 0.18f + hFrac(bh, 48) * 0.18f
+                    val ridgeH = clampf(min(spanX, spanZ) * pitchFactor, 1.15f, 3.85f)
+                    val ridgeY = height + ridgeH
+                    addBox3(cxs, czs, if (spanX >= spanZ) min(spanX * 0.55f, 4.2f) else 0.28f, if (spanX >= spanZ) 0.28f else min(spanZ * 0.55f, 4.2f), ridgeY - 0.04f, ridgeY + 0.20f, kTrim, trimCol)
+                } else if (ridgeTopY > 0f && !hasFinials) {
+                    val rHalf = max(ridgeHalfOut, 0.2f)
+                    val capLen = min(2.0f * rHalf, 4.4f)
+                    if (ridgeAlongXOut) {
+                        addBox3(cxs, czs, capLen, 0.24f, ridgeTopY - 0.04f, ridgeTopY + 0.16f, kTrim, trimCol)
+                    } else {
+                        addBox3(cxs, czs, 0.24f, capLen, ridgeTopY - 0.04f, ridgeTopY + 0.16f, kTrim, trimCol)
+                    }
+                }
             }
 
             if (isTemple) {

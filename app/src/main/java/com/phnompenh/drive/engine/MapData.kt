@@ -88,7 +88,7 @@ data class LiveBuildingFootprint(
 )
 
 class BuildingGrid {
-    var cellSize: Float = 50f
+    var cellSize: Float = 32f
         private set
     var originX: Float = 0f
         private set
@@ -507,7 +507,7 @@ class MapData {
             waterPtsZ[i] = buf.float
         }
 
-        grid.build(buildings, buildPtsX, buildPtsZ, 50f)
+        grid.build(buildings, buildPtsX, buildPtsZ, 32f)
         buildBridgeTable()
         buildRoadGrid()
         return true
@@ -1158,7 +1158,7 @@ class MapData {
         buildPtsX = newPtsX
         buildPtsZ = newPtsZ
 
-        grid.build(buildings, buildPtsX, buildPtsZ, 50f)
+        grid.build(buildings, buildPtsX, buildPtsZ, 32f)
         return added
     }
 }
