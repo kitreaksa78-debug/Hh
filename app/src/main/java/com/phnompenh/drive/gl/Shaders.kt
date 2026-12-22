@@ -53,13 +53,12 @@ float sampleTexShadow(vec4 sc) {
   float invTex = max(uShadowParams.y, 1.0 / 2048.0);
   float texSize = 1.0 / invTex;
   float refZ = proj.z - 0.00055;
-  float sh = 0.0;
-  for (int x = -1; x <= 1; x++) {
-    for (int y = -1; y <= 1; y++) {
-      sh += sampleBilinearDepth(proj.xy + vec2(float(x), float(y)) * invTex, refZ, invTex, texSize);
-    }
-  }
-  return mix(0.26, 1.0, sh / 9.0);
+  // Two diagonal bilinear taps: 8 depth reads instead of 36 for smoother frame time.
+  float sh = 0.5 * (
+    sampleBilinearDepth(proj.xy + vec2(-0.55, -0.55) * invTex, refZ, invTex, texSize) +
+    sampleBilinearDepth(proj.xy + vec2(0.55, 0.55) * invTex, refZ, invTex, texSize)
+  );
+  return mix(0.26, 1.0, sh);
 }
 void main() {
   vec3 dpdx = dFdx(vWorld);
@@ -684,13 +683,12 @@ float sampleShadow(vec4 sc, float NdotL) {
   float invTex = max(uShadowParams.y, 1.0 / 2048.0);
   float texSize = 1.0 / invTex;
   float refZ = proj.z - bias;
-  float sh = 0.0;
-  for (int x = -1; x <= 1; x++) {
-    for (int y = -1; y <= 1; y++) {
-      sh += sampleBilinearPbr(proj.xy + vec2(float(x), float(y)) * invTex, refZ, invTex, texSize);
-    }
-  }
-  return mix(0.26, 1.0, sh / 9.0);
+  // Two diagonal bilinear taps: 8 depth reads instead of 36 for smoother frame time.
+  float sh = 0.5 * (
+    sampleBilinearPbr(proj.xy + vec2(-0.55, -0.55) * invTex, refZ, invTex, texSize) +
+    sampleBilinearPbr(proj.xy + vec2(0.55, 0.55) * invTex, refZ, invTex, texSize)
+  );
+  return mix(0.26, 1.0, sh);
 }
 const float PI = 3.14159265;
 float D_GGX(float NdotH, float r) {

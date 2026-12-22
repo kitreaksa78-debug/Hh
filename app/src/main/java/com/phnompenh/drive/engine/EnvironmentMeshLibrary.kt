@@ -1355,7 +1355,7 @@ class EnvironmentMeshLibrary {
                     // Tall riverside palm tree on the red-brick promenade (2.8m inland)
                     val palmX = px + nx * 2.8f
                     val palmZ = pz + nz * 2.8f
-                    if (!map.inWater(palmX, palmZ) && !map.isOnRoad(palmX, palmZ, 1.5f) && !insideAnyBuilding(map, palmX, palmZ, 1.8f, tmp)) {
+                    if (!map.inWater(palmX, palmZ) && !map.onBridge(palmX, palmZ) && !map.isOnRoad(palmX, palmZ, 1.5f) && !insideAnyBuilding(map, palmX, palmZ, 1.8f, tmp)) {
                         outProps.add(PropInstance(PropKind.PALM_TREE, V3(palmX, 0.16f, palmZ), rnd() * 6.28f, 1.05f + rnd() * 0.32f))
                     }
 
@@ -1376,11 +1376,58 @@ class EnvironmentMeshLibrary {
             }
         }
 
+                // Overlapping OSM roads and park rings can generate duplicate trees at the same spot.
+        // Keep the first tree and drop any later tree closer than 2.0 m so no two trees overlap.
+        run {
+            val cell = 3.0f
+            val occ = HashMap<Long, ArrayList<PropInstance>>()
+            fun key(x: Float, z: Float): Long {
+                val gx = kotlin.math.floor(x / cell).toLong()
+                val gz = kotlin.math.floor(z / cell).toLong()
+                return (gx shl 32) xor (gz and 0xFFFFFFFFL)
+            }
+            val it = outProps.iterator()
+            while (it.hasNext()) {
+                val p = it.next()
+                val isTree = when (p.kind) {
+                    PropKind.TREE, PropKind.PALM_TREE, PropKind.SUGAR_PALM, PropKind.FLAMBOYANT,
+                    PropKind.FRANGIPANI, PropKind.BANANA, PropKind.BAMBOO -> true
+                    else -> false
+                }
+                if (!isTree) continue
+                val gx = kotlin.math.floor(p.pos.x / cell).toLong()
+                val gz = kotlin.math.floor(p.pos.z / cell).toLong()
+                var near = false
+                for (dx in -1..1) for (dz in -1..1) {
+                    val list = occ[((gx + dx) shl 32) xor ((gz + dz) and 0xFFFFFFFFL)] ?: continue
+                    for (q in list) {
+                        val ddx = q.pos.x - p.pos.x; val ddz = q.pos.z - p.pos.z
+                        if (ddx * ddx + ddz * ddz < 2.0f * 2.0f) { near = true; break }
+                    }
+                    if (near) break
+                }
+                if (near) {
+                    it.remove()
+                } else {
+                    occ.getOrPut(key(p.pos.x, p.pos.z)) { ArrayList(4) }.add(p)
+                }
+            }
+        }
+
         for (i in outProps.indices) {
             val p = outProps[i]
+            val isVeg = when (p.kind) {
+                PropKind.TREE, PropKind.PALM_TREE, PropKind.SUGAR_PALM, PropKind.FLAMBOYANT,
+                PropKind.FRANGIPANI, PropKind.BANANA, PropKind.BAMBOO -> true
+                else -> false
+            }
+            if (!isVeg) continue
             val ty = map.terrainY(p.pos.x, p.pos.z)
-            if (p.pos.y < 0.25f && ty > 0.01f) {
-                outProps[i] = PropInstance(p.kind, V3(p.pos.x, ty + p.pos.y, p.pos.z), p.yaw, p.scale)
+            val dy = p.pos.y - ty
+            // Keep deliberate 0.16m promenade deck offsets, but never leave trees floating
+            // above sloping beach/hill ground or sunk into it.
+            if (dy > 0.35f || dy < -0.05f) {
+                outProps[i] = PropInstance(p.kind, V3(p.pos.x, ty + 0.02f, p.pos.z), p.yaw, p.scale)
             }
         }
         outPowerLines.computeBounds()
@@ -1450,6 +1497,36 @@ class EnvironmentMeshLibrary {
         val tmp = FloatArray(2)
         var added = 0
         val budget = 3200
+        fun isTreeKind(k: Int): Boolean = when (k) {
+            PropKind.TREE, PropKind.PALM_TREE, PropKind.SUGAR_PALM, PropKind.FLAMBOYANT,
+            PropKind.FRANGIPANI, PropKind.BANANA, PropKind.BAMBOO -> true
+            else -> false
+        }
+        // Spatial hash of every existing tree so new trees never stack on top of old ones.
+        val spacingCell = 3.0f
+        val occ = HashMap<Long, ArrayList<PropInstance>>()
+        fun occKey(x: Float, z: Float): Long {
+            val gx = kotlin.math.floor(x / spacingCell).toLong()
+            val gz = kotlin.math.floor(z / spacingCell).toLong()
+            return (gx shl 32) xor (gz and 0xFFFFFFFFL)
+        }
+        fun addOcc(p: PropInstance) {
+            occ.getOrPut(occKey(p.pos.x, p.pos.z)) { ArrayList(4) }.add(p)
+        }
+        fun nearTree(x: Float, z: Float, minDist: Float): Boolean {
+            val gx = kotlin.math.floor(x / spacingCell).toLong()
+            val gz = kotlin.math.floor(z / spacingCell).toLong()
+            val md2 = minDist * minDist
+            for (dx in -1..1) for (dz in -1..1) {
+                val list = occ[((gx + dx) shl 32) xor ((gz + dz) and 0xFFFFFFFFL)] ?: continue
+                for (q in list) {
+                    val ddx = q.pos.x - x; val ddz = q.pos.z - z
+                    if (ddx * ddx + ddz * ddz < md2) return true
+                }
+            }
+            return false
+        }
+        for (p in outProps) if (isTreeKind(p.kind)) addOcc(p)
 
         fun place(kind: Int, x: Float, z: Float, scale: Float, r: Float, roadMargin: Float): Boolean {
             if (added >= budget) return false
@@ -1457,7 +1534,11 @@ class EnvironmentMeshLibrary {
             if (map.onBridge(x, z)) return false
             if (map.isOnRoad(x, z, r + roadMargin)) return false
             if (insideAnyBuilding(map, x, z, r + 0.6f, tmp)) return false
-            outProps.add(PropInstance(kind, V3(x, map.terrainY(x, z), z), rnd() * TWO_PI_F, scale))
+            val tree = isTreeKind(kind)
+            if (tree && nearTree(x, z, 1.8f + 0.45f * scale)) return false
+            val pp = PropInstance(kind, V3(x, map.terrainY(x, z), z), rnd() * TWO_PI_F, scale)
+            outProps.add(pp)
+            if (tree) addOcc(pp)
             added++
             return true
         }
@@ -1627,19 +1708,36 @@ class EnvironmentMeshLibrary {
     ) {
         if (maxX <= minX || maxZ <= minZ) return
         val tmp = FloatArray(2)
-        // Spatial hash of existing trees (7.5 m cells) so we don't double-place on OSM/park trees
-        val cellSize = 7.5f
-        val occupied = HashSet<Long>(outProps.size + 4096)
+        // Spatial hash of every existing tree so Sentinel trees never double-place or overlap
+        val cellSize = 3.0f
+        fun isTreeKind(k: Int): Boolean = when (k) {
+            PropKind.TREE, PropKind.PALM_TREE, PropKind.SUGAR_PALM, PropKind.FLAMBOYANT,
+            PropKind.FRANGIPANI, PropKind.BANANA, PropKind.BAMBOO -> true
+            else -> false
+        }
+        val occupied = HashMap<Long, ArrayList<PropInstance>>(outProps.size / 2 + 1024)
         fun cellKey(x: Float, z: Float): Long {
             val cx = kotlin.math.floor(x / cellSize).toLong()
             val cz = kotlin.math.floor(z / cellSize).toLong()
             return (cx shl 32) xor (cz and 0xFFFFFFFFL)
         }
-        for (p in outProps) {
-            if (p.kind == PropKind.TREE || p.kind == PropKind.PALM_TREE) {
-                occupied.add(cellKey(p.pos.x, p.pos.z))
-            }
+        fun addOcc(p: PropInstance) {
+            occupied.getOrPut(cellKey(p.pos.x, p.pos.z)) { ArrayList(4) }.add(p)
         }
+        fun nearTree(x: Float, z: Float, minDist: Float): Boolean {
+            val cx = kotlin.math.floor(x / cellSize).toLong()
+            val cz = kotlin.math.floor(z / cellSize).toLong()
+            val md2 = minDist * minDist
+            for (dx in -1..1) for (dz in -1..1) {
+                val list = occupied[((cx + dx) shl 32) xor ((cz + dz) and 0xFFFFFFFFL)] ?: continue
+                for (q in list) {
+                    val ddx = q.pos.x - x; val ddz = q.pos.z - z
+                    if (ddx * ddx + ddz * ddz < md2) return true
+                }
+            }
+            return false
+        }
+        for (p in outProps) if (isTreeKind(p.kind)) addOcc(p)
 
         val x0 = max(-3000f, minX + 12f)
         val x1 = min(3000f, maxX - 12f)
@@ -1667,20 +1765,21 @@ class EnvironmentMeshLibrary {
                     val built = sampleBuilt(wx, wz)
                     val prob = ((veg - 0.34f) / 0.44f).coerceIn(0.18f, 0.88f)
                     if (built < 0.28f && r2 <= prob) {
-                        val key = cellKey(wx, wz)
-                        if (!occupied.contains(key) &&
+                        if (!nearTree(wx, wz, 2.2f) &&
                             hypot(wx, wz) > 32f &&
                             map.coastSignedDist(wx, wz) < -4.0f &&
                             !map.inWater(wx, wz) &&
+                            !map.onBridge(wx, wz) &&
                             !map.isOnRoad(wx, wz, 2.2f) &&
                             !isInsideBuilding(map, wx, wz, 2.4f, tmp)
                         ) {
-                            occupied.add(key)
                             val ty = map.terrainY(wx, wz)
                             val isPalm = (h and 3) == 0
                             val kind = if (isPalm) PropKind.PALM_TREE else PropKind.TREE
                             val scale = (0.85f + r3 * 0.48f) * (0.90f + veg * 0.22f)
-                            outProps.add(PropInstance(kind, V3(wx, ty, wz), r0 * TWO_PI_F, scale))
+                            val tp = PropInstance(kind, V3(wx, ty, wz), r0 * TWO_PI_F, scale)
+                            outProps.add(tp)
+                            addOcc(tp)
                             if (veg >= 0.48f && r3 > 0.62f) {
                                 val sx = wx + (r1 - 0.5f) * 3.2f
                                 val sz = wz + (r0 - 0.5f) * 3.2f

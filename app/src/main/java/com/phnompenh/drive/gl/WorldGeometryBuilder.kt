@@ -5,6 +5,7 @@ import com.phnompenh.drive.engine.BuildingEntranceTmp
 import com.phnompenh.drive.engine.BuildingKind
 import com.phnompenh.drive.engine.computeBuildingEntrance
 import com.phnompenh.drive.engine.Game
+import com.phnompenh.drive.engine.HouseModelCatalog
 import com.phnompenh.drive.engine.MapData
 import com.phnompenh.drive.engine.RoadClass
 import com.phnompenh.drive.engine.V3
@@ -1405,6 +1406,8 @@ internal object WorldGeometryBuilder {
             bh = (bh xor (bh ushr 27)) * 0x14D049BB133111EBL
             bh = bh xor (bh ushr 31)
             val bh2 = ((bh * 0x1E3779B97F4A7C15L) xor (bh ushr 29))
+            // Each real Phnom Penh building renders one of 5,200 distinct 3D house models.
+            val houseModel = HouseModelCatalog.get(index % HouseModelCatalog.COUNT)
 
             fun hFrac(seed: Long, shift: Int): Float = (((seed ushr shift) and 0xFFL).toFloat() / 255f)
             fun tintJitter(base: V3, seed: Long, amt: Float = 0.085f, brightSpan: Float = 0.14f): V3 {
@@ -1437,7 +1440,7 @@ internal object WorldGeometryBuilder {
             val villaTiles = intArrayOf(9, 11, 13, 12, 8, 15, 10, 14)
             val shopTiles = intArrayOf(0, 12, 15, 10, 14, 4, 3, 5)
             val houseTiles = intArrayOf(8, 9, 11, 13, 14, 10, 15, 12)
-            val hSel = ((bh ushr 11) % 8L).toInt()
+            val hSel = houseModel.facadeVariant
             val tile = when {
                 isHighRise -> if ((bh2 and 1L) == 0L) 2 else 6
                 b.wallMat == "glass" -> if ((bh and 1L) == 0L) 2 else 6
@@ -1549,7 +1552,7 @@ internal object WorldGeometryBuilder {
                 val baseWall = if (inHeritageZone && ((bh ushr 10) % 3L) == 0L) {
                     V3(0.95f, 0.83f, 0.49f) // Heritage district iconic Phnom Penh yellow-ochre
                 } else {
-                    kKhmerWallPal[((bh ushr 11) % kKhmerWallPal.size.toLong()).toInt()]
+                    kKhmerWallPal[houseModel.wallColor.coerceIn(0, kKhmerWallPal.size - 1)]
                 }
                 wallCol = tintJitter(baseWall, bh, 0.135f, 0.24f)
                 val hasTwoToneGround = ((bh2 ushr 5) % 3L) != 0L
@@ -1565,11 +1568,13 @@ internal object WorldGeometryBuilder {
                 }
                 trimCol = when {
                     isCommercialMid -> tintJitter(V3(0.36f, 0.39f, 0.45f), bh2, 0.06f, 0.12f)
-                    ((bh2 ushr 9) % 4L) == 0L -> tintJitter(V3(0.46f, 0.43f, 0.40f), bh2, 0.05f, 0.10f) // Dark bronze/charcoal trim
-                    ((bh2 ushr 9) % 4L) == 1L -> tintJitter(V3(0.88f, 0.82f, 0.70f), bh2, 0.04f, 0.08f) // Warm sandstone trim
-                    else -> tintJitter(V3(0.95f, 0.94f, 0.91f), bh2, 0.03f, 0.06f) // Crisp ivory/white trim
+                    houseModel.trimStyle == 0 -> tintJitter(V3(0.46f, 0.43f, 0.40f), bh2, 0.05f, 0.10f) // Dark bronze/charcoal trim
+                    houseModel.trimStyle == 1 -> tintJitter(V3(0.88f, 0.82f, 0.70f), bh2, 0.04f, 0.08f) // Warm sandstone trim
+                    houseModel.trimStyle == 2 -> tintJitter(V3(0.95f, 0.94f, 0.91f), bh2, 0.03f, 0.06f) // Crisp ivory/white trim
+                    houseModel.trimStyle == 3 -> tintJitter(V3(0.62f, 0.66f, 0.70f), bh2, 0.04f, 0.08f) // Cool grey trim
+                    else -> tintJitter(V3(0.78f, 0.88f, 0.84f), bh2, 0.04f, 0.08f) // Mint-tinted trim
                 }
-                val rp = ((bh ushr 15) % 8L).toInt()
+                val rp = houseModel.roofStyle
                 when (rp) {
                     0, 1, 2 -> {
                         roofCol = tintJitter(V3(0.84f, 0.33f, 0.20f), bh xor bh2, 0.08f, 0.16f) // Classic Khmer terracotta clay tile
@@ -1591,9 +1596,17 @@ internal object WorldGeometryBuilder {
                         roofCol = tintJitter(V3(0.22f, 0.24f, 0.28f), bh xor bh2, 0.04f, 0.08f) // Charcoal slate roof
                         pitchedRoofTile = kRoofZinc
                     }
-                    else -> {
+                    7 -> {
                         roofCol = tintJitter(V3(0.56f, 0.58f, 0.62f), bh xor bh2, 0.06f, 0.12f) // Modern silver-grey zinc roof
                         pitchedRoofTile = kRoofZinc
+                    }
+                    8 -> {
+                        roofCol = tintJitter(V3(0.42f, 0.56f, 0.68f), bh xor bh2, 0.06f, 0.12f) // Faded blue-grey zinc roof
+                        pitchedRoofTile = kRoofZinc
+                    }
+                    else -> {
+                        roofCol = tintJitter(V3(0.68f, 0.44f, 0.24f), bh xor bh2, 0.06f, 0.12f) // Warm brown clay tile roof
+                        pitchedRoofTile = kRoofTile
                     }
                 }
             }
@@ -1767,6 +1780,20 @@ internal object WorldGeometryBuilder {
             val doorH = min(2.65f, max(2.15f, fh - 0.24f))
             val wallThick = 0.35f
             val ceilY = min(fh - 0.10f, 3.25f)
+            val feat = houseModel.featureMask
+            // Front edge for optional 3D house porch / veranda (longest ground-floor wall facing a street)
+            var frontEdgeK = -1
+            var frontEdgeLen = 0f
+            if (!isHighRise && !isTemple && !isGovHeritage && !isShop && !isIndustrial &&
+                height >= 3.2f && footprintArea >= 36f && (feat and 1) != 0 && (index % 4 == 0)
+            ) {
+                for (kk in 0 until n) {
+                    val k2 = (kk + 1) % n
+                    val el = hypot(px.data[k2] - px.data[kk], pz.data[k2] - pz.data[kk])
+                    if (el > frontEdgeLen) { frontEdgeLen = el; frontEdgeK = kk }
+                }
+                if (frontEdgeLen < 3.8f) frontEdgeK = -1
+            }
 
             for (k in 0 until n) {
                 val k2 = (k + 1) % n
@@ -1785,7 +1812,7 @@ internal object WorldGeometryBuilder {
                 val ndl = max(0f, nx * SUN_DIR.x + nz * SUN_DIR.z)
                 val light = (0.64f + 0.36f * ndl) * shadeBase
                 val segs = clampf(ceil(len / bayTarget), 1f, 10f).toInt()
-                val awningCol = when (((bh ushr 6) % 8L).toInt()) {
+                val awningCol = when (houseModel.awningStyle) {
                     0 -> tintJitter(V3(0.84f, 0.22f, 0.18f), bh2, 0.05f, 0.10f) // Khmer crimson
                     1 -> tintJitter(V3(0.16f, 0.44f, 0.78f), bh2, 0.05f, 0.10f) // Cobalt blue
                     2 -> tintJitter(V3(0.92f, 0.72f, 0.18f), bh2, 0.05f, 0.10f) // Warm gold
@@ -1799,6 +1826,30 @@ internal object WorldGeometryBuilder {
                 val awningY0 = 2.65f + hFrac(bh2, 48) * 0.40f
                 val awningY1 = awningY0 + 0.24f + hFrac(bh2, 52) * 0.16f
                 val awningOut = 0.95f + hFrac(bh2, 56) * 0.65f
+
+                // 3D model feature: timber porch / veranda with posts and sloped canopy on houses
+                if (k == frontEdgeK) {
+                    val porchHalf = min(1.55f, frontEdgeLen * 0.28f)
+                    val midX = (wx0 + wx1) * 0.5f; val midZ = (wz0 + wz1) * 0.5f
+                    val pA_X = midX - ex * porchHalf; val pA_Z = midZ - ez * porchHalf
+                    val pB_X = midX + ex * porchHalf; val pB_Z = midZ + ez * porchHalf
+                    val pDepth = 1.05f + hFrac(bh2, 44) * 0.35f
+                    val postH = min(2.35f, max(1.7f, fh - 0.25f))
+                    val postCol = if ((feat and 4) != 0) V3(0.42f, 0.26f, 0.14f) else trimCol
+                    val deckCol = V3(0.72f, 0.70f, 0.66f)
+                    wallBox3D(pA_X, pA_Z, pB_X, pB_Z, ex, ez, nx, nz, 0f, pDepth, 0f, 0.16f, kConcrete, light * 0.90f, deckCol)
+                    val postDX = nx * (pDepth - 0.16f); val postDZ = nz * (pDepth - 0.16f)
+                    wallBox3D(pA_X + postDX - ex * 0.07f, pA_Z + postDZ - ez * 0.07f, pA_X + postDX + ex * 0.07f, pA_Z + postDZ + ez * 0.07f, ex, ez, nx, nz, 0f, 0.15f, 0.16f, postH, kConcrete, light * 0.90f, postCol)
+                    wallBox3D(pB_X + postDX - ex * 0.07f, pB_Z + postDZ - ez * 0.07f, pB_X + postDX + ex * 0.07f, pB_Z + postDZ + ez * 0.07f, ex, ez, nx, nz, 0f, 0.15f, 0.16f, postH, kConcrete, light * 0.90f, postCol)
+                    val canopyCol = if ((feat and 4) != 0) awningCol else roofCol
+                    slopedAwning3D(pA_X - ex * 0.16f, pA_Z - ez * 0.16f, pB_X + ex * 0.16f, pB_Z + ez * 0.16f, nx, nz, pDepth + 0.20f, postH + 0.26f, postH - 0.02f, light, canopyCol)
+                }
+                // 3D model feature: vertical corner quoins / pilasters on houses
+                if ((feat and 4) != 0 && !isHighRise && !isTemple && !isGovHeritage && !isIndustrial && height >= 3.0f && (index % 4 == 1)) {
+                    val qTop = max(0.8f, height - 0.26f)
+                    wallBox3D(wx0 - ex * 0.02f, wz0 - ez * 0.02f, wx0 + ex * 0.22f, wz0 + ez * 0.22f, ex, ez, nx, nz, 0f, 0.06f, 0.34f, qTop, kTrim, light * 0.94f, trimCol)
+                    wallBox3D(wx1 - ex * 0.22f, wz1 - ez * 0.22f, wx1 + ex * 0.02f, wz1 + ez * 0.02f, ex, ez, nx, nz, 0f, 0.06f, 0.34f, qTop, kTrim, light * 0.94f, trimCol)
+                }
 
                 val bayLen = len / segs
                 val signCol = when (((bh2 ushr 8) % 6L).toInt()) {
@@ -2053,6 +2104,29 @@ internal object WorldGeometryBuilder {
                             val ruMid = (ru0 + ru1) * 0.5f
                             mesh.tri8(qex0, eaveY, qez0, ru0, rv0, qex1, eaveY, qez1, ru1, rv0, qrx0, ridgeY, qrz0, ruMid, rv1, rr, rg, rb)
                         }
+                    }
+                }
+                // 3D model feature: Khmer roof finials (chofah) on the ridge ends of pitched roofs
+                if ((feat and 2) != 0 && !isHighRise && !isIndustrial && (index % 4 == 2)) {
+                    val finCol = V3(0.96f, 0.78f, 0.24f)
+                    fun addRidgeFinial(fx: Float, fz: Float, h: Float) {
+                        val fh2 = 0.085f
+                        faceC(fx - fh2, fz - fh2, fx + fh2, fz - fh2, ridgeY, ridgeY + h, 0f, -1f, 0f, kTrim, lightTop, finCol)
+                        faceC(fx + fh2, fz - fh2, fx + fh2, fz + fh2, ridgeY, ridgeY + h, 1f, 0f, 0f, kTrim, lightTop, finCol)
+                        faceC(fx + fh2, fz + fh2, fx - fh2, fz + fh2, ridgeY, ridgeY + h, 0f, 1f, 0f, kTrim, lightTop, finCol)
+                        faceC(fx - fh2, fz + fh2, fx - fh2, fz - fh2, ridgeY, ridgeY + h, -1f, 0f, 0f, kTrim, lightTop, finCol)
+                        cap(fx - fh2, fz - fh2, fx + fh2, fz + fh2, ridgeY + h, kTrim, lightTop, finCol)
+                    }
+                    if (alongX) {
+                        if (ridgeHalf > 0.30f) {
+                            addRidgeFinial(cxs - ridgeHalf + 0.12f, czs, 0.62f)
+                            addRidgeFinial(cxs + ridgeHalf - 0.12f, czs, 0.62f)
+                        } else addRidgeFinial(cxs, czs, 0.85f)
+                    } else {
+                        if (ridgeHalf > 0.30f) {
+                            addRidgeFinial(cxs, czs - ridgeHalf + 0.12f, 0.62f)
+                            addRidgeFinial(cxs, czs + ridgeHalf - 0.12f, 0.62f)
+                        } else addRidgeFinial(cxs, czs, 0.85f)
                     }
                 }
             } else if (!isTemple) {
