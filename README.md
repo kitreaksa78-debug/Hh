@@ -30,6 +30,20 @@ An open-world driving and exploration Android app set across a real **OpenStreet
 - **Roads, sky & bridges** — Roads are the real OpenStreetMap Phnom Penh street network (about 4,977 streets with Khmer names), with sidewalks, lane markings and zebra crossings. Elevated bridges (19 long bridge roads, e.g. Koh Norea Bridge) ramp up to a raised deck; `EnvironmentMeshLibrary` adds a dark asphalt deck, white edge lines, dashed lane lines, double yellow centre lines and concrete parapets under the steel rails. The sky shader draws the 360° panorama plus a drifting procedural cloud layer (fbm) that lights from the sun and wraps around the horizon.
 - **Smooth graphics** — Shadow PCF uses two diagonal bilinear taps (8 depth reads) instead of a 3×3 grid (36 reads), default shadow map is 1024 px, GLB trees fall back to cheaper procedural LOD beyond 150 m instead of vanishing, props and GLB buildings outside the camera side frustum are culled, chunk builds are limited per frame, and an auto-smooth controller trims prop/grass draw distance by 35% when the frame rate drops below 27 fps (restores it above 46 fps).
 
+## Godot 4 version (3D city game)
+
+`godot/` contains a **Godot 4.8** project (GL Compatibility renderer) built from the same real OpenStreetMap Phnom Penh map (`godot/assets/map.ppmap`) with a 3D city, imported `.glb` models and PBR textures, touch controls, traffic AI and road navigation. See `godot/README.md` for details.
+
+```bash
+# Open the project in Godot 4.8: godot/godot/project.godot
+# Headless logic/asset check (no GPU needed):
+godot --headless --path godot -- --smoke-test   # -> SMOKE_TEST_PASS
+```
+
+Included: 4,977 real roads with lane markings, 11,793 OSM building footprints extruded with a 24-tile Khmer facade atlas and roof shapes, 23 river polygons with a water shader, 55 landmarks at verified coordinates, 8 `.glb` vehicle models, 5 `.glb` Khmer buildings, palms/trees/street props, sky-cloud-sun shader, day/night toggle, arcade car physics + building collisions, on-foot walking, touch joystick/pedals, 18 AI traffic cars, A* route planning to 41 destinations, 3D route line, beacon and minimap. Mobile optimisation: 118 merged city chunks, visibility ranges, GLB LODs, VRAM-compressed textures and an automatic low-FPS mode.
+
+Note: this Godot project was built and checked headless (`SMOKE_TEST_PASS`); it has not been rendered on a phone in this environment. Export an Android APK from Godot's Project → Export after installing the Android SDK and export templates.
+
 ## Building & Testing
 
 Build the debug APK with Gradle (JDK 21, Android SDK 36):
